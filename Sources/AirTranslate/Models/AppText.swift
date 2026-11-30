@@ -245,6 +245,12 @@ enum AppText {
         english: "Speak Screen Text with Gemini Live", korean: "Gemini Live로 화면 텍스트 말하기",
         japanese: "Gemini Liveで画面のテキストを話す", chineseSimplified: "用 Gemini Live 朗读屏幕文字"
     )
+    static let screenTextUsesGeminiLiveDetail = localized(
+        english: "Off by default: Read Screen Text uses Apple Translation and the selected voice. When on and a Gemini API key is saved, the text recognized in the selected region and the surrounding caption context are sent to Google.",
+        korean: "기본값은 꺼짐이며, 화면 텍스트 읽기는 Apple 번역과 선택한 음성을 사용합니다. 켜고 Gemini API 키가 저장되어 있으면 선택한 영역에서 인식한 텍스트와 주변 자막 맥락이 Google로 전송됩니다.",
+        japanese: "既定はオフで、画面のテキストの読み上げには Apple の翻訳と選択した音声を使います。オンにして Gemini API キーが保存されている場合、選択した領域で認識したテキストと前後の字幕の文脈が Google に送信されます。",
+        chineseSimplified: "默认关闭：朗读屏幕文字使用 Apple 翻译和所选语音。开启且已保存 Gemini API 密钥时，所选区域中识别的文字及其前后的字幕上下文会发送给 Google。"
+    )
     static let geminiLiveScreenTextTimedOut = localized(
         english: "Gemini Live didn't answer in time; reconnecting.", korean: "Gemini Live 응답이 늦어 다시 연결합니다.",
         japanese: "Gemini Live の応答が遅いため再接続します。", chineseSimplified: "Gemini Live 响应超时，正在重新连接。"

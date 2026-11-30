@@ -73,6 +73,15 @@ struct SettingsView: View {
         case .general:
             generalSettings
             SettingsGroup(title: SettingsCopy.shortcuts) { ReadScreenShortcutRow() }
+            SettingsGroup(title: AppText.readScreenText) {
+                SettingsToggleRow(
+                    title: AppText.screenTextUsesGeminiLive,
+                    detail: AppText.screenTextUsesGeminiLiveDetail,
+                    systemImage: "text.viewfinder",
+                    detailLineLimit: nil,
+                    isOn: $session.screenTextUsesGeminiLive
+                )
+            }
             if session.isUsingAppleTextTranslation {
                 AppleTranslationSettingsView(session: session)
             } else {
