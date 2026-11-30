@@ -673,6 +673,44 @@ struct TranslationSchedulingTests {
         assertCompleteEventAccounting(fixture.recorder)
     }
 
+
+    @Test(arguments: [1, 2])
+    func lateCorrectionKeepsCaptionRowAndTranslationOrder(correctedSegment: Int) async throws {
+        let fixture = makeFastCaptionFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        let words = ["One", "Two", "Three"]
+        for (index, text) in words.enumerated() {
+            let segment = index + 1
+            deliver(text, segment: segment, revision: 1, final: false, to: session)
+            try #require(await waitUntil { fixture.recorder.events.filter { $0.stage == "translation.queued" }.count == segment })
+        }
+        try #require(fixture.translator.calls.count == 1)
+        let originalIDs = session.lines.map(\.id)
+        var expected = words
+        expected[correctedSegment - 1] += " corrected."
+        deliver(expected[correctedSegment - 1], segment: correctedSegment, revision: 2, final: true, to: session)
+        try #require(await waitUntil { session.lines.map(\.sourceText) == expected })
+        #expect(session.lines.map(\.id) == originalIDs)
+
+        // 첫 발화가 교정된 경우에만 이미 시작한 번역을 취소하고 다시 번역한다.
+        let cancelledCallCount = correctedSegment == 1 ? 1 : 0
+        let translations = ["하나", "둘", "셋"]
+        for (index, text) in expected.enumerated() {
+            let call = index + cancelledCallCount
+            try #require(await waitUntil { fixture.translator.calls.count > call })
+            #expect(fixture.translator.calls[call].invocation.text == text)
+            fixture.translator.complete(call, with: .success(translations[index]))
+        }
+        try #require(await waitUntil { session.lines.map(\.translatedText) == translations })
+        #expect(fixture.translator.calls[0].cancellationObserved == (correctedSegment == 1))
+        deliver("Three", segment: 3, revision: 2, final: true, to: session)
+        try #require(await waitUntil { session.lines.last?.isFinal == true })
+        #expect(session.lines.map(\.id) == originalIDs)
+        #expect(fixture.translator.calls.count == expected.count + cancelledCallCount)
+        assertCompleteEventAccounting(fixture.recorder)
+    }
+
     @Test
     func segmentCachePersistsAcrossStartStopAndClearsWhenOptionsChange() async throws {
         actor CallCounter {

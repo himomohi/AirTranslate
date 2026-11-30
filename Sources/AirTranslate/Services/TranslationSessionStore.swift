@@ -1428,6 +1428,7 @@ final class TranslationSessionStore {
     }
     private var appleRecognitionTranslationState = AppleRecognitionTranslationPolicy.State()
     private var appleSpeechSegmentIDByLineID: [UUID: String] = [:]
+    @ObservationIgnored private var unfinishedAppleLineBySegment: [String: UUID] = [:]
     private var appleSpeechRevisionByLineID: [UUID: Int] = [:]
     private var appleSmallPartialFlushTasksBySegmentID: [String: Task<Void, Never>] = [:]
     private var realtimeTranslationSourceText = ""
@@ -4565,6 +4566,7 @@ final class TranslationSessionStore {
         isLargeTranscriptRecognitionCoalescingActive = false
         appleRecognitionTranslationState = AppleRecognitionTranslationPolicy.State()
         appleSpeechSegmentIDByLineID.removeAll()
+        unfinishedAppleLineBySegment.removeAll()
         appleSpeechRevisionByLineID.removeAll()
         appleDubbingProgressByLineID.removeAll()
         appleDubbingLineOrder.removeAll()
@@ -5552,8 +5554,20 @@ final class TranslationSessionStore {
         }
         let direction = translationDirection(recognizedLanguage: recognizedLanguage)
         let updatedSourceText: String
-        if metadata != nil {
+        if let metadata {
             updatedSourceText = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !updatedSourceText.isEmpty else { return }
+            // 이전 발화의 늦은 교정은 현재 받아쓰는 줄과 별개로 갱신한다.
+            if let priorID = unfinishedAppleLineBySegment[metadata.segmentID], priorID != currentLineID,
+               let priorLine = presentCaptionLineUpdate(
+                   lineID: priorID, sourceText: updatedSourceText, isFinal: isFinal,
+                   source: direction.source, target: direction.target, metadata: metadata
+               ) {
+                requestTranslationForAppleRecognition(
+                    for: priorLine, source: direction.source, target: direction.target, metadata: metadata
+                )
+                return
+            }
             prepareAppleSpeechSegmentForAuthoritativeUpdate(
                 sourceText: updatedSourceText,
                 language: direction.source,
@@ -7860,6 +7874,11 @@ final class TranslationSessionStore {
         metadata: AppleSpeechRecognitionMetadata?
     ) {
         guard let metadata else { return }
+        if metadata.isFinal {
+            unfinishedAppleLineBySegment.removeValue(forKey: metadata.segmentID)
+        } else if appleSpeechSegmentIDByLineID[lineID] != metadata.segmentID {
+            unfinishedAppleLineBySegment[metadata.segmentID] = lineID
+        }
         appleSpeechSegmentIDByLineID[lineID] = metadata.segmentID
         appleSpeechRevisionByLineID[lineID] = metadata.revision
     }
@@ -7943,11 +7962,15 @@ final class TranslationSessionStore {
         }
 
         let sourceText = line.sourceText
-        let preservesOrdering = preservesOrdering ?? (isUsingMetaScribe || isUsingAzureMAI || isUsingNariSTT || isUsingGrokSTT)
-        // 다른 짧은 발화의 순서는 보존하고 같은 발화의 대기 요청만 최신 인식으로 교체한다.
-        if appleIdentity != nil, let index = orderedTranslationRequests.firstIndex(where: {
-            $0.isAppleSilenceFallback && $0.line.id == line.id
-        }) {
+        let queuedFallbackIndex = appleIdentity.flatMap { _ in
+            orderedTranslationRequests.firstIndex { $0.isAppleSilenceFallback && $0.line.id == line.id }
+        }
+        let active = activeTranslationRequest?.request
+        let replacesActiveFallback = appleIdentity != nil && active?.isAppleSilenceFallback == true && active?.line.id == line.id
+        let replacementIndex = replacesActiveFallback ? 0 : queuedFallbackIndex
+        let preservesOrdering = replacementIndex != nil
+            || (preservesOrdering ?? (isUsingMetaScribe || isUsingAzureMAI || isUsingNariSTT || isUsingGrokSTT))
+        if let index = queuedFallbackIndex {
             let previous = orderedTranslationRequests.remove(at: index)
             recordTranslationEvent("translation.superseded", request: previous)
         }
@@ -8052,7 +8075,8 @@ final class TranslationSessionStore {
                 recordTranslationEvent("translation.superseded", request: pending)
                 latestTranslationRequest = nil
             }
-            orderedTranslationRequests.append(request)
+            // 교정이 도착한 시각이 아니라 원래 발화의 대기 순서를 따른다.
+            orderedTranslationRequests.insert(request, at: replacementIndex ?? orderedTranslationRequests.endIndex)
             supersedeActivePartialTranslation(with: request)
         } else {
             if let pending = latestTranslationRequest {
@@ -9049,6 +9073,10 @@ final class TranslationSessionStore {
     private func removeLine(withID id: UUID) -> CaptionLine? {
         guard let index = lineIndex(for: id) else { return nil }
         let removed = lines.remove(at: index)
+        if let segmentID = appleSpeechSegmentIDByLineID.removeValue(forKey: id) {
+            unfinishedAppleLineBySegment.removeValue(forKey: segmentID)
+            appleSpeechRevisionByLineID.removeValue(forKey: id)
+        }
         lineIndexByID.removeValue(forKey: id)
         for updatedIndex in index..<lines.count {
             lineIndexByID[lines[updatedIndex].id] = updatedIndex
@@ -9057,6 +9085,7 @@ final class TranslationSessionStore {
     }
 
     private func removeAllLines() {
+        unfinishedAppleLineBySegment.removeAll()
         lines.removeAll()
         lineIndexByID.removeAll()
     }
