@@ -16,11 +16,11 @@ struct ReadScreenShortcutRow: View {
             HStack(spacing: AirTranslateDesign.Spacing.xs) {
                 ShortcutRecorderButton(
                     shortcut: shortcut.setting,
-                    onRecord: { shortcut.update($0) },
+                    onRecord: { if shortcut.update($0) { invalidAttempt = false } },
                     onRejected: { invalidAttempt = true }
                 )
                 Button {
-                    shortcut.update(nil)
+                    if shortcut.update(nil) { invalidAttempt = false }
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                 }
@@ -30,7 +30,7 @@ struct ReadScreenShortcutRow: View {
                 .accessibilityLabel(SettingsCopy.clearShortcut)
 
                 Button {
-                    shortcut.reset()
+                    if shortcut.reset() { invalidAttempt = false }
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
                 }

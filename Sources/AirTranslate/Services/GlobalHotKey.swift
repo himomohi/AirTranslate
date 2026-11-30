@@ -55,6 +55,7 @@ struct KeyboardShortcutSetting: Codable, Equatable, Sendable {
     static func keyName(for keyCode: UInt32) -> String {
         if let name = specialKeyNames[Int(keyCode)] { return name }
         guard
+            let virtualKeyCode = UInt16(exactly: keyCode),
             let source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(),
             let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
         else { return "Key \(keyCode)" }
@@ -65,7 +66,7 @@ struct KeyboardShortcutSetting: Codable, Equatable, Sendable {
         var chars = [UniChar](repeating: 0, count: 4)
         let status = unsafe CFDataGetBytePtr(layout).withMemoryRebound(to: UCKeyboardLayout.self, capacity: 1) {
             UCKeyTranslate(
-                $0, UInt16(keyCode), UInt16(kUCKeyActionDisplay), 0, keyboardType,
+                $0, virtualKeyCode, UInt16(kUCKeyActionDisplay), 0, keyboardType,
                 OptionBits(kUCKeyTranslateNoDeadKeysBit), &deadKeys, chars.count, &length, &chars
             )
         }
@@ -74,18 +75,63 @@ struct KeyboardShortcutSetting: Codable, Equatable, Sendable {
     }
 }
 
+extension KeyboardShortcutSetting {
+    private enum CodingKeys: String, CodingKey { case keyCode, modifiers }
+
+    /// Virtual key codes are 16-bit; a stored record outside that range is rejected.
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let keyCode = try container.decode(UInt32.self, forKey: .keyCode)
+        guard UInt16(exactly: keyCode) != nil else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .keyCode, in: container, debugDescription: "Key code \(keyCode) is out of range"
+            )
+        }
+        self.init(keyCode: keyCode, modifiers: try container.decode(UInt32.self, forKey: .modifiers))
+    }
+}
+
+/// Registers and releases Carbon hot keys; a seam so tests never touch the real system.
+@MainActor
+protocol HotKeyRegistering {
+    /// Returns nil when the OS refuses the combo (for example another app already owns it).
+    func register(_ shortcut: KeyboardShortcutSetting, id: UInt32) -> EventHotKeyRef?
+    func unregister(_ ref: EventHotKeyRef)
+}
+
+struct CarbonHotKeyRegistrar: HotKeyRegistering {
+    static let signature: OSType = 0x4152_5453 // "ARTS"
+
+    func register(_ shortcut: KeyboardShortcutSetting, id: UInt32) -> EventHotKeyRef? {
+        var ref: EventHotKeyRef?
+        let status = RegisterEventHotKey(
+            shortcut.keyCode, shortcut.modifiers, EventHotKeyID(signature: Self.signature, id: id),
+            GetApplicationEventTarget(), 0, &ref
+        )
+        return status == noErr ? ref : nil
+    }
+
+    func unregister(_ ref: EventHotKeyRef) {
+        UnregisterEventHotKey(ref)
+    }
+}
+
 /// Registers one system-wide hot key with Carbon `RegisterEventHotKey`, which needs no
 /// Accessibility or Input Monitoring permission. The handler runs on the main actor.
 @MainActor
 final class GlobalHotKey {
-    private static let signature: OSType = 0x4152_5453 // "ARTS"
-
     private var hotKeyRef: EventHotKeyRef?
     private var handlerRef: EventHandlerRef?
+    /// The combo `hotKeyRef` holds; nil when nothing is registered.
+    private(set) var registeredShortcut: KeyboardShortcutSetting?
+    /// Alternates so a replacement registers under a different ID while the old one is still held.
+    private var registrationID: UInt32 = 1
     private let handler: @MainActor () -> Void
+    private let registrar: any HotKeyRegistering
 
-    init(handler: @escaping @MainActor () -> Void) {
+    init(registrar: any HotKeyRegistering = CarbonHotKeyRegistrar(), handler: @escaping @MainActor () -> Void) {
         self.handler = handler
+        self.registrar = registrar
         var spec = EventTypeSpec(
             eventClass: OSType(kEventClassKeyboard),
             eventKind: UInt32(kEventHotKeyPressed)
@@ -104,23 +150,28 @@ final class GlobalHotKey {
     }
 
     /// Replaces any current registration. Pass nil to disable. Returns false when the OS refuses
-    /// the combo (for example another app already owns it); nothing is registered then.
+    /// the combo (for example another app already owns it); the current shortcut then stays
+    /// registered. The new combo is registered before the old one is released.
     @discardableResult
     func register(_ shortcut: KeyboardShortcutSetting?) -> Bool {
+        guard let shortcut else {
+            unregister()
+            return true
+        }
+        if shortcut == registeredShortcut { return true }
+        let id: UInt32 = registrationID == 1 ? 2 : 1
+        guard let newRef = registrar.register(shortcut, id: id) else { return false }
         unregister()
-        guard let shortcut else { return true }
-        let id = EventHotKeyID(signature: Self.signature, id: 1)
-        let status = RegisterEventHotKey(
-            shortcut.keyCode, shortcut.modifiers, id,
-            GetApplicationEventTarget(), 0, &hotKeyRef
-        )
-        if status != noErr { hotKeyRef = nil }
-        return status == noErr
+        hotKeyRef = newRef
+        registeredShortcut = shortcut
+        registrationID = id
+        return true
     }
 
     func unregister() {
-        if let hotKeyRef { UnregisterEventHotKey(hotKeyRef) }
+        if let hotKeyRef { registrar.unregister(hotKeyRef) }
         hotKeyRef = nil
+        registeredShortcut = nil
     }
 }
 
@@ -141,30 +192,37 @@ final class ReadScreenShortcut {
         self.defaults = defaults
         // Missing key means the default; empty data means the user cleared (disabled) it.
         if let data = defaults.data(forKey: Self.defaultsKey) {
+            // Empty or corrupt records (including out-of-range key codes) load as disabled.
             setting = try? JSONDecoder().decode(KeyboardShortcutSetting.self, from: data)
         } else {
             setting = .readScreenDefault
         }
     }
 
-    func start(handler: @escaping @MainActor () -> Void) {
-        hotKey = GlobalHotKey(handler: handler)
+    func start(
+        registrar: any HotKeyRegistering = CarbonHotKeyRegistrar(),
+        handler: @escaping @MainActor () -> Void
+    ) {
+        hotKey = GlobalHotKey(registrar: registrar, handler: handler)
         registrationFailed = hotKey?.register(setting) == false
     }
 
-    /// Applies a new shortcut (nil disables it). On a refused combo the previous one stays active.
-    func update(_ newSetting: KeyboardShortcutSetting?) {
-        if let newSetting, !newSetting.isValid { return }
-        guard let hotKey else { return }
-        if hotKey.register(newSetting) {
-            registrationFailed = false
-            setting = newSetting
-            defaults.set(newSetting.flatMap { try? JSONEncoder().encode($0) } ?? Data(), forKey: Self.defaultsKey)
-        } else {
+    /// Applies a new shortcut (nil disables it). Returns false when the combo is invalid or
+    /// refused; the previous one then stays active.
+    @discardableResult
+    func update(_ newSetting: KeyboardShortcutSetting?) -> Bool {
+        if let newSetting, !newSetting.isValid { return false }
+        guard let hotKey else { return false }
+        guard hotKey.register(newSetting) else {
             registrationFailed = true
-            hotKey.register(setting)
+            return false
         }
+        registrationFailed = false
+        setting = newSetting
+        defaults.set(newSetting.flatMap { try? JSONEncoder().encode($0) } ?? Data(), forKey: Self.defaultsKey)
+        return true
     }
 
-    func reset() { update(.readScreenDefault) }
+    @discardableResult
+    func reset() -> Bool { update(.readScreenDefault) }
 }
