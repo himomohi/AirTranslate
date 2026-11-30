@@ -51,8 +51,10 @@ struct GeminiLiveTextInterpreterTests {
         interpreter.enqueue("Third", endsUnit: false)
         interpreter.enqueue("and fourth", endsUnit: true)
         try await waitUntil { sent.turns.count == 2 }
-        #expect(sent.turns.map(\.lane) == [0, 1])
-        #expect(sent.turns.map { translated($0.text) } == ["First line", "Second line"])
+        // The two lanes send concurrently, so their sends can be recorded in either order.
+        let first = sent.turns.sorted { $0.lane < $1.lane }
+        #expect(first.map(\.lane) == [0, 1])
+        #expect(first.map { translated($0.text) } == ["First line", "Second line"])
         interpreter.handleServerMessage(complete, lane: 0)
         try await waitUntil { sent.turns.count == 3 }
         #expect(translated(sent.turns[2].text) == "Third and fourth")
