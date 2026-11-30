@@ -562,12 +562,12 @@ final class TranslationSessionStore {
     /// Words waiting for the end of a caption unit (Apple Translation path).
     @ObservationIgnored private var screenTextUnit = ""
     @ObservationIgnored private var screenTextLineIDs: [Int: UUID] = [:]
-    /// Gemini Live speech for screen text. Held turns are released in bursts, so this keeps
-    /// a longer backlog than live interpretation does.
+    /// Gemini Live speech for screen text. Held turns are released in bursts, and the
+    /// interpreter never resends a turn, so this keeps all accepted speech.
     @ObservationIgnored private var createdScreenTextAudioOutput: OpenAIRealtimeAudioOutput?
     private var screenTextAudioOutput: OpenAIRealtimeAudioOutput {
         if let createdScreenTextAudioOutput { return createdScreenTextAudioOutput }
-        let output = OpenAIRealtimeAudioOutput(maximumBacklogSeconds: 30)
+        let output = OpenAIRealtimeAudioOutput(maximumBacklogSeconds: nil)
         output.setOutputDevice(uid: selectedSpeechOutputDeviceUID)
         createdScreenTextAudioOutput = output
         return output
