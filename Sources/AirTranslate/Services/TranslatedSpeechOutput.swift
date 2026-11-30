@@ -24,6 +24,9 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
     /// Utterances rendered with `write` and played on the chosen speaker; their keys
     /// clear once the audio has played, not when the synthesizer finishes rendering.
     private var routedUtterances: [ObjectIdentifier: RoutedUtterance] = [:]
+    /// System-default utterances that wait for routed audio still playing, so the two
+    /// never overlap. Main thread only.
+    private var pendingDirectUtterances: [AVSpeechUtterance] = []
     private var routingGeneration: UInt64 = 0
 
     override init() {
@@ -81,6 +84,9 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
         utterance.rate = Self.catchUpSpeechRate(backlogDepth: plan.backlogDepth)
         if isRouted {
             speakOnOutputDevice(utterance, key: speechKey)
+        } else if !routedUtterances.isEmpty || !pendingDirectUtterances.isEmpty {
+            // The speaker just changed to System Default while routed audio still plays.
+            pendingDirectUtterances.append(utterance)
         } else {
             synthesizer.speak(utterance)
         }
@@ -118,7 +124,7 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
         utterance.volume = 1
         let id = ObjectIdentifier(utterance)
         let generation = routingGeneration
-        routedUtterances[id] = RoutedUtterance(key: key)
+        routedUtterances[id] = RoutedUtterance(key: key, utterance: utterance)
         synthesizer.write(utterance) { [weak self] buffer in
             nonisolated(unsafe) let buffer = buffer as? AVAudioPCMBuffer
             DispatchQueue.main.async {
@@ -172,14 +178,22 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
         if routed.isDone {
             routedUtterances[id] = nil
             _ = lock.withLock { queuedSpeechKeys.remove(routed.key) }
+            if routedUtterances.isEmpty { speakPendingDirectUtterances() }
         } else {
             routedUtterances[id] = routed
         }
     }
 
+    private func speakPendingDirectUtterances() {
+        let pending = pendingDirectUtterances
+        pendingDirectUtterances.removeAll()
+        pending.forEach(synthesizer.speak)
+    }
+
     private func dropRoutedSpeech() {
         routingGeneration &+= 1
         routedUtterances.removeAll()
+        pendingDirectUtterances.removeAll()
         devicePlayer.stop()
     }
 
@@ -209,11 +223,15 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
 /// rendering has finished and every scheduled buffer has played (or been dropped).
 struct RoutedUtterance: Equatable {
     let key: String
+    /// Keeps the utterance alive while it is tracked, so its `ObjectIdentifier` key
+    /// cannot be reused by a new utterance before playback finishes.
+    let utterance: AVSpeechUtterance
     private var pendingBuffers = 0
     private var isRendered = false
 
-    init(key: String) {
+    init(key: String, utterance: AVSpeechUtterance) {
         self.key = key
+        self.utterance = utterance
     }
 
     var isDone: Bool { isRendered && pendingBuffers == 0 }
@@ -267,8 +285,11 @@ private final class SpeechDevicePlayer: @unchecked Sendable {
         }
     }
 
+    /// Stops playback and the engine so the output device is released; the next
+    /// `play` starts the engine again.
     func stop() {
         player.stop()
+        engine?.stop()
     }
 
     func reset() {
