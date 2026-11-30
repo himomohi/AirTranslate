@@ -27,6 +27,8 @@ enum CaptureStartRecoveryAction: Equatable {
     case generalSettings
     case privacy(PrivacySettingsPane)
     case retry
+    /// Restarts Read Screen Text (not audio capture) after it stopped on a failure.
+    case retryScreenTextReading
 
     static func forFailure(_ error: Error, audioInputSource _: AudioInputSource) -> Self {
         if let grokError = error as? GrokTranscriptionError, grokError == .missingKey { return .apiKeys }
@@ -93,6 +95,7 @@ private enum SettingsKey {
     static let translatedVoiceVolume = "translatedVoiceVolume"
     static let appleTranslationQuality = "appleTranslationQuality"
     static let appleFastCaptionsEnabled = "appleFastCaptionsEnabled"
+    static let screenTextUsesGeminiLive = "screenTextUsesGeminiLive"
     static let appleProtectedTermsText = "appleProtectedTermsText"
     static let isJevSelectionEnabled = "isJevSelectionEnabled"
     static let isTranscriptLintEnabled = "isTranscriptLintEnabled"
@@ -114,6 +117,8 @@ private enum SettingsKey {
     static let audioInputSource = "audioInputSource"
     static let selectedMicrophoneInputDeviceID = "selectedMicrophoneInputDeviceID"
     static let isAppleSourceAutoDetectionEnabled = "isAppleSourceAutoDetectionEnabled"
+    static let speechOutputDeviceID = "speechOutputDeviceID"
+    static let speechOutputDeviceName = "speechOutputDeviceName"
 }
 
 private struct TranslationRequest {
@@ -543,6 +548,42 @@ final class TranslationSessionStore {
     var isRunning = false
     var isStarting = false
     var isPaused = false
+    /// Whether a screen region is being read, translated and spoken.
+    private(set) var isReadingScreenText = false
+    /// Whether the user is dragging out the region to read.
+    private(set) var isPickingScreenTextRegion = false
+    @ObservationIgnored private var screenTextReader: ScreenTextReader?
+    @ObservationIgnored private var screenTextRegionPicker: ScreenTextRegionPicker?
+    @ObservationIgnored private var screenTextTranslationTask: Task<Void, Never>?
+    /// Bumped whenever screen reading starts or stops, so queued work from an earlier
+    /// session never publishes or speaks into a later one.
+    @ObservationIgnored private var screenTextSessionGeneration = 0
+    @ObservationIgnored private var screenTextInterpreter: GeminiLiveTextInterpreter?
+    /// Words waiting for the end of a caption unit (Apple Translation path).
+    @ObservationIgnored private var screenTextUnit = ""
+    @ObservationIgnored private var screenTextLineIDs: [Int: UUID] = [:]
+    /// Gemini Live speech for screen text. Held turns are released in bursts, and the
+    /// interpreter never resends a turn, so this keeps all accepted speech.
+    @ObservationIgnored private var createdScreenTextAudioOutput: OpenAIRealtimeAudioOutput?
+    private var screenTextAudioOutput: OpenAIRealtimeAudioOutput {
+        if let createdScreenTextAudioOutput { return createdScreenTextAudioOutput }
+        let output = OpenAIRealtimeAudioOutput(maximumBacklogSeconds: nil)
+        output.setOutputDevice(uid: selectedSpeechOutputDeviceUID)
+        createdScreenTextAudioOutput = output
+        return output
+    }
+    /// Opt-in: read screen text through Gemini Live (translate and speak in one step).
+    /// Off until the user turns it on, even when a Gemini key is saved; screen text then
+    /// goes through Apple Translation and the selected voice.
+    var screenTextUsesGeminiLive = false {
+        didSet {
+            guard screenTextUsesGeminiLive != oldValue else { return }
+            settingsDefaults.set(screenTextUsesGeminiLive, forKey: SettingsKey.screenTextUsesGeminiLive)
+        }
+    }
+    /// Whether Read Screen Text sends recognized text to Gemini Live: only after the
+    /// user opted in, and only with a Gemini key.
+    var screenTextReadsThroughGeminiLive: Bool { screenTextUsesGeminiLive && hasGeminiAPIKey }
     var speechSynthesisModel = SpeechSynthesisModel.appleSystem {
         didSet {
             guard speechSynthesisModel != oldValue else { return }
@@ -1258,6 +1299,23 @@ final class TranslationSessionStore {
         didSet { persistSelectedSettings() }
     }
     var microphoneInputDevices = MicrophoneDeviceCatalog.availableInputDevices()
+    /// Speaker for translated speech. Changing it applies at once, even during capture.
+    var speechOutputDeviceID = SpeechOutputDevice.systemDefaultID {
+        didSet {
+            if let device = speechOutputDevices.first(where: { $0.id == speechOutputDeviceID }), device.isConnected {
+                speechOutputDeviceName = device.name
+            }
+            persistSelectedSettings()
+            refreshSpeechOutputDevices()
+        }
+    }
+    /// Name of the chosen speaker, kept to show it while it is disconnected.
+    private(set) var speechOutputDeviceName = ""
+    var speechOutputDevices: [SpeechOutputDevice] = []
+    var selectedSpeechOutputDevice: SpeechOutputDevice? {
+        speechOutputDevices.first { $0.id == speechOutputDeviceID }
+    }
+    @ObservationIgnored private var speechOutputDeviceListener: AudioObjectPropertyListenerBlock?
     var statusMessage = AppText.ready
     var captureStartFailureMessage: String?
     var captureStartRecoveryAction: CaptureStartRecoveryAction?
@@ -1589,6 +1647,8 @@ final class TranslationSessionStore {
             self?.statusMessage = error.localizedDescription
         }
         applyTranslatedVoiceVolume()
+        refreshSpeechOutputDevices()
+        observeSpeechOutputDeviceChanges()
         syncLiveOutputModeWithLanguagePair()
         systemAudioCapture.delegate = self
         microphoneAudioCapture.delegate = self
@@ -1648,6 +1708,7 @@ final class TranslationSessionStore {
     }
 
     func start() {
+        stopScreenTextReading()
         isPreviewingFloatingCaptions = false
         guard !isRunning, !isStarting, !capturePermissionSetup.isRequesting else { return }
         capturePermissionSetup.dismissPendingSetup()
@@ -1818,6 +1879,244 @@ final class TranslationSessionStore {
                 deviceUniqueID: configuration.microphoneDeviceUniqueID,
                 generation: generation
             )
+        }
+    }
+
+    // MARK: - Screen text
+
+    func toggleScreenTextReading() {
+        if isReadingScreenText || isPickingScreenTextRegion {
+            stopScreenTextReading()
+        } else {
+            startScreenTextReading()
+        }
+    }
+
+    /// Keeps reading the text of the last screen region (or one the user drags out when
+    /// there is none on a connected screen): each new line is translated into the target
+    /// language and spoken.
+    func startScreenTextReading() {
+        startScreenTextReading(picksRegion: false)
+    }
+
+    /// Whether "Change Region" can be used now.
+    var canChangeScreenTextRegion: Bool {
+        !isPickingScreenTextRegion && (isReadingScreenText || (!isRunning && !isStarting))
+    }
+
+    /// Lets the user drag out a new region: reading switches to it without stopping speech,
+    /// or starts on it when not reading.
+    func changeScreenTextRegion() {
+        guard canChangeScreenTextRegion else { return }
+        guard isReadingScreenText else { return startScreenTextReading(picksRegion: true) }
+        pickScreenTextRegion { [weak self] region in
+            ScreenTextRegion.save(region)
+            self?.screenTextReader?.setRegion(region)
+        }
+    }
+
+    private func startScreenTextReading(picksRegion: Bool) {
+        guard !isReadingScreenText, !isPickingScreenTextRegion, !isRunning, !isStarting else { return }
+        guard systemAudioCapture.screenRecordingAccessOutcome() == .allowed else {
+            presentCaptureStartFailure(
+                CaptureError.screenRecordingNotGranted.localizedDescription,
+                recoveryAction: .privacy(.screenRecording)
+            )
+            return
+        }
+        dismissCaptureStartFailure()
+        if !picksRegion, let region = ScreenTextRegion.saved(),
+           ScreenTextRegion.isOnScreen(region, screens: NSScreen.screens.map(\.frame)) {
+            beginScreenTextReading(in: region)
+        } else {
+            pickScreenTextRegion { [weak self] region in self?.beginScreenTextReading(in: region) }
+        }
+    }
+
+    private func pickScreenTextRegion(then onPicked: @escaping (CGRect) -> Void) {
+        isPickingScreenTextRegion = true
+        let picker = ScreenTextRegionPicker()
+        picker.onPicked = { [weak self] region in
+            self?.screenTextRegionPicker = nil
+            self?.isPickingScreenTextRegion = false
+            onPicked(region)
+        }
+        picker.onCancel = { [weak self] in
+            self?.screenTextRegionPicker = nil
+            self?.isPickingScreenTextRegion = false
+        }
+        screenTextRegionPicker = picker
+        picker.begin()
+    }
+
+    func stopScreenTextReading() {
+        if isPickingScreenTextRegion {
+            screenTextRegionPicker?.end()
+            screenTextRegionPicker = nil
+            isPickingScreenTextRegion = false
+        }
+        guard isReadingScreenText else { return }
+        screenTextSessionGeneration &+= 1
+        screenTextReader?.stop()
+        screenTextReader = nil
+        // Cancelling the newest task cancels the whole chain it waits on.
+        screenTextTranslationTask?.cancel()
+        screenTextTranslationTask = nil
+        screenTextInterpreter?.stop()
+        screenTextInterpreter = nil
+        stopSpeaking()
+        isReadingScreenText = false
+        statusMessage = AppText.ready
+    }
+
+    private func beginScreenTextReading(in region: CGRect) {
+        guard !isRunning, !isStarting else { return }
+        ScreenTextRegion.save(region)
+        let reader = ScreenTextReader(region: region, language: sourceLanguage)
+        reader.onRegionChanged = { region in ScreenTextRegion.save(region) }
+        reader.onText = { [weak self] text, endsUnit in self?.handleScreenText(text, endsUnit: endsUnit) }
+        reader.onFailure = { [weak self] error in
+            self?.stopScreenTextReading()
+            if ScreenTextReader.isPermissionDenial(error) {
+                self?.presentCaptureStartFailure(
+                    CaptureError.screenRecordingNotGranted.localizedDescription,
+                    recoveryAction: .privacy(.screenRecording)
+                )
+            } else {
+                self?.presentCaptureStartFailure(
+                    error.localizedDescription, recoveryAction: .retryScreenTextReading
+                )
+            }
+        }
+        screenTextReader = reader
+        startScreenTextSession()
+        reader.start()
+    }
+
+    /// Resets the captions and picks how screen text is translated and spoken.
+    private func startScreenTextSession() {
+        resetLiveSessionState(clearsVisibleLines: true)
+        stopSpeaking()
+        applyTranslatedVoiceVolume()
+        screenTextUnit = ""
+        screenTextLineIDs.removeAll()
+        screenTextSessionGeneration &+= 1
+        isReadingScreenText = true
+        statusMessage = AppText.readingScreenText
+        if screenTextReadsThroughGeminiLive {
+            let interpreter = GeminiLiveTextInterpreter(
+                configuration: .init(sourceLanguage: sourceLanguage.title, targetLanguage: targetLanguage.title),
+                audio: screenTextAudioOutput
+            )
+            screenTextAudioOutput.setVolume(translatedVoiceVolume)
+            interpreter.onTurnStarted = { [weak self] turn, text in
+                guard let self else { return }
+                screenTextLineIDs[turn] = appendScreenTextLine(text).id
+            }
+            interpreter.onTranscript = { [weak self] turn, translation in
+                guard let self, let id = screenTextLineIDs[turn] else { return }
+                showScreenTextTranslation(translation, lineID: id)
+            }
+            interpreter.onError = { [weak self] message in
+                guard let self, isReadingScreenText else { return }
+                statusMessage = message ?? AppText.readingScreenText
+            }
+            screenTextInterpreter = interpreter
+            interpreter.prepare()
+        }
+    }
+
+    #if DEBUG
+    /// Starts a screen-reading session without capturing the screen.
+    func beginScreenTextReadingForTesting() {
+        startScreenTextSession()
+    }
+
+    func handleScreenTextForTesting(_ words: String, endsUnit: Bool) async {
+        handleScreenText(words, endsUnit: endsUnit)
+        await screenTextTranslationTask?.value
+    }
+
+    var isScreenTextUsingGeminiLiveForTesting: Bool { screenTextInterpreter != nil }
+    #endif
+
+    private func isCurrentScreenTextSession(_ generation: Int) -> Bool {
+        !Task.isCancelled && isReadingScreenText && generation == screenTextSessionGeneration
+    }
+
+    private func appendScreenTextLine(_ text: String) -> CaptionLine {
+        let line = CaptionLine(sourceText: text, translatedText: "", createdAt: Date(), isFinal: true)
+        lines.append(line)
+        if lines.count > 200 { lines.removeFirst(lines.count - 200) }
+        return line
+    }
+
+    private func showScreenTextTranslation(_ translation: String, lineID: UUID) {
+        guard isReadingScreenText, let index = lines.lastIndex(where: { $0.id == lineID }) else { return }
+        let line = lines[index]
+        lines[index] = CaptionLine(
+            id: line.id, sourceText: line.sourceText, translatedText: translation,
+            translatedSourceText: line.sourceText, createdAt: line.createdAt, isFinal: true,
+            revision: line.revision + 1
+        )
+    }
+
+    private func handleScreenText(_ words: String, endsUnit: Bool) {
+        guard isReadingScreenText else { return }
+        if let screenTextInterpreter {
+            // One caption card per unit Gemini receives (see onTurnStarted).
+            screenTextInterpreter.enqueue(words, endsUnit: endsUnit)
+            return
+        }
+        if !words.isEmpty { screenTextUnit = GeminiLiveTextInterpreter.joined(screenTextUnit, words) }
+        let wordCount = screenTextUnit.split(whereSeparator: \.isWhitespace).count
+        guard !screenTextUnit.isEmpty,
+              endsUnit || wordCount >= GeminiLiveTextInterpreter.maxUnitWords else { return }
+        let text = screenTextUnit
+        screenTextUnit = ""
+        let line = appendScreenTextLine(text)
+
+        let source = sourceLanguage
+        let target = targetLanguage
+        let model: IntelligenceModel = selectedModel == .appleOnDevice ? .appleOnDevice : .appleSystem
+        let options = appleTranslationOptions
+        let generation = screenTextSessionGeneration
+        // Chain lines so translations land and are spoken in screen order. Cancelling the
+        // newest task cancels the ones it waits on.
+        let previous = screenTextTranslationTask
+        screenTextTranslationTask = Task { @MainActor [weak self] in
+            await withTaskCancellationHandler {
+                await previous?.value
+            } onCancel: {
+                previous?.cancel()
+            }
+            guard let self, isCurrentScreenTextSession(generation) else { return }
+            let translated: String
+            if source.id == target.id {
+                translated = text
+            } else {
+                do {
+                    translated = try await translator.translate(
+                        text, source: source, target: target, model: model, options: options
+                    )
+                } catch {
+                    guard isCurrentScreenTextSession(generation) else { return }
+                    statusMessage = error.localizedDescription
+                    return
+                }
+                // Apple Translation hands back the source when it can't keep a protected
+                // term; report the unit as failed instead of speaking it as a translation.
+                if await translator.didKeepOriginalForProtectedTerms {
+                    guard isCurrentScreenTextSession(generation) else { return }
+                    didKeepOriginalForAppleProtectedTerms = true
+                    statusMessage = AppleTranslationCopy.termsFallback
+                    return
+                }
+            }
+            guard isCurrentScreenTextSession(generation) else { return }
+            showScreenTextTranslation(translated, lineID: line.id)
+            statusMessage = AppText.readingScreenText
+            speak(translated)
         }
     }
 
@@ -2443,6 +2742,7 @@ final class TranslationSessionStore {
     }
 
     func prepareForTermination() {
+        stopScreenTextReading()
         if isUsingHyMT, isRunning {
             freezeHyMTRecognition()
             flushPendingRecognizedCaption()
@@ -2524,6 +2824,39 @@ final class TranslationSessionStore {
     var selectedMicrophoneDevice: MicrophoneInputDevice {
         microphoneInputDevices.first { $0.id == selectedMicrophoneInputDeviceID }
             ?? .systemDefault
+    }
+
+    private var selectedSpeechOutputDeviceUID: String? {
+        speechOutputDeviceID == SpeechOutputDevice.systemDefaultID ? nil : speechOutputDeviceID
+    }
+
+    /// Re-reads the connected speakers and re-applies the chosen one to every output.
+    /// A disconnected choice stays selected; the outputs play on the system default
+    /// until it reconnects.
+    func refreshSpeechOutputDevices() {
+        let devices = SpeechOutputDeviceCatalog.availableOutputDevices(
+            selectedID: speechOutputDeviceID, selectedName: speechOutputDeviceName
+        )
+        if devices != speechOutputDevices { speechOutputDevices = devices }
+        let uid = selectedSpeechOutputDeviceUID
+        speechOutput.setOutputDevice(uid: uid)
+        geminiSpeechOutput.setOutputDevice(uid: uid)
+        maiSpeechOutput.setOutputDevice(uid: uid)
+        openAIRealtimeAudioOutput.setOutputDevice(uid: uid)
+        createdScreenTextAudioOutput?.setOutputDevice(uid: uid)
+    }
+
+    private func observeSpeechOutputDeviceChanges() {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.refreshSpeechOutputDevices() }
+        }
+        speechOutputDeviceListener = listener
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
     }
 
     func refreshMicrophoneInputDevices() {
@@ -4820,6 +5153,9 @@ final class TranslationSessionStore {
         appleTranslationQuality = defaults.string(forKey: SettingsKey.appleTranslationQuality)
             .flatMap(AppleTranslationQuality.init(rawValue:)) ?? .realtime
         appleFastCaptionsEnabled = defaults.bool(forKey: SettingsKey.appleFastCaptionsEnabled)
+        if defaults.object(forKey: SettingsKey.screenTextUsesGeminiLive) != nil {
+            screenTextUsesGeminiLive = defaults.bool(forKey: SettingsKey.screenTextUsesGeminiLive)
+        }
         appleProtectedTermsText = String((defaults.string(forKey: SettingsKey.appleProtectedTermsText) ?? "").prefix(8_000))
         isJevSelectionEnabled = defaults.bool(forKey: SettingsKey.isJevSelectionEnabled)
         if defaults.object(forKey: SettingsKey.isTranscriptLintEnabled) != nil {
@@ -4905,6 +5241,10 @@ final class TranslationSessionStore {
         isAppleSourceAutoDetectionEnabled = isAppleSourceAutoDetectionAvailable
             && defaults.bool(forKey: SettingsKey.isAppleSourceAutoDetectionEnabled)
         refreshMicrophoneInputDevices()
+        if let deviceID = defaults.string(forKey: SettingsKey.speechOutputDeviceID) {
+            speechOutputDeviceName = defaults.string(forKey: SettingsKey.speechOutputDeviceName) ?? ""
+            speechOutputDeviceID = deviceID
+        }
         azureSpeechEndpoint = defaults.string(forKey: "azureSpeechEndpoint") ?? ""
         azureTranscriptionModel = defaults.string(forKey: "azureTranscriptionModel").flatMap(AzureTranscriptionModel.init(rawValue:)) ?? .transcribe2
         maiStreamingEndpoint = defaults.string(forKey: "maiStreamingEndpoint") ?? ""
@@ -5062,6 +5402,8 @@ final class TranslationSessionStore {
         defaults.set(sessionDurationMode.id, forKey: SettingsKey.sessionDurationMode)
         defaults.set(audioInputSource.id, forKey: SettingsKey.audioInputSource)
         defaults.set(selectedMicrophoneInputDeviceID, forKey: SettingsKey.selectedMicrophoneInputDeviceID)
+        defaults.set(speechOutputDeviceID, forKey: SettingsKey.speechOutputDeviceID)
+        defaults.set(speechOutputDeviceName, forKey: SettingsKey.speechOutputDeviceName)
         defaults.set(isAppleSourceAutoDetectionEnabled, forKey: SettingsKey.isAppleSourceAutoDetectionEnabled)
     }
 
@@ -8933,6 +9275,7 @@ final class TranslationSessionStore {
         geminiSpeechOutput.setVolume(translatedVoiceVolume)
         maiSpeechOutput.setVolume(translatedVoiceVolume)
         openAIRealtimeAudioOutput.setVolume(translatedVoiceVolume)
+        createdScreenTextAudioOutput?.setVolume(translatedVoiceVolume)
     }
 
     private static func clampedVolume(_ volume: Double, minimum: Double = 0) -> Double {

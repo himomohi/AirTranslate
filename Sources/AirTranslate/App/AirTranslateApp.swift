@@ -4,12 +4,11 @@ import SwiftUI
 @main
 struct AirTranslateApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var session = TranslationSessionStore()
     @State private var menuBarPanelController = MenuBarPanelController()
 
-    init() {
-        appDelegate.session = session
-    }
+    /// The one store, owned by the app delegate so the global shortcut and the windows drive
+    /// the same session. (A `@State` store read in `init()` is not the copy SwiftUI keeps.)
+    private var session: TranslationSessionStore { appDelegate.session }
 
     var body: some Scene {
         WindowGroup("AirTranslate", id: AirTranslateWindowID.main) {
@@ -63,12 +62,30 @@ private struct CaptureCommands: Commands {
             }
             .keyboardShortcut(.space, modifiers: [.command, .shift])
             .disabled(!session.captureControlState.canTogglePause)
+
+            Divider()
+
+            Button(session.isReadingScreenText || session.isPickingScreenTextRegion
+                ? AppText.stopReadingScreenText : AppText.readScreenText) {
+                session.toggleScreenTextReading()
+            }
+            .keyboardShortcut("o", modifiers: [.command, .shift])
+            .disabled(!session.isReadingScreenText && (session.isRunning || session.isStarting))
+
+            Button(AppText.changeScreenTextRegion) {
+                session.changeScreenTextRegion()
+            }
+            .disabled(!session.canChangeScreenTextRegion)
+
+            Toggle(AppText.screenTextUsesGeminiLive, isOn: $session.screenTextUsesGeminiLive)
+                .disabled(session.isReadingScreenText || !session.hasGeminiAPIKey)
         }
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    var session: TranslationSessionStore?
+    let session = TranslationSessionStore()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let appIcon = NSImage(named: "AppIcon") {
@@ -76,13 +93,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+        ReadScreenShortcut.shared.start { [weak self] in
+            self?.session.toggleScreenTextReading()
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        session?.prepareForTermination()
+        session.prepareForTermination()
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        session?.resumeCapturePermissionSetupIfApproved()
+        session.resumeCapturePermissionSetupIfApproved()
     }
 }

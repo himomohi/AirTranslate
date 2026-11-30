@@ -1,0 +1,127 @@
+import Foundation
+import Testing
+@testable import AirTranslate
+
+@Suite(.serialized)
+@MainActor
+struct ScreenTextGeminiOptInTests {
+    @Test func firstRunWithGeminiKeyUsesAppleTranslationAndSendsNothingToGemini() async throws {
+        let recorder = TranslationRecorder()
+        let fixture = try ScreenTextFixture { text, _ in
+            await recorder.record(text)
+            return "번역: " + text
+        }
+        defer { fixture.cleanUp() }
+        let session = fixture.session
+        session.hasGeminiAPIKey = true
+
+        #expect(fixture.defaults.object(forKey: "screenTextUsesGeminiLive") == nil)
+        #expect(!session.screenTextUsesGeminiLive)
+        #expect(!session.screenTextReadsThroughGeminiLive)
+
+        session.beginScreenTextReadingForTesting()
+        await session.handleScreenTextForTesting("Hello there.", endsUnit: true)
+
+        #expect(!session.isScreenTextUsingGeminiLiveForTesting)
+        #expect(await recorder.texts == ["Hello there."])
+        #expect(session.lines.last?.translatedText == "번역: Hello there.")
+        session.stopScreenTextReading()
+    }
+
+    @Test func geminiLiveOptInPersistsAcrossRestarts() throws {
+        let fixture = try ScreenTextFixture { text, _ in text }
+        defer { fixture.cleanUp() }
+        fixture.session.screenTextUsesGeminiLive = true
+
+        let restored = fixture.makeSession()
+        defer { restored.prepareForTermination() }
+        #expect(restored.screenTextUsesGeminiLive)
+        restored.hasGeminiAPIKey = false
+        #expect(!restored.screenTextReadsThroughGeminiLive)
+        restored.hasGeminiAPIKey = true
+        #expect(restored.screenTextReadsThroughGeminiLive)
+
+        restored.screenTextUsesGeminiLive = false
+        let restoredAgain = fixture.makeSession()
+        defer { restoredAgain.prepareForTermination() }
+        #expect(!restoredAgain.screenTextUsesGeminiLive)
+    }
+
+    @Test func stoppingCancelsQueuedTranslations() async throws {
+        let recorder = TranslationRecorder()
+        let fixture = try ScreenTextFixture { text, _ in
+            await recorder.record(text)
+            do {
+                try await Task.sleep(for: .seconds(30))
+            } catch {
+                await recorder.recordCancellation(text)
+                throw error
+            }
+            return text
+        }
+        defer { fixture.cleanUp() }
+        let session = fixture.session
+        session.beginScreenTextReadingForTesting()
+        Task { await session.handleScreenTextForTesting("First line.", endsUnit: true) }
+        Task { await session.handleScreenTextForTesting("Second line.", endsUnit: true) }
+        try await waitUntil { await recorder.texts == ["First line."] }
+
+        session.stopScreenTextReading()
+        try await waitUntil { await recorder.cancelled == ["First line."] }
+        // The waiting line never reaches the translator.
+        #expect(await recorder.texts == ["First line."])
+    }
+
+    private func waitUntil(_ condition: @escaping () async -> Bool) async throws {
+        for _ in 0..<200 {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("Timed out waiting for condition")
+    }
+}
+
+private actor TranslationRecorder {
+    private(set) var texts: [String] = []
+    private(set) var cancelled: [String] = []
+    func record(_ text: String) { texts.append(text) }
+    func recordCancellation(_ text: String) { cancelled.append(text) }
+}
+
+@MainActor
+private final class ScreenTextFixture {
+    let suite = "ScreenTextGeminiOptInTests.\(UUID().uuidString)"
+    let defaults: UserDefaults
+    let directory: URL
+    let translate: @Sendable (String, AppleTranslationOptions) async throws -> String
+    lazy var session = makeSession()
+
+    init(translate: @escaping @Sendable (String, AppleTranslationOptions) async throws -> String) throws {
+        self.translate = translate
+        defaults = try #require(UserDefaults(suiteName: suite))
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    func makeSession() -> TranslationSessionStore {
+        let session = TranslationSessionStore(
+            appleTranslationService: AppleTranslationService(translationForTesting: translate),
+            modelAvailabilityProvider: { _, _ in
+                Dictionary(uniqueKeysWithValues: IntelligenceModel.allCases.map {
+                    ($0.id, ModelAvailability(state: .installed, detail: "test"))
+                })
+            },
+            settingsDefaults: defaults, transcriptsDirectoryURL: directory
+        )
+        session.sourceLanguage = .english
+        session.targetLanguage = .korean
+        session.translatedVoiceVolume = 0
+        return session
+    }
+
+    func cleanUp() {
+        session.prepareForTermination()
+        defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: directory)
+    }
+}

@@ -1,22 +1,86 @@
 import AVFAudio
+import CoreAudio
 import Foundation
 
-final class OpenAIRealtimeAudioOutput: @unchecked Sendable {
+final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable {
     private let queue = DispatchQueue(label: "AirTranslate.OpenAIRealtimeAudioOutput")
-    private let engine = AVAudioEngine()
+    private var engine = AVAudioEngine()
+    /// The speaker the engine was built for; nil follows the system default output.
+    private var outputDeviceID: AudioDeviceID?
+    private var configurationObserver: NSObjectProtocol?
     private let player = AVAudioPlayerNode()
+    /// Speeds playback up without raising pitch (screen text catches up with the video).
+    private let timePitch = AVAudioUnitTimePitch()
     private let translatedSampleGain: Float = 1.6
-    private let maximumBacklogSeconds: Double = 3
+    /// Unplayed audio beyond this is dropped in favor of the newest chunk; nil never drops.
+    private let maximumBacklogSeconds: Double?
     private var outputVolume: Float = 1
     private var format: AVAudioFormat?
     private var isConfigured = false
     private var scheduledFrames: AVAudioFramePosition = 0
+    /// Buffers scheduled but not yet played, so an engine rebuild can schedule them again.
+    private var unplayedBuffers: [(id: UInt64, buffer: AVAudioPCMBuffer)] = []
+    private var nextBufferID: UInt64 = 0
+    /// Bumped whenever the player is stopped, so completions it fires for buffers it
+    /// dropped (or that were rescheduled) are ignored.
+    private var playbackGeneration: UInt64 = 0
+
+    init(maximumBacklogSeconds: Double? = 3) {
+        self.maximumBacklogSeconds = maximumBacklogSeconds
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: nil,
+            queue: nil
+        ) { [weak self] notification in
+            guard let changed = notification.object as? AVAudioEngine else { return }
+            let changedEngine = ObjectIdentifier(changed)
+            self?.queue.async { [weak self] in
+                guard let self, isConfigured, ObjectIdentifier(engine) == changedEngine else { return }
+                // The engine stopped itself (the device or its format changed); a fresh
+                // engine for the same route plays the unplayed audio again.
+                rebuildEngine()
+            }
+        }
+    }
+
+    deinit {
+        if let configurationObserver {
+            NotificationCenter.default.removeObserver(configurationObserver)
+        }
+    }
+
+    func setOutputDevice(uid: String?) {
+        let deviceID = uid.flatMap(SpeechOutputDeviceCatalog.deviceID(forUID:))
+        queue.async { [weak self] in
+            guard let self, deviceID != outputDeviceID else { return }
+            outputDeviceID = deviceID
+            rebuildEngine()
+        }
+    }
 
     func setVolume(_ volume: Double) {
         queue.async { [weak self] in
             guard let self else { return }
             outputVolume = Float(min(max(volume, 0), 1))
             player.volume = outputVolume
+        }
+    }
+
+    /// Playback speed, 1 = normal. Clamped to 0.5...4.
+    func setRate(_ rate: Float) {
+        queue.async { [weak self] in
+            self?.timePitch.rate = min(max(rate, 0.5), 4)
+        }
+    }
+
+    /// Seconds of audio scheduled but not yet played (at normal speed).
+    func backlogSeconds() -> Double {
+        queue.sync {
+            guard let format, player.isPlaying,
+                  let nodeTime = player.lastRenderTime,
+                  let playerTime = player.playerTime(forNodeTime: nodeTime),
+                  playerTime.isSampleTimeValid else { return 0 }
+            return max(0, Double(scheduledFrames - max(0, playerTime.sampleTime)) / format.sampleRate)
         }
     }
 
@@ -30,9 +94,8 @@ final class OpenAIRealtimeAudioOutput: @unchecked Sendable {
     func stop() {
         queue.async { [weak self] in
             guard let self else { return }
-            player.stop()
+            dropScheduledAudio()
             engine.stop()
-            scheduledFrames = 0
         }
     }
 
@@ -65,16 +128,35 @@ final class OpenAIRealtimeAudioOutput: @unchecked Sendable {
                 try engine.start()
             }
             discardBacklogIfNeeded(sampleRate: sampleRate)
-            scheduledFrames += AVAudioFramePosition(buffer.frameLength)
-            player.scheduleBuffer(buffer, completionHandler: nil)
+            nextBufferID &+= 1
+            unplayedBuffers.append((nextBufferID, buffer))
+            schedule(buffer, id: nextBufferID)
             if !player.isPlaying {
                 player.play()
             }
         } catch {
-            player.stop()
+            dropScheduledAudio()
             engine.stop()
-            scheduledFrames = 0
         }
+    }
+
+    private func schedule(_ buffer: AVAudioPCMBuffer, id: UInt64) {
+        let generation = playbackGeneration
+        scheduledFrames += AVAudioFramePosition(buffer.frameLength)
+        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            self?.queue.async { [weak self] in
+                guard let self, generation == playbackGeneration else { return }
+                unplayedBuffers.removeAll { $0.id == id }
+            }
+        }
+    }
+
+    /// Stops the player and forgets everything it had queued.
+    private func dropScheduledAudio() {
+        playbackGeneration &+= 1
+        player.stop()
+        scheduledFrames = 0
+        unplayedBuffers.removeAll()
     }
 
     private func discardBacklogIfNeeded(sampleRate: Double) {
@@ -93,13 +175,48 @@ final class OpenAIRealtimeAudioOutput: @unchecked Sendable {
             return
         }
 
+        guard let maximumBacklogSeconds else { return }
         let backlogSeconds = Double(scheduledFrames - playedFrames) / sampleRate
         guard backlogSeconds > maximumBacklogSeconds else { return }
 
         // Live interpretation favors the newest audio: drop the stale queue and
         // restart playback from the incoming chunk.
-        player.stop()
+        dropScheduledAudio()
+    }
+
+    /// A fresh engine follows the system default output; a chosen speaker is set on
+    /// its output unit before anything is connected. Audio that had not finished playing
+    /// is scheduled again on the new engine; a buffer that was partly played replays
+    /// whole, since chunks are short and repeating a fraction beats losing speech.
+    private func rebuildEngine() {
+        let carriedBuffers = unplayedBuffers
+        let sampleRate = format?.sampleRate
+        dropScheduledAudio()
+        engine.stop()
+        if isConfigured {
+            engine.detach(player)
+            engine.detach(timePitch)
+            isConfigured = false
+        }
+        format = nil
         scheduledFrames = 0
+        engine = AVAudioEngine()
+        if let outputDeviceID {
+            try? engine.outputNode.auAudioUnit.setDeviceID(outputDeviceID)
+        }
+        guard let sampleRate, !carriedBuffers.isEmpty,
+              configuredFormat(sampleRate: sampleRate) != nil else { return }
+        do {
+            try engine.start()
+            unplayedBuffers = carriedBuffers
+            for (id, buffer) in carriedBuffers {
+                schedule(buffer, id: id)
+            }
+            player.play()
+        } catch {
+            dropScheduledAudio()
+            engine.stop()
+        }
     }
 
     private func configuredFormat(sampleRate: Double) -> AVAudioFormat? {
@@ -108,12 +225,14 @@ final class OpenAIRealtimeAudioOutput: @unchecked Sendable {
         }
 
         if isConfigured {
-            player.stop()
+            // Queued audio in the old format cannot play on the new connection.
+            dropScheduledAudio()
             engine.stop()
             engine.disconnectNodeOutput(player)
-            scheduledFrames = 0
+            engine.disconnectNodeOutput(timePitch)
         } else {
             engine.attach(player)
+            engine.attach(timePitch)
             isConfigured = true
         }
 
@@ -126,7 +245,8 @@ final class OpenAIRealtimeAudioOutput: @unchecked Sendable {
             return nil
         }
 
-        engine.connect(player, to: engine.mainMixerNode, format: format)
+        engine.connect(player, to: timePitch, format: format)
+        engine.connect(timePitch, to: engine.mainMixerNode, format: format)
         player.volume = outputVolume
         engine.mainMixerNode.outputVolume = 1
         engine.prepare()
