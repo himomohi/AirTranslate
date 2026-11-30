@@ -127,6 +127,54 @@ struct ScreenTextTrackerTests {
         #expect(out.first?.0 == "you")
         #expect(out.first?.1 == true)
     }
+
+    @Test func unchangedFrameLongerThanTheTranscriptIsNotReplayed() {
+        var tracker = ScreenTextTracker()
+        let line = (0...60).map { "w\($0)" }.joined(separator: " ")  // 61 distinct words
+        #expect(words(tracker.ingest([line], now: at(0))).split(separator: " ").count == 60)
+        #expect(words(tracker.ingest([line], now: at(200))) == "w60")
+        #expect(words(tracker.ingest([line], now: at(300))).isEmpty)
+        #expect(words(tracker.ingest([line], now: at(1000))).isEmpty)
+    }
+
+    @Test func replacedCaptionCompletesThePendingWordFirst() {
+        var tracker = ScreenTextTracker()
+        #expect(words(tracker.ingest(["See you"], now: at(0))) == "See")
+        let out = tracker.ingest(["Come back"], now: at(100))
+        #expect(out.first?.0 == "you")
+        #expect(out.first?.1 == true)
+        #expect(words(out) == "you Come")
+        #expect(words(tracker.ingest(["Come back"], now: at(300))) == "back")
+    }
+
+    @Test func growingLineDoesNotFlushItsPendingWord() {
+        var tracker = ScreenTextTracker()
+        _ = tracker.ingest(["we were going"], now: at(0))
+        let out = tracker.ingest(["we were going to"], now: at(100))
+        #expect(words(out) == "going")
+        #expect(!out.contains { $0.1 })
+    }
+
+    @Test func captionShownAgainAfterAClearIsReadAgain() {
+        var tracker = ScreenTextTracker()
+        _ = tracker.ingest(["Try again"], now: at(0))
+        _ = tracker.ingest(["Try again"], now: at(200))
+        _ = tracker.ingest([], now: at(300))
+        _ = tracker.ingest([], now: at(500))
+        var out = tracker.ingest(["Try again"], now: at(600))
+        out += tracker.ingest(["Try again"], now: at(800))
+        #expect(words(out) == "Try again")
+    }
+
+    @Test func captionBackAfterOneMissedReadIsNotRepeated() {
+        var tracker = ScreenTextTracker()
+        _ = tracker.ingest(["Try again"], now: at(0))
+        _ = tracker.ingest(["Try again"], now: at(200))
+        _ = tracker.ingest([], now: at(300))
+        var out = tracker.ingest(["Try again"], now: at(400))
+        out += tracker.ingest(["Try again"], now: at(600))
+        #expect(words(out).isEmpty)
+    }
 }
 
 @Suite

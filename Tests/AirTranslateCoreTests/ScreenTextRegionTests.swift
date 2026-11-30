@@ -21,7 +21,17 @@ struct ScreenTextRegionTests {
         #expect(ScreenTextRegion.isOnScreen(CGRect(x: 1600, y: 100, width: 600, height: 80), screens: screens))
         #expect(!ScreenTextRegion.isOnScreen(CGRect(x: 1600, y: 100, width: 600, height: 80), screens: [main]))
         // Center on screen but only a sliver visible.
-        #expect(!ScreenTextRegion.isOnScreen(CGRect(x: 1430, y: 100, width: 20, height: 80), screens: [main]))
+        #expect(!ScreenTextRegion.isOnScreen(CGRect(x: 1418, y: 100, width: 20, height: 80), screens: [main]))
+    }
+
+    @Test func pickedRegionIsCutToTheDisplayUnderItsCenter() {
+        let screens = [main, external]
+        // Crosses 60 points onto the external display: only the main-screen part is kept.
+        #expect(ScreenTextRegion.clipped(CGRect(x: 1300, y: 100, width: 200, height: 80), screens: screens)
+            == CGRect(x: 1300, y: 100, width: 140, height: 80))
+        // Wholly on one display: unchanged.
+        let inside = CGRect(x: 1600, y: 100, width: 600, height: 80)
+        #expect(ScreenTextRegion.clipped(inside, screens: screens) == inside)
     }
 
     @Test func resizingKeepsTheMinimumSizeAndOppositeEdge() {

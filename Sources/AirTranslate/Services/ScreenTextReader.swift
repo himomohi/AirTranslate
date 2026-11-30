@@ -36,6 +36,8 @@ final class ScreenTextReader {
     private var filter: SCContentFilter?
     private var configuration: SCStreamConfiguration?
     private var consecutiveFailures = 0
+    /// Bumped on every region change, so a read of the previous region is dropped.
+    private var regionRevision = 0
 
     init(region: CGRect, language: LanguageOption, interval: Duration = .milliseconds(100)) {
         self.region = region.integral
@@ -75,6 +77,7 @@ final class ScreenTextReader {
         let region = region.integral
         guard region != self.region else { return }
         self.region = region
+        regionRevision += 1
         filter = nil
         outline?.region = region
     }
@@ -95,6 +98,7 @@ final class ScreenTextReader {
                 // The region changed while setting up: set up again next time.
                 guard filter != nil else { return }
             }
+            let revision = regionRevision
             let started = ContinuousClock.now
             let image = try await captureFrame()
             consecutiveFailures = 0
@@ -104,7 +108,8 @@ final class ScreenTextReader {
             let lines = await Task.detached(priority: .userInitiated) {
                 Self.recognizeLines(in: image, languages: languages)
             }.value
-            guard !Task.isCancelled else { return }
+            // The region changed while this frame was read: it shows the old region.
+            guard !Task.isCancelled, revision == regionRevision else { return }
             let finished = ContinuousClock.now
             if logsReads, finished - started > .milliseconds(300) {
                 ocrLog.notice("slow pass: capture \(String(describing: captured - started), privacy: .public), OCR \(String(describing: finished - captured), privacy: .public)")
@@ -349,11 +354,16 @@ struct ScreenTextTracker {
     private var uncommitted: [String] = []
     private var lastChange = ContinuousClock.now
     private var signaledPause = true
+    /// Leading words of `lastFrame` already committed, so an unchanged frame resumes there
+    /// even after its first words have left the bounded transcript.
+    private var frameProgress = 0
 
     mutating func ingest(_ lines: [String], now: ContinuousClock.Instant) -> [(String, Bool)] {
         let rows = lines.map { $0.split(whereSeparator: \.isWhitespace).map(String.init) }.filter { !$0.isEmpty }
         let frame = rows.flatMap { $0 }
         var scrolled = false
+        var out: [(String, Bool)] = []
+        let known: Int
         if frame != lastFrame {
             // A frame sharing words with the previous one is a growing or scrolling line;
             // one with nothing in common popped on whole.
@@ -363,6 +373,12 @@ struct ScreenTextTracker {
             if let previousBottom = lastRows.last.map(Self.normalizedLine), !previousBottom.isEmpty {
                 scrolled = lines.dropLast().contains { Self.normalizedLine($0).hasPrefix(previousBottom) }
             }
+            if !continues, !frame.isEmpty, !uncommitted.isEmpty,
+               frame.prefix(uncommitted.count).map(Self.normalized) != uncommitted.map(Self.normalized) {
+                // A different caption replaced this one before its last word settled.
+                out.append((commit(uncommitted), true))
+                uncommitted = []
+            }
             lastFrame = frame
             lastRows = lines
             lastChange = now
@@ -371,16 +387,21 @@ struct ScreenTextTracker {
                 // The caption cleared: whatever was still pending is complete.
                 let rest = uncommitted
                 uncommitted = []
+                frameProgress = 0
                 return [(commit(rest), true)]
             }
+            known = Self.overlap(transcript, frame)
+        } else if frame.isEmpty {
+            // Blank for longer than a missed read: a caption shown again is new text.
+            if now - lastChange >= Self.popOnSettleDelay { transcript = [] }
+            return []
+        } else {
+            known = frameProgress
         }
-        guard !frame.isEmpty else { return [] }
 
         let stable = now - lastChange >= settle
-        let known = Self.overlap(transcript, frame)
         let bottomStart = frame.count - (rows.last?.count ?? 0)
         let commitEnd = stable ? frame.count : frame.count - 1
-        var out: [(String, Bool)] = []
 
         if known < bottomStart {
             // Upper lines are complete; they end a unit only if they scrolled up.
@@ -393,7 +414,8 @@ struct ScreenTextTracker {
         if start < commitEnd {
             out.append((commit(Array(frame[start..<commitEnd])), false))
         }
-        uncommitted = Array(frame[max(commitEnd, known)...])
+        frameProgress = max(commitEnd, known)
+        uncommitted = Array(frame[frameProgress...])
         if stable, !signaledPause {
             signaledPause = true
             out.append(("", true))
@@ -501,6 +523,14 @@ enum ScreenTextRegion {
         return CGRect(x: min(max(region.minX, screen.minX), screen.maxX - width),
                       y: min(max(region.minY, screen.minY), screen.maxY - height),
                       width: width, height: height)
+    }
+
+    /// `region` cut to the screen holding its center (the part that can be read), then
+    /// fitted. A region wholly on one screen is unchanged.
+    static func clipped(_ region: CGRect, screens: [CGRect]) -> CGRect {
+        let center = CGPoint(x: region.midX, y: region.midY)
+        let visible = screens.first { $0.contains(center) }.map { $0.intersection(region) } ?? region
+        return fitted(visible, screens: screens)
     }
 
     struct Edges: OptionSet {
@@ -723,7 +753,12 @@ final class ScreenTextRegionPicker: NSWindow {
 
     private func finish(_ rect: CGRect?) {
         end()
-        if let rect { onPicked?(convertToScreen(rect)) } else { onCancel?() }
+        guard let rect else {
+            onCancel?()
+            return
+        }
+        // Keep only the part on one display, which is all that can be read.
+        onPicked?(ScreenTextRegion.clipped(convertToScreen(rect), screens: NSScreen.screens.map(\.frame)))
     }
 
     override func keyDown(with event: NSEvent) {
