@@ -10,11 +10,12 @@ struct GeminiLiveTextInterpreterTests {
     private final class FakeAudio: ScreenTextAudioSink {
         var played: [String] = []
         var rate: Float = 1
+        var backlog = 0.0
         func playPCM16Base64(_ audio: String, sampleRate: Double) { played.append(audio) }
         func setRate(_ rate: Float) { self.rate = rate }
         func setVolume(_ volume: Double) {}
         func stop() {}
-        func backlogSeconds() -> Double { 0 }
+        func backlogSeconds() -> Double { backlog }
     }
 
     private func makeInterpreter(_ sent: Sent, audio: FakeAudio = FakeAudio()) -> GeminiLiveTextInterpreter {
@@ -25,8 +26,10 @@ struct GeminiLiveTextInterpreterTests {
         )
     }
 
-    private func waitUntil(_ condition: () -> Bool) async {
-        for _ in 0..<300 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
+    /// Waits for `condition`, failing the test (instead of trapping later) if it never holds.
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<300 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(condition())
     }
 
     private func audio(_ data: String) -> [String: Any] {
@@ -39,33 +42,33 @@ struct GeminiLiveTextInterpreterTests {
         message.components(separatedBy: "Translate: ").last?.components(separatedBy: "\n").first ?? message
     }
 
-    @Test func sendsUnitsOnTwoSessionsAndJoinsTheRest() async {
+    @Test func sendsUnitsOnTwoSessionsAndJoinsTheRest() async throws {
         let sent = Sent()
         let interpreter = makeInterpreter(sent)
+        defer { interpreter.stop() }
         interpreter.enqueue("First line", endsUnit: true)
         interpreter.enqueue("Second line", endsUnit: true)
         interpreter.enqueue("Third", endsUnit: false)
         interpreter.enqueue("and fourth", endsUnit: true)
-        await waitUntil { sent.turns.count == 2 }
+        try await waitUntil { sent.turns.count == 2 }
         #expect(sent.turns.map(\.lane) == [0, 1])
         #expect(sent.turns.map { translated($0.text) } == ["First line", "Second line"])
         interpreter.handleServerMessage(complete, lane: 0)
-        await waitUntil { sent.turns.count == 3 }
+        try await waitUntil { sent.turns.count == 3 }
         #expect(translated(sent.turns[2].text) == "Third and fourth")
         #expect(sent.turns[2].text.hasPrefix("Context (do not translate): First line Second line"))
-        interpreter.stop()
     }
 
-    @Test func wordsWaitForTheEndOfTheUnit() async {
+    @Test func wordsWaitForTheEndOfTheUnit() async throws {
         let sent = Sent()
         let interpreter = makeInterpreter(sent)
+        defer { interpreter.stop() }
         interpreter.enqueue("Um, it's", endsUnit: false)
         try? await Task.sleep(for: .milliseconds(150))
         #expect(sent.turns.isEmpty)
         interpreter.enqueue("just going to be fine", endsUnit: true)
-        await waitUntil { sent.turns.count == 1 }
+        try await waitUntil { sent.turns.count == 1 }
         #expect(translated(sent.turns[0].text) == "Um, it's just going to be fine")
-        interpreter.stop()
     }
 
     @Test func lagSetsRateAndCondenses() {
@@ -92,13 +95,14 @@ struct GeminiLiveTextInterpreterTests {
             Data(bytes: &silent, count: 6).base64EncodedString()) == nil)
     }
 
-    @Test func audioOfALaterTurnWaitsForTheEarlierTurn() async {
+    @Test func audioOfALaterTurnWaitsForTheEarlierTurn() async throws {
         let sent = Sent()
         let speaker = FakeAudio()
         let interpreter = makeInterpreter(sent, audio: speaker)
+        defer { interpreter.stop() }
         interpreter.enqueue("One", endsUnit: true)
         interpreter.enqueue("Two", endsUnit: true)
-        await waitUntil { sent.turns.count == 2 }
+        try await waitUntil { sent.turns.count == 2 }
         interpreter.handleServerMessage(audio("b1"), lane: 1)  // Turn 2 arrives first: held.
         interpreter.handleServerMessage(audio("a1"), lane: 0)
         #expect(speaker.played == ["a1"])
@@ -107,25 +111,80 @@ struct GeminiLiveTextInterpreterTests {
         #expect(speaker.played == ["a1", "b1", "b2"])
         interpreter.handleServerMessage(audio("b3"), lane: 1)
         #expect(speaker.played == ["a1", "b1", "b2", "b3"])
-        interpreter.stop()
     }
 
-    @Test func reportsTranscriptPerTurn() async {
+    @Test func reportsTranscriptPerTurn() async throws {
         let sent = Sent()
         let interpreter = makeInterpreter(sent)
+        defer { interpreter.stop() }
         var started: [(Int, String)] = []
         var transcripts: [(Int, String)] = []
         interpreter.onTurnStarted = { started.append(($0, $1)) }
         interpreter.onTranscript = { transcripts.append(($0, $1)) }
         interpreter.enqueue("Hello.", endsUnit: true)
-        await waitUntil { sent.turns.count == 1 }
+        try await waitUntil { sent.turns.count == 1 }
         interpreter.handleServerMessage(["serverContent": ["outputTranscription": ["text": "Xin "]]], lane: 0)
         interpreter.handleServerMessage(["serverContent": ["outputTranscription": ["text": "chào."]]], lane: 0)
         #expect(started.first?.0 == 1)
         #expect(started.first?.1 == "Hello.")
         #expect(transcripts.last?.0 == 1)
         #expect(transcripts.last?.1 == "Xin chào.")
-        interpreter.stop()
+    }
+
+    @Test func longBacklogIsBatchedWithoutDroppingWords() async throws {
+        let sent = Sent()
+        let interpreter = makeInterpreter(sent)
+        defer { interpreter.stop() }
+        interpreter.enqueue("One", endsUnit: true)
+        interpreter.enqueue("Two", endsUnit: true)  // Both lanes busy from here.
+        let units = (1...40).map { "caption unit \($0) with a few more words" }
+        for unit in units { interpreter.enqueue(unit, endsUnit: true) }
+        try await waitUntil { sent.turns.count == 2 }
+        // Free lane 0 repeatedly; lane 1 stays busy, so each batch goes out on lane 0.
+        while sent.turns.dropFirst(2).map({ translated($0.text) }).joined(separator: " ")
+            != units.joined(separator: " ") {
+            let count = sent.turns.count
+            try #require(count < 10)
+            interpreter.handleServerMessage(complete, lane: 0)
+            try await waitUntil { sent.turns.count == count + 1 }
+        }
+        let batches = sent.turns.dropFirst(2)
+        #expect(batches.count > 1)
+        #expect(batches.allSatisfy { translated($0.text).count <= GeminiLiveTextInterpreter.maxTurnCharacters })
+        #expect(batches.first?.text.contains("Far behind") == true)
+    }
+
+    @Test func nextBatchKeepsShortTextAndCutsLongTextAtAWord() {
+        #expect(GeminiLiveTextInterpreter.nextBatch("short unit") == ("short unit", ""))
+        let long = Array(repeating: "word", count: 100).joined(separator: " ")  // 499 chars
+        let (batch, rest) = GeminiLiveTextInterpreter.nextBatch(long)
+        #expect(batch.count <= GeminiLiveTextInterpreter.maxTurnCharacters)
+        #expect(batch.hasSuffix("word") && rest.hasPrefix("word"))
+        #expect(batch + " " + rest == long)
+    }
+
+    @Test func condensesOnListenerLagNotNormalSpeedBacklog() async throws {
+        // 4 s of queued audio plays at 2.2x: the listener is ~1.8 s behind, so no condensing.
+        let sent = Sent()
+        let speaker = FakeAudio()
+        speaker.backlog = 4
+        let interpreter = makeInterpreter(sent, audio: speaker)
+        defer { interpreter.stop() }
+        interpreter.enqueue("Hello there", endsUnit: true)
+        try await waitUntil { sent.turns.count == 1 }
+        #expect(speaker.rate == GeminiLiveTextInterpreter.maxRate)
+        #expect(interpreter.lag < GeminiLiveTextInterpreter.condenseLag)
+        #expect(!sent.turns[0].text.contains("ehind"))
+
+        // 7 s at 2.2x is ~3.2 s for the listener: past `condenseLag`.
+        let sentBehind = Sent()
+        let behindAudio = FakeAudio()
+        behindAudio.backlog = 7
+        let behind = makeInterpreter(sentBehind, audio: behindAudio)
+        defer { behind.stop() }
+        behind.enqueue("Hello there", endsUnit: true)
+        try await waitUntil { sentBehind.turns.count == 1 }
+        #expect(sentBehind.turns[0].text.contains("Behind the video"))
     }
 
     @Test func setupAsksForAudioInTheTargetLanguage() throws {

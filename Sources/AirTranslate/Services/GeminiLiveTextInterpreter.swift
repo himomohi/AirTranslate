@@ -96,11 +96,12 @@ final class GeminiLiveTextInterpreter {
                 guard let self, let lane else { return }
                 self.handleServerMessage(json, lane: lane.index)
             }
-            lane.onFailure = { [weak self, weak lane] reason in
+            lane.onFailure = { [weak self, weak lane] turn, reason in
                 guard let self, let lane else { return }
                 self.onError?(reason)
-                if let turn = lane.turn { self.turnFinished(turn, lane: lane) }
+                self.turnFinished(turn, lane: lane)
             }
+            lane.onError = { [weak self] reason in self?.onError?(reason) }
         }
     }
 
@@ -114,7 +115,8 @@ final class GeminiLiveTextInterpreter {
     func enqueue(_ text: String, endsUnit: Bool) {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !words.isEmpty {
-            pending = Self.joined(pending, words)
+            // Keep every waiting word (no `joined` truncation); `dispatch` sends long text in batches.
+            pending = pending.isEmpty ? words : pending + " " + words
             if pendingSince == nil { pendingSince = .now }
         }
         if endsUnit, !pending.isEmpty { pendingReady = true }
@@ -151,10 +153,12 @@ final class GeminiLiveTextInterpreter {
             }
             return
         }
-        let text = pending
-        pending = ""
-        pendingReady = false
-        pendingSince = nil
+        let (text, rest) = Self.nextBatch(pending)
+        pending = rest
+        if rest.isEmpty {
+            pendingReady = false
+            pendingSince = nil
+        }
         lastSentTurn += 1
         let turn = lastSentTurn
         updateLag()
@@ -171,7 +175,22 @@ final class GeminiLiveTextInterpreter {
         } else {
             lane.send(message, turn: turn)
         }
+        // The rest of a long backlog goes out as the next batch (on the other lane if it is free).
+        if !pending.isEmpty { dispatch() }
     }
+
+    /// Splits waiting text into one turn of at most `maxTurnCharacters` (cut at a word
+    /// boundary) and the rest. Short text is a single turn.
+    nonisolated static func nextBatch(_ text: String) -> (batch: String, rest: String) {
+        guard text.count > maxTurnCharacters else { return (text, "") }
+        let head = text.prefix(maxTurnCharacters)
+        let cut = head.lastIndex(where: \.isWhitespace) ?? head.endIndex
+        let batch = text[..<cut].trimmingCharacters(in: .whitespaces)
+        let rest = text[cut...].trimmingCharacters(in: .whitespaces)
+        return (batch, rest)
+    }
+
+    nonisolated static let maxTurnCharacters = 400
 
     /// The turn text: preceding words as context, the words to translate, and a word budget
     /// when speech is behind.
@@ -188,7 +207,7 @@ final class GeminiLiveTextInterpreter {
         return message
     }
 
-    /// Playback speed for an estimated lag in seconds.
+    /// Playback speed for an estimated lag in normal-speed seconds (see `updateLag`).
     /// 1.1x while close to the screen, rising to `maxRate` as the lag grows to 4 s.
     nonisolated static func rate(forLag lag: Double) -> Float {
         let (calm, behind) = (1.5, 4.0)
@@ -247,6 +266,11 @@ final class GeminiLiveTextInterpreter {
     }
 
     /// Estimated seconds between what is on screen and what is being heard.
+    ///
+    /// The parts below are all normal-speed seconds; the listener hears them sooner at the
+    /// playback rate, so `lag` (compared with `condenseLag`) is that total divided by the rate.
+    /// The rate itself is chosen from the normal-speed total, not from `lag`: `lag` shrinks
+    /// as the rate rises, so feeding it back would pull the rate down again and oscillate.
     private func updateLag() {
         let held = held.values.reduce(0.0) { total, turn in
             total + turn.chunks.reduce(0.0) { $0 + Double($1.count) * 0.75 / Self.bytesPerSecond }
@@ -254,8 +278,10 @@ final class GeminiLiveTextInterpreter {
         let coming = expectedSeconds.reduce(0.0) { total, entry in
             total + max(0, entry.value - (receivedSeconds[entry.key] ?? 0))
         }
-        lag = audio.backlogSeconds() + held + coming + Double(pending.count) * Self.secondsPerCharacter
-        audio.setRate(Self.rate(forLag: lag))
+        let normalSpeed = audio.backlogSeconds() + held + coming + Double(pending.count) * Self.secondsPerCharacter
+        let rate = Self.rate(forLag: normalSpeed)
+        audio.setRate(rate)
+        lag = normalSpeed / Double(rate)
     }
 
     // MARK: - Leading silence
@@ -357,7 +383,10 @@ final class GeminiLiveLane {
     let index: Int
     private let setup: [String: Any]
     var onMessage: (([String: Any]) -> Void)?
-    var onFailure: ((String) -> Void)?
+    /// A turn failed: (turn, reason).
+    var onFailure: ((Int, String) -> Void)?
+    /// A failure with no turn to finish (a prewarm connection).
+    var onError: ((String) -> Void)?
 
     /// The turn this session is generating, if any.
     var turn: Int?
@@ -366,6 +395,10 @@ final class GeminiLiveLane {
     private var urlSession: URLSession?
     private var socket: URLSessionWebSocketTask?
     private var receiveTask: Task<Void, Never>?
+    /// The socket the current turn was sent on; only its loss cuts off the reply.
+    private var turnSocket: URLSessionWebSocketTask?
+    /// Connections replaced after `goAway`, kept open until the in-flight reply finishes.
+    private var retired: [(socket: URLSessionWebSocketTask, session: URLSession?, receive: Task<Void, Never>?)] = []
     private var connecting: Task<Void, Error>?
     private var setupWaiter: CheckedContinuation<Void, Error>?
     private var isSetupComplete = false
@@ -379,27 +412,31 @@ final class GeminiLiveLane {
     func prepare() {
         Task { [weak self] in
             do { try await self?.ensureConnected() } catch {
-                guard let self else { return }
-                onFailure?(describe(error))
-                disconnect()
+                // No turn rides on a prewarm: report only. A sender awaiting the same
+                // connection handles its own turn in `send`.
+                guard let self, !(error is CancellationError) else { return }
+                onError?(describe(error))
             }
         }
     }
 
     func send(_ text: String, turn: Int) {
         self.turn = turn
+        turnSocket = nil
         transcript = ""
         watchdog?.cancel()
         watchdog = Task { [weak self] in
             try? await Task.sleep(for: Self.maxTurn)
             guard !Task.isCancelled, let self, self.turn == turn else { return }
             disconnect()
-            onFailure?(AppText.geminiLiveScreenTextTimedOut)
+            onFailure?(turn, AppText.geminiLiveScreenTextTimedOut)
         }
         Task { [weak self] in
             guard let self else { return }
             do {
                 try await ensureConnected()
+                guard self.turn == turn else { return }
+                turnSocket = socket
                 try await sendJSON([
                     "clientContent": [
                         "turns": [["role": "user", "parts": [["text": text]]]],
@@ -408,8 +445,9 @@ final class GeminiLiveLane {
                 ])
             } catch {
                 guard self.turn == turn else { return }
-                disconnect()
-                onFailure?(describe(error))
+                // A failed connect already cleaned up; don't drop a newer connection here.
+                if let turnSocket, socket === turnSocket { disconnect() }
+                onFailure?(turn, describe(error))
             }
         }
     }
@@ -417,6 +455,8 @@ final class GeminiLiveLane {
     func finishTurn() {
         watchdog?.cancel()
         turn = nil
+        turnSocket = nil
+        closeRetired()
     }
 
     func close() {
@@ -432,8 +472,21 @@ final class GeminiLiveLane {
 
     /// The server will close this connection soon: let the reply finish on it, open a new one next.
     func reopenSoon() {
+        if let socket { retired.append((socket, urlSession, receiveTask)) }
         socket = nil
+        urlSession = nil
+        receiveTask = nil
+        if turn == nil { closeRetired() }
         prepare()
+    }
+
+    private func closeRetired() {
+        for connection in retired {
+            connection.receive?.cancel()
+            connection.socket.cancel(with: .goingAway, reason: nil)
+            connection.session?.finishTasksAndInvalidate()
+        }
+        retired.removeAll()
     }
 
     private func ensureConnected() async throws {
@@ -458,8 +511,17 @@ final class GeminiLiveLane {
         isSetupComplete = false
         socket.resume()
         startReceiving(on: socket)
+        do {
+            try await sendJSON(setup)
+            try await waitForSetup()
+        } catch {
+            // Don't leave a dead socket behind for the next `ensureConnected`.
+            if self.socket === socket { disconnect() }
+            throw error
+        }
+    }
 
-        try await sendJSON(setup)
+    private func waitForSetup() async throws {
         guard !isSetupComplete else { return }
         let timeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(10))
@@ -471,6 +533,7 @@ final class GeminiLiveLane {
         try await withCheckedThrowingContinuation { setupWaiter = $0 }
     }
 
+    /// Closes the current connection and fails a setup waiting on it.
     private func disconnect() {
         receiveTask?.cancel()
         receiveTask = nil
@@ -509,16 +572,14 @@ final class GeminiLiveLane {
         }
     }
 
+    /// Fails only the lost socket's own work: a setup on it (via `disconnect`) and a turn sent
+    /// on it. A retired socket closing must not touch the newer connection or its turn.
     private func connectionLost(_ lost: URLSessionWebSocketTask, error: Error) {
         let reason = describe(error, socket: lost)
-        if let waiter = setupWaiter {
-            setupWaiter = nil
-            waiter.resume(throwing: GeminiLiveTextInterpreterError.connection(reason))
-        }
         if socket === lost { disconnect() }
         // An idle session closing is normal; the next turn reconnects. Only a cut-off reply is an error.
-        guard turn != nil else { return }
-        onFailure?(reason)
+        guard let turn, turnSocket === lost else { return }
+        onFailure?(turn, reason)
     }
 
     private func describe(_ error: Error, socket: URLSessionWebSocketTask? = nil) -> String {
