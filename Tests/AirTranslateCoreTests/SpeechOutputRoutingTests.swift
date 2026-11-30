@@ -1,3 +1,4 @@
+import AVFAudio
 import Testing
 @testable import AirTranslate
 
@@ -39,7 +40,7 @@ struct SpeechOutputRoutingTests {
 
     @Test
     func routedUtteranceFinishesOnlyAfterRenderingAndPlayback() {
-        var utterance = RoutedUtterance(key: "hello")
+        var utterance = RoutedUtterance(key: "hello", utterance: AVSpeechUtterance(string: "hello"))
         utterance.schedule()
         utterance.schedule()
         #expect(!utterance.isDone)
@@ -54,7 +55,7 @@ struct SpeechOutputRoutingTests {
 
     @Test
     func routedUtteranceWithoutAudioFinishesWhenRenderingEnds() {
-        var utterance = RoutedUtterance(key: "hello")
+        var utterance = RoutedUtterance(key: "hello", utterance: AVSpeechUtterance(string: "hello"))
         #expect(!utterance.isDone)
 
         utterance.finishRendering()
@@ -63,12 +64,27 @@ struct SpeechOutputRoutingTests {
 
     @Test
     func droppedBuffersNeverLeaveRoutedUtterancePending() {
-        var utterance = RoutedUtterance(key: "hello")
+        var utterance = RoutedUtterance(key: "hello", utterance: AVSpeechUtterance(string: "hello"))
         utterance.schedule()
         utterance.finishPlaying()
         utterance.finishPlaying()
         utterance.finishRendering()
 
         #expect(utterance.isDone)
+    }
+
+    @Test
+    func routedUtteranceKeepsItsUtteranceAlive() {
+        weak var released: AVSpeechUtterance?
+        var routed: RoutedUtterance?
+        do {
+            let utterance = AVSpeechUtterance(string: "hello")
+            released = utterance
+            routed = RoutedUtterance(key: "hello", utterance: utterance)
+        }
+        #expect(released != nil)
+        routed = nil
+        #expect(routed == nil)
+        #expect(released == nil)
     }
 }
