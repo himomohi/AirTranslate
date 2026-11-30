@@ -12,13 +12,20 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
     /// Speeds playback up without raising pitch (screen text catches up with the video).
     private let timePitch = AVAudioUnitTimePitch()
     private let translatedSampleGain: Float = 1.6
-    private let maximumBacklogSeconds: Double
+    /// Unplayed audio beyond this is dropped in favor of the newest chunk; nil never drops.
+    private let maximumBacklogSeconds: Double?
     private var outputVolume: Float = 1
     private var format: AVAudioFormat?
     private var isConfigured = false
     private var scheduledFrames: AVAudioFramePosition = 0
+    /// Buffers scheduled but not yet played, so an engine rebuild can schedule them again.
+    private var unplayedBuffers: [(id: UInt64, buffer: AVAudioPCMBuffer)] = []
+    private var nextBufferID: UInt64 = 0
+    /// Bumped whenever the player is stopped, so completions it fires for buffers it
+    /// dropped (or that were rescheduled) are ignored.
+    private var playbackGeneration: UInt64 = 0
 
-    init(maximumBacklogSeconds: Double = 3) {
+    init(maximumBacklogSeconds: Double? = 3) {
         self.maximumBacklogSeconds = maximumBacklogSeconds
         configurationObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange,
@@ -30,7 +37,7 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
             self?.queue.async { [weak self] in
                 guard let self, isConfigured, ObjectIdentifier(engine) == changedEngine else { return }
                 // The engine stopped itself (the device or its format changed); a fresh
-                // engine for the same route picks up with the next chunk.
+                // engine for the same route plays the unplayed audio again.
                 rebuildEngine()
             }
         }
@@ -87,9 +94,8 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
     func stop() {
         queue.async { [weak self] in
             guard let self else { return }
-            player.stop()
+            dropScheduledAudio()
             engine.stop()
-            scheduledFrames = 0
         }
     }
 
@@ -122,16 +128,35 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
                 try engine.start()
             }
             discardBacklogIfNeeded(sampleRate: sampleRate)
-            scheduledFrames += AVAudioFramePosition(buffer.frameLength)
-            player.scheduleBuffer(buffer, completionHandler: nil)
+            nextBufferID &+= 1
+            unplayedBuffers.append((nextBufferID, buffer))
+            schedule(buffer, id: nextBufferID)
             if !player.isPlaying {
                 player.play()
             }
         } catch {
-            player.stop()
+            dropScheduledAudio()
             engine.stop()
-            scheduledFrames = 0
         }
+    }
+
+    private func schedule(_ buffer: AVAudioPCMBuffer, id: UInt64) {
+        let generation = playbackGeneration
+        scheduledFrames += AVAudioFramePosition(buffer.frameLength)
+        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            self?.queue.async { [weak self] in
+                guard let self, generation == playbackGeneration else { return }
+                unplayedBuffers.removeAll { $0.id == id }
+            }
+        }
+    }
+
+    /// Stops the player and forgets everything it had queued.
+    private func dropScheduledAudio() {
+        playbackGeneration &+= 1
+        player.stop()
+        scheduledFrames = 0
+        unplayedBuffers.removeAll()
     }
 
     private func discardBacklogIfNeeded(sampleRate: Double) {
@@ -150,19 +175,23 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
             return
         }
 
+        guard let maximumBacklogSeconds else { return }
         let backlogSeconds = Double(scheduledFrames - playedFrames) / sampleRate
         guard backlogSeconds > maximumBacklogSeconds else { return }
 
         // Live interpretation favors the newest audio: drop the stale queue and
         // restart playback from the incoming chunk.
-        player.stop()
-        scheduledFrames = 0
+        dropScheduledAudio()
     }
 
     /// A fresh engine follows the system default output; a chosen speaker is set on
-    /// its output unit before anything is connected.
+    /// its output unit before anything is connected. Audio that had not finished playing
+    /// is scheduled again on the new engine; a buffer that was partly played replays
+    /// whole, since chunks are short and repeating a fraction beats losing speech.
     private func rebuildEngine() {
-        player.stop()
+        let carriedBuffers = unplayedBuffers
+        let sampleRate = format?.sampleRate
+        dropScheduledAudio()
         engine.stop()
         if isConfigured {
             engine.detach(player)
@@ -175,6 +204,19 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
         if let outputDeviceID {
             try? engine.outputNode.auAudioUnit.setDeviceID(outputDeviceID)
         }
+        guard let sampleRate, !carriedBuffers.isEmpty,
+              configuredFormat(sampleRate: sampleRate) != nil else { return }
+        do {
+            try engine.start()
+            unplayedBuffers = carriedBuffers
+            for (id, buffer) in carriedBuffers {
+                schedule(buffer, id: id)
+            }
+            player.play()
+        } catch {
+            dropScheduledAudio()
+            engine.stop()
+        }
     }
 
     private func configuredFormat(sampleRate: Double) -> AVAudioFormat? {
@@ -183,11 +225,11 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
         }
 
         if isConfigured {
-            player.stop()
+            // Queued audio in the old format cannot play on the new connection.
+            dropScheduledAudio()
             engine.stop()
             engine.disconnectNodeOutput(player)
             engine.disconnectNodeOutput(timePitch)
-            scheduledFrames = 0
         } else {
             engine.attach(player)
             engine.attach(timePitch)
