@@ -76,7 +76,7 @@ struct AppleRecognitionTranslationPolicyTests {
             segmentID: metadata.segmentID,
             revision: 1,
             isFinal: false
-        )))
+        ), firstRequestAfterSilence: true))
     }
 
     @Test
@@ -179,7 +179,7 @@ struct AppleRecognitionTranslationPolicyTests {
                                now: now.addingTimeInterval(1.1), state: &state) == .hold(until: dueAt))
         let result = policy.receive(sourceText: "I want you to", lineID: lineID, metadata: latest,
                                     now: dueAt, state: &state)
-        guard case .requestNow(let request) = result else {
+        guard case .requestNow(let request, _) = result else {
             Issue.record("변하지 않은 짧은 구문은 마지막 변경 이후 한 번 번역되어야 한다.")
             return
         }
@@ -198,7 +198,7 @@ struct AppleRecognitionTranslationPolicyTests {
         let result = policy.receive(sourceText: text, lineID: lineID,
                                     metadata: metadata(text: text, isFinal: false, start: 3, end: 5, revision: 2, emittedAt: now),
                                     now: now.addingTimeInterval(0.2), state: &state)
-        guard case .requestNow(let request) = result else {
+        guard case .requestNow(let request, _) = result else {
             Issue.record("문맥이 충분해지면 짧은 구문 대기를 끝내야 한다.")
             return
         }

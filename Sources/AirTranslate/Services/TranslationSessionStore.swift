@@ -130,6 +130,10 @@ private struct TranslationRequest {
     let bypassesDebounce: Bool
     let appleIdentity: AppleTranslationRequestIdentity?
     var jevInput: JevTranscriptSelectionInput? = nil
+
+    var isAppleSilenceFallback: Bool {
+        preservesOrdering && appleIdentity?.isFinal == false
+    }
 }
 
 private struct ActiveTranslationRequest {
@@ -7756,13 +7760,13 @@ final class TranslationSessionStore {
         metadata: AppleSpeechRecognitionMetadata
     ) {
         switch decision {
-        case .requestNow(let identity):
+        case .requestNow(let identity, let firstRequestAfterSilence):
             appleSmallPartialFlushTasksBySegmentID.removeValue(forKey: identity.segmentKey)?.cancel()
             requestTranslation(
                 for: line,
                 source: source,
                 target: target,
-                preservesOrdering: identity.isFinal ? true : nil,
+                preservesOrdering: identity.isFinal || firstRequestAfterSilence ? true : nil,
                 bypassesDebounce: true,
                 force: identity.isFinal,
                 appleIdentity: identity,
@@ -7940,6 +7944,13 @@ final class TranslationSessionStore {
 
         let sourceText = line.sourceText
         let preservesOrdering = preservesOrdering ?? (isUsingMetaScribe || isUsingAzureMAI || isUsingNariSTT || isUsingGrokSTT)
+        // 다른 짧은 발화의 순서는 보존하고 같은 발화의 대기 요청만 최신 인식으로 교체한다.
+        if appleIdentity != nil, let index = orderedTranslationRequests.firstIndex(where: {
+            $0.isAppleSilenceFallback && $0.line.id == line.id
+        }) {
+            let previous = orderedTranslationRequests.remove(at: index)
+            recordTranslationEvent("translation.superseded", request: previous)
+        }
         if !isUsingHyMT,
            line.isFinal || appleIdentity?.isFinal == true,
            jevInput == nil,
@@ -8178,7 +8189,6 @@ final class TranslationSessionStore {
 
     private func supersedeActivePartialTranslation(with request: TranslationRequest) {
         guard let active = activeTranslationRequest,
-              !active.request.preservesOrdering,
               !active.request.line.isFinal,
               active.request.appleIdentity?.isFinal != true,
               active.request.generation == request.generation
@@ -8197,7 +8207,13 @@ final class TranslationSessionStore {
             return active.request.line.id != request.line.id
         }()
 
-        guard isFinalReplacement || isDifferentSegment else { return }
+        if active.request.preservesOrdering {
+            // 무음 대기를 마친 짧은 발화의 번역은 같은 발화에 대한 교정만 취소할 수 있다.
+            guard active.request.isAppleSilenceFallback, !isDifferentSegment,
+                  active.request.sourceText != request.sourceText || request.appleIdentity?.isFinal == true else { return }
+        } else {
+            guard isFinalReplacement || isDifferentSegment else { return }
+        }
 
         finishActiveTranslationRequest("translation.superseded", request: active.request)
         if pendingTranslationSourceText == active.request.sourceText,

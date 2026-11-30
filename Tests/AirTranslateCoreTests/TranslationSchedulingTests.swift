@@ -615,24 +615,61 @@ struct TranslationSchedulingTests {
 
     @Test
     func fastCaptionsFlushesMultipleSmallPartialSegmentsWithoutDroppingEarlierSegment() async throws {
-        let fixture = makeFixture(cooperatesWithCancellation: true)
+        let fixture = makeFastCaptionFixture()
         defer { fixture.cleanup() }
         let session = fixture.session
-        session.stop()
-        session.useAppleDefaultMode()
-        session.appleFastCaptionsEnabled = true
-        _ = session.activateLiveCallbackPipelineForTesting()
 
         deliver("One", segment: 1, revision: 1, final: false, to: session)
-        try #require(await waitUntil { session.lines.count == 1 })
+        try #require(await waitUntil { fixture.translator.calls.count == 1 })
+        #expect(fixture.translator.calls[0].invocation.text == "One")
         deliver("Two", segment: 2, revision: 1, final: false, to: session)
-        try #require(await waitUntil { session.lines.count == 2 })
+        // 첫 번역이 처리 중일 때 다음 짧은 발화의 무음 대기까지 끝내도록 한다.
+        try #require(await waitUntil { fixture.recorder.events.filter { $0.stage == "translation.queued" }.count == 2 })
 
-        try #require(await waitUntil { fixture.translator.calls.count >= 1 })
         fixture.translator.complete(0, with: .success("하나"))
         try #require(await waitUntil { fixture.translator.calls.count >= 2 })
+        #expect(!fixture.translator.calls[0].cancellationObserved)
+        #expect(fixture.translator.calls[1].invocation.text == "Two")
         fixture.translator.complete(1, with: .success("둘"))
         try #require(await waitUntil { session.lines[0].translatedText == "하나" && session.lines[1].translatedText == "둘" })
+        assertCompleteEventAccounting(fixture.recorder)
+    }
+
+    @Test
+    func correctedShortAppleSegmentCancelsItsActiveFallback() async throws {
+        let fixture = makeFastCaptionFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+
+        deliver("Blue", segment: 1, revision: 1, final: false, to: session)
+        try #require(await waitUntil { fixture.translator.calls.count == 1 })
+        deliver("Glue.", segment: 1, revision: 2, final: true, to: session)
+        try #require(await waitUntil { fixture.translator.calls.count == 2 })
+        #expect(fixture.translator.calls[0].cancellationObserved)
+        #expect(fixture.translator.calls[1].invocation.text == "Glue.")
+        fixture.translator.complete(1, with: .success("접착제"))
+        try #require(await waitUntil { session.lines.last?.translatedText == "접착제" })
+        assertCompleteEventAccounting(fixture.recorder)
+    }
+
+    @Test
+    func correctedShortAppleSegmentReplacesItsQueuedFallback() async throws {
+        let fixture = makeFastCaptionFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+
+        deliver("One", segment: 1, revision: 1, final: false, to: session)
+        try #require(await waitUntil { fixture.translator.calls.count == 1 })
+        deliver("Two", segment: 2, revision: 1, final: false, to: session)
+        try #require(await waitUntil { fixture.recorder.events.filter { $0.stage == "translation.queued" }.count == 2 })
+        deliver("Two words.", segment: 2, revision: 2, final: true, to: session)
+        try #require(await waitUntil { fixture.recorder.events.contains { $0.stage == "translation.superseded" } })
+        fixture.translator.complete(0, with: .success("하나"))
+        try #require(await waitUntil { fixture.translator.calls.count == 2 })
+        #expect(fixture.translator.calls[1].invocation.text == "Two words.")
+        fixture.translator.complete(1, with: .success("두 단어"))
+        try #require(await waitUntil { session.lines.last?.translatedText == "두 단어" })
+        #expect(session.lines.first?.translatedText == "하나")
         assertCompleteEventAccounting(fixture.recorder)
     }
 
@@ -699,6 +736,15 @@ struct TranslationSchedulingTests {
             translator.releaseAll()
             defaults.removePersistentDomain(forName: suiteName)
         }
+    }
+
+    private func makeFastCaptionFixture() -> Fixture {
+        let fixture = makeFixture(cooperatesWithCancellation: true)
+        fixture.session.stop()
+        fixture.session.useAppleDefaultMode()
+        fixture.session.appleFastCaptionsEnabled = true
+        _ = fixture.session.activateLiveCallbackPipelineForTesting()
+        return fixture
     }
 
     private func makeFixture(cooperatesWithCancellation: Bool, jevEnabled: Bool = false) -> Fixture {

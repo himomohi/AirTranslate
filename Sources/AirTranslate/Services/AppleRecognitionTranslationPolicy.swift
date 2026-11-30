@@ -33,7 +33,7 @@ struct AppleRecognitionTranslationPolicy: Sendable {
     }
 
     enum Decision: Equatable, Sendable {
-        case requestNow(AppleTranslationRequestIdentity)
+        case requestNow(AppleTranslationRequestIdentity, firstRequestAfterSilence: Bool = false)
         case hold(until: Date)
         case ignoreStale
         case unchanged
@@ -127,10 +127,11 @@ struct AppleRecognitionTranslationPolicy: Sendable {
             revision: metadata?.revision ?? 0,
             isFinal: false
         )
+        let firstForSegment = state.lastRequestedAtBySegmentID[segmentKey] == nil
         state.pendingSmallPartialBySegmentID[segmentKey] = nil
         state.lastRequestedAtBySegmentID[segmentKey] = now
         pruneTrackedSegments(state: &state)
-        return .requestNow(identity)
+        return .requestNow(identity, firstRequestAfterSilence: firstForSegment)
     }
 
     func acceptsTranslationResult(
@@ -166,10 +167,11 @@ struct AppleRecognitionTranslationPolicy: Sendable {
             guard now >= dueAt else {
                 return .hold(until: dueAt)
             }
+            let firstForSegment = state.lastRequestedAtBySegmentID[identity.segmentKey] == nil
             state.pendingSmallPartialBySegmentID[identity.segmentKey] = nil
             state.lastRequestedAtBySegmentID[identity.segmentKey] = now
             pruneTrackedSegments(state: &state)
-            return .requestNow(identity)
+            return .requestNow(identity, firstRequestAfterSilence: firstForSegment)
         }
 
         let dueAt = now.addingTimeInterval(wait)
