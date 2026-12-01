@@ -5832,6 +5832,17 @@ final class TranslationSessionStore {
         !lines.isEmpty && !isRunning && !isStarting
     }
 
+    /// Whether the captions on screen can be cleared now: not during capture or Read Screen.
+    var canClearVisibleTranscript: Bool {
+        canSaveVisibleTranscript && !isReadingScreenText && !isPickingScreenTextRegion
+    }
+
+    /// Clears the captions on screen so the next session starts empty. Saved transcripts stay.
+    func clearVisibleTranscript() {
+        guard canClearVisibleTranscript else { return }
+        resetLiveSessionState(clearsVisibleLines: true)
+    }
+
     /// Saves the captions on screen to the transcript library: the original and, when there
     /// is one, the translation as a second file, whatever the saved-content setting is.
     @discardableResult

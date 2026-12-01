@@ -1070,6 +1070,18 @@ enum AppText {
         japanese: "この字幕の原文と翻訳を保存済みの記録に保存します。",
         chineseSimplified: "将这些字幕的原文和译文保存到已保存记录。"
     )
+    static let clearTranscriptNow = localized(
+        english: "Clear",
+        korean: "지우기",
+        japanese: "消去",
+        chineseSimplified: "清除"
+    )
+    static let clearTranscriptNowHelp = localized(
+        english: "Clear the captions on screen. Saved transcripts are kept.",
+        korean: "화면의 자막을 지웁니다. 저장된 기록은 유지됩니다.",
+        japanese: "画面の字幕を消去します。保存済みの記録は残ります。",
+        chineseSimplified: "清除屏幕上的字幕。已保存的记录会保留。"
+    )
     static let transcriptSavedToast = localized(
         english: "Transcript saved",
         korean: "기록이 저장되었습니다"

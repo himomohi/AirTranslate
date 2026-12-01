@@ -11,10 +11,12 @@ Former README release highlights: [English](Release/README-HISTORY/README.md), [
 - **Read Screen Text** lets you pick a region of the screen, such as video subtitles. AirTranslate reads new text in that region with macOS OCR, translates it with Apple Translation and speaks it with the selected voice. To use Gemini Live instead, turn on **Speak Screen Text with Gemini Live** in **Settings > General** and save a Gemini key: recognized text from the region and the surrounding caption context are then sent to Google. It is off by default, even when a Gemini key is saved. Start it from the console button, **Capture > Read Screen Text** (⇧⌘O), or the menu bar panel tile.
 - Read Screen Text remembers its region and starts on it next time. **Change Region** picks a new one without stopping speech. While reading, drag the outline's handle to move it, or its edges to resize it.
 - A global shortcut starts and stops Read Screen Text from any app: ⌥⌘O by default. Change, clear or reset it in **Settings > General**. It needs no Accessibility permission.
+- **Save Transcript** and **Clear** buttons on the caption board. Save writes the original and the translation as two files in Saved Transcripts. Clear empties the board; saved transcripts are kept.
 - **Settings > Output > Speaker** chooses where translated speech plays: System Default or any connected output device. The choice is remembered. If the speaker is disconnected, it stays selected and speech plays on the system default until it reconnects. You can change it during capture.
 
 ### Fixed
 
+- Read Screen Text no longer reads the same text again when a dense region changes slightly, scrolls, or briefly goes blank.
 - Segmented controls in Settings (Output Mode, Session Length) no longer overflow outside their card at narrow Settings widths.
 
 ## 1.22.0 - 2026-12-03

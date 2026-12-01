@@ -176,15 +176,27 @@ private struct CaptionTranscriptFeed: View {
                 }
                 .overlay(alignment: .topTrailing) {
                     if session.canSaveVisibleTranscript {
-                        Button {
-                            session.saveVisibleTranscript()
-                        } label: {
-                            Label(AppText.saveTranscriptNow, systemImage: "square.and.arrow.down")
+                        HStack(spacing: AirTranslateDesign.Spacing.xs) {
+                            Button {
+                                session.saveVisibleTranscript()
+                            } label: {
+                                Label(AppText.saveTranscriptNow, systemImage: "square.and.arrow.down")
+                            }
+                            .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
+                            .help(AppText.saveTranscriptNowHelp)
+
+                            if session.canClearVisibleTranscript {
+                                Button {
+                                    session.clearVisibleTranscript()
+                                } label: {
+                                    Label(AppText.clearTranscriptNow, systemImage: "trash")
+                                }
+                                .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
+                                .help(AppText.clearTranscriptNowHelp)
+                            }
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
-                        .help(AppText.saveTranscriptNowHelp)
                         .padding(AirTranslateDesign.Spacing.sm)
                     }
                 }

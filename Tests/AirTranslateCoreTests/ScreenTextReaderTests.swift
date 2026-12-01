@@ -160,10 +160,47 @@ struct ScreenTextTrackerTests {
         _ = tracker.ingest(["Try again"], now: at(0))
         _ = tracker.ingest(["Try again"], now: at(200))
         _ = tracker.ingest([], now: at(300))
-        _ = tracker.ingest([], now: at(500))
-        var out = tracker.ingest(["Try again"], now: at(600))
-        out += tracker.ingest(["Try again"], now: at(800))
+        _ = tracker.ingest([], now: at(2000))
+        var out = tracker.ingest(["Try again"], now: at(2100))
+        out += tracker.ingest(["Try again"], now: at(2300))
         #expect(words(out) == "Try again")
+    }
+
+    @Test func captionBackAfterAShortBlankIsNotRepeated() {
+        var tracker = ScreenTextTracker()
+        _ = tracker.ingest(["Try again later"], now: at(0))
+        _ = tracker.ingest(["Try again later"], now: at(200))
+        _ = tracker.ingest([], now: at(300))
+        _ = tracker.ingest([], now: at(800))
+        var out = tracker.ingest(["Try again later"], now: at(900))
+        out += tracker.ingest(["Try again later"], now: at(1100))
+        #expect(words(out).isEmpty)
+    }
+
+    @Test func denseTextWithOneChangedWordIsNotReadAgain() {
+        var tracker = ScreenTextTracker()
+        let text = (0..<90).map { "word\($0)" }
+        let lines = stride(from: 0, to: 90, by: 10).map { text[$0..<$0 + 10].joined(separator: " ") }
+        _ = tracker.ingest(lines, now: at(0))
+        _ = tracker.ingest(lines, now: at(600))
+        var misread = lines
+        misread[4] = misread[4].replacingOccurrences(of: "word45", with: "w0rd45")
+        #expect(words(tracker.ingest(misread, now: at(700))).isEmpty)
+        #expect(words(tracker.ingest(misread, now: at(1400))).isEmpty)
+    }
+
+    @Test func textScrolledUpOnlyYieldsTheNewLines() {
+        var tracker = ScreenTextTracker()
+        let lines = [
+            "the first line of the message", "a second line keeps going", "then the third line ends it",
+        ]
+        _ = tracker.ingest(lines, now: at(0))
+        _ = tracker.ingest(lines, now: at(600))
+        // The view scrolls: the top line leaves, the rest moves up and a new line appears.
+        let scrolled = Array(lines.dropFirst()) + ["and a brand new reply"]
+        var out = tracker.ingest(scrolled, now: at(700))
+        out += tracker.ingest(scrolled, now: at(1400))
+        #expect(words(out) == "and a brand new reply")
     }
 
     @Test func captionBackAfterOneMissedReadIsNotRepeated() {

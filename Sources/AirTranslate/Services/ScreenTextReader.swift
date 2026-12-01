@@ -344,7 +344,11 @@ struct ScreenTextTracker {
     static let settleDelay: Duration = .milliseconds(500)
     /// Settle time for a caption that appeared whole: one confirming read.
     static let popOnSettleDelay: Duration = .milliseconds(150)
-    private static let transcriptLimit = 60
+    /// Blank this long before a caption shown again counts as new text; shorter blanks are
+    /// missed reads or flicker.
+    static let repeatAfterBlank: Duration = .milliseconds(1500)
+    /// Words remembered to recognize text already read: a whole screen of dense text.
+    private static let transcriptLimit = 400
 
     private(set) var transcript: [String] = []
     private var lastFrame: [String] = []
@@ -393,7 +397,7 @@ struct ScreenTextTracker {
             known = Self.overlap(transcript, frame)
         } else if frame.isEmpty {
             // Blank for longer than a missed read: a caption shown again is new text.
-            if now - lastChange >= Self.popOnSettleDelay { transcript = [] }
+            if now - lastChange >= Self.repeatAfterBlank { transcript = [] }
             return []
         } else {
             known = frameProgress
@@ -429,29 +433,39 @@ struct ScreenTextTracker {
         return words.joined(separator: " ")
     }
 
-    /// How many leading words of `frame` are already in the transcript.
+    /// How many leading words of `frame` are already in the transcript. The match may sit at
+    /// the end of the transcript (roll-up) or earlier (text scrolled, re-wrapped or briefly
+    /// misread), so text already read is not read again.
     static func overlap(_ transcript: [String], _ frame: [String]) -> Int {
         let tail = transcript.suffix(transcriptLimit).map(normalized)
         let words = frame.map(normalized)
         guard !tail.isEmpty, !words.isEmpty else { return 0 }
-        // The whole frame is old text (for example the bottom line briefly not read).
-        if words.count >= 2, tail.count >= words.count {
-            for end in stride(from: tail.count, through: words.count, by: -1)
-            where matches(Array(tail[(end - words.count)..<end]), words) {
-                return words.count
-            }
+        var best = 0
+        for start in tail.indices where similar(tail[start], words[0]) {
+            let length = matchedLength(tail[start...], words)
+            let reachesEnd = start + length == tail.count
+            let accepted = (reachesEnd && (length >= 2 || words.count == 1))
+                || (length == words.count && length >= 2)
+                || length >= 4
+            if accepted { best = max(best, length) }
+            if best == words.count { break }
         }
-        // A suffix of the transcript is a prefix of the frame (roll-up).
-        for length in stride(from: min(tail.count, words.count), through: 1, by: -1) {
-            guard length >= 2 || words.count == 1 else { break }
-            if matches(Array(tail.suffix(length)), Array(words.prefix(length))) { return length }
-        }
-        return 0
+        return best
     }
 
-    private static func matches(_ a: [String], _ b: [String]) -> Bool {
-        let misses = zip(a, b).filter { !similar($0, $1) }.count
-        return misses <= a.count / 4
+    /// Longest run of `words` matching `tail` from its start, allowing one misread word in four.
+    private static func matchedLength(_ tail: ArraySlice<String>, _ words: [String]) -> Int {
+        var best = 0
+        var misses = 0
+        for (offset, pair) in zip(tail, words).enumerated() {
+            if similar(pair.0, pair.1) {
+                if misses <= (offset + 1) / 4 { best = offset + 1 }
+            } else {
+                misses += 1
+                if misses > (words.count + 3) / 4 { break }
+            }
+        }
+        return best
     }
 
     private static func similar(_ a: String, _ b: String) -> Bool {
