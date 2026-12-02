@@ -189,6 +189,15 @@ struct ScreenTextTrackerTests {
         #expect(words(tracker.ingest(misread, now: at(1400))).isEmpty)
     }
 
+    @Test func captionReadWithDifferentPunctuationIsNotReadAgain() {
+        var tracker = ScreenTextTracker()
+        _ = tracker.ingest(["And shut.the damn dog up."], now: at(0))
+        _ = tracker.ingest(["And shut.the damn dog up."], now: at(600))
+        var out = tracker.ingest(["And shut the damn dog up"], now: at(700))
+        out += tracker.ingest(["And shut the damn dog up"], now: at(1400))
+        #expect(words(out).isEmpty)
+    }
+
     @Test func textScrolledUpOnlyYieldsTheNewLines() {
         var tracker = ScreenTextTracker()
         let lines = [

@@ -436,9 +436,16 @@ struct ScreenTextTracker {
     /// How many leading words of `frame` are already in the transcript. The match may sit at
     /// the end of the transcript (roll-up) or earlier (text scrolled, re-wrapped or briefly
     /// misread), so text already read is not read again.
+    /// Words are compared as punctuation-split tokens, so OCR gluing or splitting words at a
+    /// period ("shut.the" vs "shut the") does not shift the alignment.
     static func overlap(_ transcript: [String], _ frame: [String]) -> Int {
-        let tail = transcript.suffix(transcriptLimit).map(normalized)
-        let words = frame.map(normalized)
+        let tail = transcript.suffix(transcriptLimit).flatMap(tokens)
+        var words: [String] = []
+        var wordEnds: [Int] = []
+        for word in frame {
+            words += tokens(word)
+            wordEnds.append(words.count)
+        }
         guard !tail.isEmpty, !words.isEmpty else { return 0 }
         var best = 0
         for start in tail.indices where similar(tail[start], words[0]) {
@@ -450,7 +457,8 @@ struct ScreenTextTracker {
             if accepted { best = max(best, length) }
             if best == words.count { break }
         }
-        return best
+        guard best > 0 else { return 0 }
+        return wordEnds.prefix { $0 <= best }.count
     }
 
     /// Longest run of `words` matching `tail` from its start, allowing one misread word in four.
@@ -476,6 +484,10 @@ struct ScreenTextTracker {
 
     private static func normalizedLine(_ line: String) -> String {
         line.split(whereSeparator: \.isWhitespace).map { normalized(String($0)) }.joined(separator: " ")
+    }
+
+    private static func tokens(_ word: String) -> [String] {
+        word.lowercased().split { $0.isPunctuation || $0.isWhitespace }.map(String.init)
     }
 
     private static func normalized(_ word: String) -> String {

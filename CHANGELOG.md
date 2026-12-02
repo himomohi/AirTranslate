@@ -17,6 +17,7 @@ Former README release highlights: [English](Release/README-HISTORY/README.md), [
 ### Fixed
 
 - Read Screen Text no longer reads the same text again when a dense region changes slightly, scrolls, or briefly goes blank.
+- Read Screen Text no longer reads a caption twice when OCR glues or splits words at punctuation (for example "shut.the" vs "shut the").
 - Segmented controls in Settings (Output Mode, Session Length) no longer overflow outside their card at narrow Settings widths.
 
 ## 1.22.0 - 2026-12-03
