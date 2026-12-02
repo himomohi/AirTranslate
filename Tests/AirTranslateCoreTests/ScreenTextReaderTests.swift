@@ -258,6 +258,20 @@ struct ScreenTextTrackerTests {
         #expect(words(out) == clean)
     }
 
+    @Test func captionReadBetweenBlankReadsIsStillRead() {
+        var tracker = ScreenTextTracker()
+        var out: [(String, Bool)] = []
+        let reads = [
+            "In Spanish: Don't worry about it. Come on, get this shit off.", "",
+            "In Spanish: Don't worry about it. Come on, get this shit off.", "",
+            "In Spanish: Don't worry about it. Come on, get this shit of:", "",
+        ]
+        for (index, read) in reads.enumerated() {
+            out += tracker.ingest(read.isEmpty ? [] : [read], now: at(index * 100))
+        }
+        #expect(words(out) == "In Spanish: Don't worry about it. Come on, get this shit off.")
+    }
+
     @Test func captionReadWithDifferentPunctuationIsNotReadAgain() {
         var tracker = ScreenTextTracker()
         _ = tracker.ingest(["And shut.the damn dog up."], now: at(0))
@@ -307,6 +321,14 @@ struct ScreenTextCaptionFilterTests {
         ]
         #expect(ScreenTextReader.captionLines(from: boxes)
             == ["the mountains between Vietnam and Laos", "that I covered in my mountains video."])
+    }
+
+    @Test func labelsAloneAreSkippedOnceDialogueWasSeen() {
+        let boxes = [Box(text: "PICK UP", box: CGRect(x: 0.1, y: 0.4, width: 0.3, height: 0.2))]
+        #expect(ScreenTextReader.captionLines(from: boxes) == ["PICK UP"])
+        #expect(ScreenTextReader.captionLines(from: boxes, dropsLabels: true).isEmpty)
+        let dialogue = [Box(text: "Suit yourself, man.", box: CGRect(x: 0.1, y: 0.4, width: 0.5, height: 0.2))]
+        #expect(ScreenTextReader.captionLines(from: dialogue, dropsLabels: true) == ["Suit yourself, man."])
     }
 
     @Test func numbersAndSymbolsAreNotRead() {

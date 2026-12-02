@@ -29,6 +29,10 @@ final class ScreenTextReader {
     /// Reads only white or yellow text (the usual subtitle colors), skipping other text
     /// that moves through the region.
     var subtitleColorsOnly = false
+    /// Set once mixed-case dialogue was read: from then on short all-caps text (game HUD,
+    /// signs) is skipped even when no dialogue is on screen. Videos with all-caps subtitles
+    /// never set it.
+    private var seenDialogue = false
 
     private(set) var region: CGRect
     private let interval: Duration
@@ -108,12 +112,16 @@ final class ScreenTextReader {
             let captured = ContinuousClock.now
             let languages = recognitionLanguages
             let colorsOnly = subtitleColorsOnly
+            let dropsLabels = seenDialogue
             // Vision takes ~40 ms here, so every frame is read; no change detection to miss words.
             let lines = await Task.detached(priority: .userInitiated) {
-                Self.recognizeLines(in: image, languages: languages, subtitleColorsOnly: colorsOnly)
+                Self.recognizeLines(
+                    in: image, languages: languages, subtitleColorsOnly: colorsOnly, dropsLabels: dropsLabels
+                )
             }.value
             // The region changed while this frame was read: it shows the old region.
             guard !Task.isCancelled, revision == regionRevision else { return }
+            if !seenDialogue { seenDialogue = lines.contains(where: Self.isDialogue) }
             let finished = ContinuousClock.now
             if logsReads, finished - started > .milliseconds(300) {
                 ocrLog.notice("slow pass: capture \(String(describing: captured - started), privacy: .public), OCR \(String(describing: finished - captured), privacy: .public)")
@@ -247,7 +255,7 @@ final class ScreenTextReader {
 
     /// Caption lines top to bottom, without lines cut off at the region's edge.
     nonisolated static func recognizeLines(
-        in image: CGImage, languages: [String], subtitleColorsOnly: Bool = false
+        in image: CGImage, languages: [String], subtitleColorsOnly: Bool = false, dropsLabels: Bool = false
     ) -> [String] {
         // Subtitles only: OCR reads a mask where white or yellow pixels are white and the rest
         // black, so moving backgrounds and other text cannot confuse it.
@@ -271,9 +279,9 @@ final class ScreenTextReader {
             guard observation.confidence >= 0.3, let text = observation.topCandidates(1).first?.string else { return nil }
             return TextBox(text: text, box: observation.boundingBox)
         }
-        guard let pixels else { return captionLines(from: boxes) }
+        guard let pixels else { return captionLines(from: boxes, dropsLabels: dropsLabels) }
         // A box mostly white in the mask is dark text on a bright background, not a subtitle.
-        return captionLines(from: boxes.filter { hasSubtitleColor(pixels, in: $0.box) })
+        return captionLines(from: boxes.filter { hasSubtitleColor(pixels, in: $0.box) }, dropsLabels: dropsLabels)
     }
 
     /// Whether white or yellow pixels cover a share of `box` (normalized, origin bottom-left)
@@ -309,12 +317,13 @@ final class ScreenTextReader {
     /// - a box sitting well apart from the caption on the same row is not part of it;
     /// - a row that touches the top or bottom edge while shorter than the tallest row is a
     ///   line scrolled half out.
-    nonisolated static func captionLines(from boxes: [TextBox]) -> [String] {
+    /// With `dropsLabels`, short all-caps text is skipped even without dialogue next to it.
+    nonisolated static func captionLines(from boxes: [TextBox], dropsLabels: Bool = false) -> [String] {
         let boxes = boxes.filter { looksLikeWords($0.text) }
         let wordy = boxes.filter { $0.text.split(separator: " ").count >= 3 }.map(\.box.height).sorted()
         let captionHeight = wordy.isEmpty ? nil : wordy[wordy.count / 2]
         // Drop all-caps snippets only next to normal dialogue, so all-caps subtitles still work.
-        let hasDialogue = boxes.contains { !isLabel($0.text) && $0.text.split(separator: " ").count >= 3 }
+        let hasDialogue = dropsLabels || boxes.contains { isDialogue($0.text) }
         let candidates = boxes.filter { box in
             if hasDialogue, isLabel(box.text) { return false }
             guard let captionHeight else { return true }
@@ -362,6 +371,11 @@ final class ScreenTextReader {
             .filter { !$0.isEmpty && $0.allSatisfy { $0.isLetter || "'’-".contains($0) } }
         return !pieces.isEmpty && words.count * 5 >= pieces.count * 3
             && words.contains { $0.filter(\.isLetter).count >= 2 }
+    }
+
+    /// Three or more words that are not an all-caps label.
+    nonisolated static func isDialogue(_ text: String) -> Bool {
+        !isLabel(text) && text.split(separator: " ").count >= 3
     }
 
     /// Short all-caps text (CHINA, MOUNTAIN RANGES RANKED) is a label, not dialogue.
@@ -455,6 +469,12 @@ struct ScreenTextTracker {
     /// Leading words of `lastFrame` that two reads in a row agree on. Only these are
     /// committed: a misread changes from frame to frame and never gets confirmed.
     private var confirmed = 0
+    /// The last frame with text and when it was read. A blank read between two reads of a
+    /// caption is a common OCR miss, so a read is confirmed against this one, not the blank.
+    private var lastText: [String] = []
+    private var lastTextAt = ContinuousClock.now
+    /// How long a read with text stays usable to confirm the next one across blank reads.
+    static let confirmAcrossBlank: Duration = .milliseconds(1000)
 
     mutating func ingest(_ lines: [String], now: ContinuousClock.Instant) -> [(String, Bool)] {
         let rows = lines.map { $0.split(whereSeparator: \.isWhitespace).map(String.init) }.filter { !$0.isEmpty }
@@ -472,13 +492,15 @@ struct ScreenTextTracker {
                 scrolled = lines.dropLast().contains { Self.normalizedLine($0).hasPrefix(previousBottom) }
             }
             let pending = confirmedUncommitted
+            let previousFrame = lastFrame, previousProgress = frameProgress
             if !continues, !frame.isEmpty, !pending.isEmpty,
                frame.prefix(pending.count).map(Self.normalized) != pending.map(Self.normalized) {
                 // A different caption replaced this one before its last word settled.
                 out.append((commit(pending), true))
                 uncommitted = []
             }
-            confirmed = continues ? Self.overlap(lastFrame, frame) : 0
+            let reference = lastFrame.isEmpty && now - lastTextAt <= Self.confirmAcrossBlank ? lastText : lastFrame
+            confirmed = reference == frame ? frame.count : (reference.isEmpty ? 0 : Self.overlap(reference, frame))
             lastFrame = frame
             lastRows = lines
             lastChange = now
@@ -490,7 +512,10 @@ struct ScreenTextTracker {
                 frameProgress = 0
                 return [(commit(rest), true)]
             }
-            known = Self.overlap(transcript, frame)
+            // Words of this caption committed from the previous read stay committed when only
+            // its end changed ("Suit yoursel" after "Suit yourself").
+            let carried = Self.overlap(Array(previousFrame.prefix(previousProgress)), frame, fromStart: true)
+            known = max(Self.overlap(transcript, frame), carried)
         } else if frame.isEmpty {
             // Blank for longer than a missed read: a caption shown again is new text.
             if now - lastChange >= Self.repeatAfterBlank { transcript = [] }
@@ -517,6 +542,8 @@ struct ScreenTextTracker {
         }
         frameProgress = max(commitEnd, known)
         uncommitted = Array(frame[frameProgress...])
+        lastText = frame
+        lastTextAt = now
         if stable, !signaledPause {
             signaledPause = true
             out.append(("", true))
@@ -540,7 +567,8 @@ struct ScreenTextTracker {
     /// misread), so text already read is not read again.
     /// Words are compared as punctuation-split tokens, so OCR gluing or splitting words at a
     /// period ("shut.the" vs "shut the") does not shift the alignment.
-    static func overlap(_ transcript: [String], _ frame: [String]) -> Int {
+    /// With `fromStart`, `transcript` and `frame` start the same way: any match counts.
+    static func overlap(_ transcript: [String], _ frame: [String], fromStart: Bool = false) -> Int {
         let tail = transcript.suffix(transcriptLimit).flatMap(tokens)
         var words: [String] = []
         var wordEnds: [Int] = []
@@ -550,17 +578,37 @@ struct ScreenTextTracker {
         }
         guard !tail.isEmpty, !words.isEmpty else { return 0 }
         var best = 0
-        for start in tail.indices where similar(tail[start], words[0]) {
+        let starts = fromStart ? Array(tail.indices.prefix(1)) : Array(tail.indices)
+        for start in starts where similar(tail[start], words[0]) {
             let length = matchedLength(tail[start...], words)
             let reachesEnd = start + length == tail.count
-            let accepted = (reachesEnd && (length >= 2 || words.count == 1))
+            let accepted = fromStart
+                || (reachesEnd && (length >= 2 || words.count == 1))
                 || (length == words.count && length >= 2)
                 || length >= 4
-            if accepted { best = max(best, length) }
+            if accepted { best = max(best, extended(tail, from: start + length, words, matched: length)) }
             if best == words.count { break }
         }
         guard best > 0 else { return 0 }
         return wordEnds.prefix { $0 <= best }.count
+    }
+
+    /// Carries a match past a few transcript words the frame skips, such as a misread kept in
+    /// the transcript ("forger sround") before the correct read ("to get around"): frame
+    /// words found in order just after the match were already read.
+    private static func extended(_ tail: [String], from: Int, _ words: [String], matched: Int) -> Int {
+        var position = from, matched = matched, skipped = 0
+        while matched < words.count, position < tail.count {
+            if similar(tail[position], words[matched]) {
+                matched += 1
+            } else if skipped < 3 {
+                skipped += 1
+            } else {
+                break
+            }
+            position += 1
+        }
+        return matched
     }
 
     /// Longest run of `words` matching `tail` from its start, allowing one misread word in four.
@@ -588,8 +636,11 @@ struct ScreenTextTracker {
         line.split(whereSeparator: \.isWhitespace).map { normalized(String($0)) }.joined(separator: " ")
     }
 
+    /// Apostrophes are dropped rather than split on, so a misread contraction ("didn'?" vs
+    /// "didn't") stays one similar word instead of shifting the alignment.
     private static func tokens(_ word: String) -> [String] {
-        word.lowercased().split { $0.isPunctuation || $0.isWhitespace }.map(String.init)
+        word.lowercased().filter { !"'’‘`".contains($0) }
+            .split { $0.isPunctuation || $0.isWhitespace }.map(String.init)
     }
 
     private static func normalized(_ word: String) -> String {
