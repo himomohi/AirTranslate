@@ -673,7 +673,6 @@ struct TranslationSchedulingTests {
         assertCompleteEventAccounting(fixture.recorder)
     }
 
-
     @Test(arguments: [1, 2])
     func lateCorrectionKeepsCaptionRowAndTranslationOrder(correctedSegment: Int) async throws {
         let fixture = makeFastCaptionFixture()

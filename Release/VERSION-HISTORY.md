@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.22.0 - 2026-12-03
+
+Build **1220** upgrades Gemini Live translation to `gemini-4-live-translate` with instant speaker voice replication by default, an optional preset voice selector in Settings > General, and automatic migration from saved `gemini-3.5-live-translate-preview` settings. It also adds Vietnamese source and target language support ([#22](https://github.com/himomohi/AirTranslate/pull/22) by @kwanLeeFrmVi), wraps Saved Transcripts header actions on narrower windows ([#23](https://github.com/himomohi/AirTranslate/pull/23) by @kwanLeeFrmVi), preserves first translations and original row/queue ordering for consecutive short Apple utterances and late corrections, speeds up long-caption tail rendering and revision matching, adds VoiceOver reading on caption cards, and strengthens saved transcript conflict detection, rollback, and temporary demo isolation.
+
 ## 1.21.0 - 2026-11-28
 
 ### Added

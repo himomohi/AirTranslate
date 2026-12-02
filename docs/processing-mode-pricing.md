@@ -7,7 +7,7 @@
 | Apple 기본 모드 | 무료 · API 사용료 없음 | 기기 내 SpeechAnalyzer·Translation 사용. [Apple SpeechAnalyzer 설명](https://developer.apple.com/videos/play/wwdc2025/277/) |
 | OpenAI 음성 → 번역 · `gpt-realtime-translate` | US$0.034/분 | [OpenAI 모델 문서](https://developers.openai.com/api/docs/models/gpt-realtime-translate)의 오디오 길이 기준 요금 |
 | OpenAI 음성 → 원문 전사 · `gpt-live-transcribe` | US$0.017/분 | [OpenAI 모델 문서](https://developers.openai.com/api/docs/models/gpt-live-transcribe)의 오디오 길이 기준 요금 |
-| Gemini · `gemini-3.5-live-translate-preview` | 유료 약 US$0.0368/분 · 토큰 기준 | [Google 요금표](https://ai.google.dev/gemini-api/docs/pricing): 오디오 입력 US$3.50/100만 토큰, 출력 US$21/100만 토큰. 공식 분당 추정치이며 실제 입력·출력 길이에 따라 달라짐 |
+| Gemini · `gemini-4-live-translate` | 유료 약 US$0.0368/분 · 토큰 기준 | [Google 요금표](https://ai.google.dev/gemini-api/docs/pricing): 오디오 입력 US$3.50/100만 토큰, 출력 US$21/100만 토큰. 공식 분당 추정치이며 실제 입력·출력 길이에 따라 달라짐 (`gemini-3.5-live-translate-preview`와 동일 요금) |
 | Gemini · `gemini-3.5-transcribe-live` | 유료 약 US$0.009/분 · 토큰 기준 | [Google 요금표](https://ai.google.dev/gemini-api/docs/pricing): 오디오 입력 US$3.50/100만 토큰, 텍스트 출력 US$21/100만 토큰. 입력 25토큰/초·출력 약175토큰/분 가정의 공식 추정치 |
 | Meta · `muse-voice-transcribe-1.0` | US$0.18/시간 | [Meta 모델 문서](https://dev.meta.ai/models/muse-voice-transcribe), [개요](https://dev.meta.ai/docs/overview). 화자 구분을 지원하는 실시간 전사 모델 |
 | Azure · `MAI-Transcribe-2` | US$0.10/시간 · 할인 ~2026-12-31 | [Microsoft 모델 요금](https://microsoft.ai/models/mai-transcribe-2/), [Azure Speech 요금 조건](https://azure.microsoft.com/en-us/pricing/details/speech/). Preview 할인은 2026-12-31까지, 오디오 초 단위 청구. 앱은 5초 구간으로 전송 |

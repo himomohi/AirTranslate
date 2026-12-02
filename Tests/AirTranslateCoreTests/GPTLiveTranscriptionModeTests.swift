@@ -768,7 +768,7 @@ struct GPTLiveTranscriptionModeTests {
             defaults.set(IntelligenceModel.appleSpeechOnly.rawValue, forKey: "selectedModelID")
             defaults.set(OpenAIRealtimeTranscriptionModel.gptLiveTranscribe.rawValue, forKey: "openAITranscriptionModelID")
             defaults.set(OpenAIRealtimeTranslationModel.gptRealtimeTranslate.rawValue, forKey: "openAITranslationModelID")
-            defaults.set(GeminiTranslationModel.gemini35LiveTranslate.rawValue, forKey: "geminiTranslationModelID")
+            defaults.set(GeminiTranslationModel.gemini4LiveTranslate.rawValue, forKey: "geminiTranslationModelID")
         }
         defer { cleanup(fixture) }
         let session = fixture.session

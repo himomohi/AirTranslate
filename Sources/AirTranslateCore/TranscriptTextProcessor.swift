@@ -83,15 +83,15 @@ package enum TranscriptTextProcessor {
         maxCharacters: Int,
         overflowMarker: String = "..."
     ) -> String {
-        guard maxCharacters > 0, text.count > maxCharacters else { return text }
+        guard maxCharacters > 0, text.utf8.count > maxCharacters,
+              let tailStart = text.index(text.endIndex, offsetBy: -maxCharacters, limitedBy: text.startIndex),
+              tailStart > text.startIndex else { return text }
 
-        let tailStart = text.index(text.endIndex, offsetBy: -maxCharacters)
-        let overflowLimit = maxCharacters + max(12, maxCharacters / 4)
-        if let previousBoundary = text[..<tailStart].lastIndex(of: "\n") {
-            let displayStart = text.index(after: previousBoundary)
-            if text[displayStart...].count <= overflowLimit {
-                return overflowMarker + "\n" + text[displayStart...]
-            }
+        // 표시 가능한 앞줄 경계까지만 역탐색한다. 경계 문자 자체도 한 칸 포함한다.
+        let lookback = max(12, maxCharacters / 4) + 1
+        let searchStart = text.index(tailStart, offsetBy: -lookback, limitedBy: text.startIndex) ?? text.startIndex
+        if let boundary = text[searchStart..<tailStart].lastIndex(of: "\n") {
+            return overflowMarker + "\n" + text[text.index(after: boundary)...]
         }
 
         let minimumTailStart = text.index(text.endIndex, offsetBy: -(maxCharacters * 3 / 4))
@@ -470,17 +470,17 @@ package enum TranscriptTextProcessor {
             return true
         }
 
-        let sharedPrefixLength = commonPrefixLength(normalizedIncoming, normalizedExisting)
-        let overlapCount = orderedTokenOverlapCount(incomingTokens, existingTokens)
-        let overlapRatio = Double(overlapCount) / Double(smallerCount)
         let shorterLength = min(normalizedIncoming.count, normalizedExisting.count)
         let longerLength = max(normalizedIncoming.count, normalizedExisting.count)
         let lengthRatio = Double(longerLength) / Double(shorterLength)
+        guard lengthRatio <= 2.25 else { return false }
+        let sharedPrefixLength = commonPrefixLength(normalizedIncoming, normalizedExisting)
+        let overlapCount = orderedTokenOverlapCount(incomingTokens, existingTokens)
+        let overlapRatio = Double(overlapCount) / Double(smallerCount)
 
         if sharedPrefixLength >= 8,
            overlapCount >= 4,
-           overlapRatio >= 0.58,
-           lengthRatio <= 2.25 {
+           overlapRatio >= 0.58 {
             return true
         }
 
@@ -640,22 +640,37 @@ package enum TranscriptTextProcessor {
     }
 
     private static func orderedTokenOverlapCount(_ lhs: [String], _ rhs: [String]) -> Int {
-        guard !lhs.isEmpty, !rhs.isEmpty else { return 0 }
-
-        var previousRow = Array(repeating: 0, count: rhs.count + 1)
-        for lhsToken in lhs {
-            var currentRow = Array(repeating: 0, count: rhs.count + 1)
-            for (rhsIndex, rhsToken) in rhs.enumerated() {
-                if lhsToken == rhsToken {
-                    currentRow[rhsIndex + 1] = previousRow[rhsIndex] + 1
-                } else {
-                    currentRow[rhsIndex + 1] = max(previousRow[rhsIndex + 1], currentRow[rhsIndex])
-                }
-            }
-            previousRow = currentRow
+        // 양쪽에서 일치하는 단어는 최장 공통 부분 수열에 그대로 포함할 수 있다.
+        var start = 0
+        let shorterCount = min(lhs.count, rhs.count)
+        while start < shorterCount, lhs[start] == rhs[start] { start += 1 }
+        var lhsEnd = lhs.count
+        var rhsEnd = rhs.count
+        while lhsEnd > start, rhsEnd > start, lhs[lhsEnd - 1] == rhs[rhsEnd - 1] {
+            lhsEnd -= 1
+            rhsEnd -= 1
         }
+        let matched = start + (lhs.count - lhsEnd)
+        guard start < lhsEnd, start < rhsEnd else { return matched }
 
-        return previousRow[rhs.count]
+        let left = lhs[start..<lhsEnd]
+        var right = rhs[start..<rhsEnd]
+        // 긴 발화에서는 왼쪽에 한 번도 등장하지 않는 단어가 비교표의 열을 차지하지 않게 한다.
+        if min(left.count, right.count) >= 128 {
+            let vocabulary = Set(left)
+            right = right.filter(vocabulary.contains)[...]
+            guard !right.isEmpty else { return matched }
+        }
+        var row = Array(repeating: 0, count: right.count + 1)
+        for lhsToken in left {
+            var diagonal = 0
+            for (offset, rhsToken) in right.enumerated() {
+                let above = row[offset + 1]
+                row[offset + 1] = lhsToken == rhsToken ? diagonal + 1 : max(above, row[offset])
+                diagonal = above
+            }
+        }
+        return matched + row[right.count]
     }
 
     private static func transcriptTokens(from text: String) -> [String] {

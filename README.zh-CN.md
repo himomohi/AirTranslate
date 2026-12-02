@@ -25,12 +25,12 @@ AirTranslate 会捕获 Mac 正在播放的音频，实时转写；当你选择�
 
 ## 下载
 
-当前公开最新版：**v1.21.0**。
+当前公开最新版：**v1.22.0**。
 
 - [下载 AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [下载 AirTranslate-1.21.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.21.0/AirTranslate-1.21.0.zip)
+- [下载 AirTranslate-1.22.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.22.0/AirTranslate-1.22.0.zip)
 - [下载 AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.21.0 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.21.0)
+- [AirTranslate 1.22.0 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.22.0)
 - [查看版本历史](Release/VERSION-HISTORY.md)
 
 开源 DMG 和 ZIP 使用 ad-hoc 签名，尚未经过 Apple 公证。若首次启动被阻止，请参阅[安装指南](docs/GETTING-STARTED.md)。可用以下命令检查 DMG 哈希：
@@ -67,6 +67,7 @@ API 驱动的引擎在 **Settings > API Keys** 中配置密钥后即可使用。
 - 可选本地 **Hy-MT2 1.8B** 翻译（在设置 > 通用中下载模型），无需 API 密钥即可通过内置 `llama.cpp` 运行时在本地翻译 Apple Speech 字幕。
 - 无需翻译时可使用只显示原文字幕的转写模式。
 - 悬浮字幕、已保存记录库、可选译文朗读和一键切换语言方向。
+- VoiceOver 会朗读每张字幕卡片的原文和译文。
 - 支持三种背景（`磨砂深色`、`影院深色`、`透明`）、悬停迷你控制栏，以及设置中的五种样式、字体、颜色、宽度、行距、顺序、预览、保存和重置的悬浮字幕。
 - 记录文件保存默认关闭。需要在 Application Support 中保存普通 `.txt` 文件时，请开启 **Save Transcript Files**。
 - 英语、韩语、日语和简体中文应用语言。
@@ -78,7 +79,7 @@ API 驱动的引擎在 **Settings > API Keys** 中配置密钥后即可使用。
 | Apple Mode | 默认本地优先转写与翻译（支持**质量优先 / 快速字幕**切换）。 | 无 |
 | Hy-MT2（本地） | 通过内置 `llama.cpp` 运行时在本地翻译 Apple Speech 字幕。 | 在设置 > 通用中下载模型（无需 API 密钥） |
 | OpenAI 语音 | 在同一提供方内选择翻译或原文转写。通过输出图标切换 `gpt-realtime-translate` 与 `gpt-live-transcribe`，并在提示中查看模型和费用。 | OpenAI |
-| Gemini Live | 按文档区分的实时翻译模型，或支持自动语音语言检测的原文转写模型。 | Gemini |
+| Gemini Live | 使用 Gemini 4 Live Translate 进行实时语音翻译（默认实时说话人声音复刻，可在设置中选择预设语音），或选择支持自动语音语言检测的原文转写模型。 | Gemini |
 | Meta Scribe | 在 AirTranslate 翻译前生成带说话人标签的多语言转写。 | Meta |
 | Azure MAI | 5 秒 REST 分段 MAI-Transcribe-2，或提供中间字幕的 MAI-Transcribe-2-Streaming，并使用 Apple 翻译。 | 资源密钥和终结点；流式转写还需要 Foundry 部署名称 |
 | Nari STT | Nari Qwen3-ASR 原文转写，可使用麦克风或 Mac 音频。 | Nari |
@@ -123,6 +124,7 @@ Gemini 密钥由 Gemini Live 和可选的 Gemini 译文语音输出共用。选�
 - Apple Mode 使用 macOS 框架和 Apple 管理的语言资源。
 - GPT、Gemini、Meta、Azure、Nari、Grok 和 Qwen 模式只会把所选功能需要的音频或文本，使用你的密钥直接发送给对应提供方。Gemini TTS 仅在你选择 Gemini 语音模型后发送稳定的译文文本。
 - 只有开启文件保存后，已保存记录才会作为普通文本文件留在你的 Mac 上。
+- 在记录库中可按标题搜索记录、编辑内容，或将记录导出为 Markdown 或纯文本。如果在编辑期间其他应用修改了文件，AirTranslate 会保留草稿。请先复制编辑内容，再重新选择记录以载入最新文件。
 - 更长的提供方和存储说明见 [Release/PRIVACY-NOTICE.md](Release/PRIVACY-NOTICE.md)。
 
 ## 要求

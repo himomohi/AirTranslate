@@ -24,7 +24,7 @@ struct NariSessionTests {
         try withSession { session, _, _ in
             #expect(session.selectedModel == .appleSystem)
             #expect(!session.isUsingNariSTT)
-            session.useGeminiMode(.gemini35LiveTranslate)
+            session.useGeminiMode(.gemini4LiveTranslate)
             session.useNariSTTMode()
             #expect(session.isUsingNariSTT)
             #expect(session.nariTranscriptionModel == .qwen3ASRFast)

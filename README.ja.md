@@ -25,12 +25,12 @@ AirTranslateはMacで再生中の音声を取り込み、ライブで文字起�
 
 ## ダウンロード
 
-現在の公開最新版: **v1.21.0**。
+現在の公開最新版: **v1.22.0**。
 
 - [AirTranslate.dmgをダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.21.0.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.21.0/AirTranslate-1.21.0.zip)
+- [AirTranslate-1.22.0.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.22.0/AirTranslate-1.22.0.zip)
 - [AirTranslate.dmg.sha256をダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.21.0 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.21.0)
+- [AirTranslate 1.22.0 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.22.0)
 - [バージョン履歴を見る](Release/VERSION-HISTORY.md)
 
 オープンソースのDMGとZIPはad-hoc署名で、Appleの公証を受けていません。初回起動がブロックされた場合は[インストールガイド](docs/GETTING-STARTED.md)を確認してください。DMGのハッシュは次のように確認できます。
@@ -67,6 +67,7 @@ API連携エンジンは、**Settings > API Keys**でキーを設定すると利
 - APIキー不要で同梱の`llama.cpp`ランタイムによりApple Speech字幕を端末内で翻訳する任意のローカル**Hy-MT2 1.8B**翻訳（設定 > 一般からモデルをダウンロード）。
 - 翻訳なしで原文字幕だけを見る文字起こし専用モード。
 - フローティング字幕、保存済み記録ライブラリ、任意の翻訳音声、ワンクリック言語入れ替え。
+- VoiceOver は各字幕カードの原文と訳文を読み上げます。
 - 3種類の背景（`フロストダーク`、`シネマダーク`、`透明`）、ホバーミニHUD、設定での5スタイル・フォント・色・幅・行間・順序・プレビュー・保存・リセットを備えたフローティング字幕。
 - 記録ファイル保存はデフォルトでオフです。Application Supportに通常の`.txt`ファイルを残す場合は**Save Transcript Files**を有効にします。
 - 英語、韓国語、日本語、簡体字中国語のアプリ言語。
@@ -78,7 +79,7 @@ API連携エンジンは、**Settings > API Keys**でキーを設定すると利
 | Apple Mode | 標準のローカル優先文字起こしと翻訳（**品質優先 / 高速字幕**の切り替え対応）です。 | なし |
 | Hy-MT2 (ローカル) | 同梱の`llama.cpp`ランタイムでApple Speech字幕を端末内で翻訳します。 | 設定 > 一般でのモデルダウンロード（APIキー不要） |
 | OpenAI 音声 | 1つのプロバイダー内で翻訳または原文文字起こしを選びます。出力アイコンで `gpt-realtime-translate`・`gpt-live-transcribe` を切り替え、ツールチップでモデルと料金を確認できます。 | OpenAI |
-| Gemini Live | 文書化されたリアルタイム翻訳モデル、または音声言語を自動検出する原文文字起こしモデルを選択できます。 | Gemini |
+| Gemini Live | Gemini 4 Live Translate によるリアルタイム音声翻訳（標準でリアルタイム話者音声複製、設定でプリセット音声を選択可能）、または音声言語を自動検出する原文文字起こしモデルを選択できます。 | Gemini |
 | Meta Scribe | AirTranslate翻訳の前段にある、話者ラベル付き多言語文字起こしです。 | Meta |
 | Azure MAI | 5 秒 REST チャンクの MAI-Transcribe-2、または中間字幕付き MAI-Transcribe-2-Streaming と Apple 翻訳。 | リソースキーとエンドポイント。ストリーミングには Foundry デプロイ名も必要 |
 | Nari STT | Nari Qwen3-ASR原文文字起こしです。マイクまたはMac音声を使えます。 | Nari |
@@ -123,6 +124,7 @@ GeminiキーはGemini Liveと任意のGemini翻訳音声出力で共有します
 - Apple ModeはmacOSフレームワークとApple管理の言語アセットを使います。
 - GPT、Gemini、Meta、Azure、Nari、Grok、Qwenモードは、選択した機能に必要な音声またはテキストだけを、ユーザーのキーで該当プロバイダーへ直接送信します。Gemini TTSはユーザーがGemini音声モデルを選んだ後、安定した翻訳テキストだけを送信します。
 - 保存済み記録は、ファイル保存を有効にした場合にだけMac上の通常のテキストファイルとして残ります。
+- ライブラリではタイトルで記録を検索し、編集したり、Markdown またはプレーンテキストで書き出したりできます。編集中に別のアプリでファイルが変更されても下書きは保持されます。最新版を開くには、編集内容をコピーしてから記録を選び直してください。
 - より詳しいプロバイダーと保存の説明は[Release/PRIVACY-NOTICE.md](Release/PRIVACY-NOTICE.md)を参照してください。
 
 ## 必要条件

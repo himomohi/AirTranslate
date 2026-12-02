@@ -63,7 +63,7 @@ struct GeminiLiveTranslationServiceTests {
     @Test
     func setupMessageConfiguresAutomaticActivityDetection() throws {
         let data = try GeminiLiveTranslationService.encodedSetupMessage(
-            model: .gemini35LiveTranslate,
+            model: .gemini4LiveTranslate,
             targetLanguage: .korean
         )
 
@@ -76,11 +76,50 @@ struct GeminiLiveTranslationServiceTests {
         #expect(detection["endOfSpeechSensitivity"] as? String == "END_SENSITIVITY_HIGH")
         #expect(detection["silenceDurationMs"] as? Int == 250)
         #expect(detection["prefixPaddingMs"] as? Int == 120)
-        #expect(setup["model"] as? String == "models/gemini-3.5-live-translate-preview")
+        #expect(setup["model"] as? String == "models/gemini-4-live-translate")
         let generationConfig = try #require(setup["generationConfig"] as? [String: Any])
         #expect(generationConfig["responseModalities"] as? [String] == ["AUDIO"])
+        #expect(generationConfig["speechConfig"] == nil)
         #expect(generationConfig["translationConfig"] != nil)
         #expect(setup["outputAudioTranscription"] != nil)
+    }
+
+    @Test
+    func translationSetupEncodesPresetVoiceAndIgnoresCustomVoiceIDs() throws {
+        let presetData = try GeminiLiveTranslationService.encodedSetupMessage(
+            model: .gemini4LiveTranslate,
+            targetLanguage: .korean,
+            voiceName: " Kore "
+        )
+        let presetRoot = try #require(try JSONSerialization.jsonObject(with: presetData) as? [String: Any])
+        let presetSetup = try #require(presetRoot["setup"] as? [String: Any])
+        let presetGen = try #require(presetSetup["generationConfig"] as? [String: Any])
+        let speechConfig = try #require(presetGen["speechConfig"] as? [String: Any])
+        let voiceConfig = try #require(speechConfig["voiceConfig"] as? [String: Any])
+        let prebuilt = try #require(voiceConfig["prebuiltVoiceConfig"] as? [String: Any])
+        #expect(prebuilt["voiceName"] as? String == "Kore")
+
+        for unsupported in ["", "   ", "voice_abc123", "voicekey_xyz789"] {
+            let data = try GeminiLiveTranslationService.encodedSetupMessage(
+                model: .gemini4LiveTranslate,
+                targetLanguage: .korean,
+                voiceName: unsupported
+            )
+            let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            let setup = try #require(root["setup"] as? [String: Any])
+            let gen = try #require(setup["generationConfig"] as? [String: Any])
+            #expect(gen["speechConfig"] == nil)
+        }
+
+        let transcribeData = try GeminiLiveTranslationService.encodedSetupMessage(
+            model: .gemini35TranscribeLive,
+            targetLanguage: .korean,
+            voiceName: "Kore"
+        )
+        let transcribeRoot = try #require(try JSONSerialization.jsonObject(with: transcribeData) as? [String: Any])
+        let transcribeSetup = try #require(transcribeRoot["setup"] as? [String: Any])
+        let transcribeGen = try #require(transcribeSetup["generationConfig"] as? [String: Any])
+        #expect(transcribeGen["speechConfig"] == nil)
     }
 
     @Test

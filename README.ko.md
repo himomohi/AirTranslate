@@ -25,12 +25,12 @@ AirTranslate는 Mac에서 재생되는 소리를 캡처해 실시간으로 전�
 
 ## 다운로드
 
-현재 공개 최신 릴리즈: **v1.21.0**.
+현재 공개 최신 릴리즈: **v1.22.0**.
 
 - [AirTranslate.dmg 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.21.0.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.21.0/AirTranslate-1.21.0.zip)
+- [AirTranslate-1.22.0.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.22.0/AirTranslate-1.22.0.zip)
 - [AirTranslate.dmg.sha256 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.21.0 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.21.0)
+- [AirTranslate 1.22.0 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.22.0)
 - [버전 이력 보기](Release/VERSION-HISTORY.md)
 
 오픈소스 DMG와 ZIP은 ad-hoc 서명 빌드이며 Apple 공증을 받지 않았습니다. 첫 실행이 차단되면 [설치 안내](docs/GETTING-STARTED.md)를 확인하세요. DMG 해시는 다음처럼 확인합니다.
@@ -67,6 +67,7 @@ API 기반 엔진은 **설정 > API 키**에서 키를 설정한 뒤 사용할 �
 - API 키 없이 번들된 `llama.cpp` 런타임으로 Apple Speech 자막을 기기에서 번역하는 선택형 **Hy-MT2 1.8B** 로컬 번역(설정 > 일반에서 모델 다운로드).
 - 번역 없이 원문 자막만 보는 전사 전용 모드.
 - 플로팅 자막, 저장된 기록 보관함, 선택형 번역 음성, 원클릭 언어 바꾸기.
+- VoiceOver가 각 자막 카드의 원문과 번역을 읽어 줍니다.
 - 배경 스타일 3종(`다크 글래스`, `시네마 다크`, `투명`), 호버 미니 HUD, 다섯 스타일·글꼴·색상·폭·줄 간격·배치·미리보기·저장·초기화를 지원하는 플로팅 자막.
 - 기록 파일 저장은 기본으로 꺼져 있습니다. 일반 `.txt` 파일을 Application Support에 남기려면 **Save Transcript Files**를 켭니다.
 - 영어, 한국어, 일본어, 중국어 간체 앱 언어.
@@ -78,7 +79,7 @@ API 기반 엔진은 **설정 > API 키**에서 키를 설정한 뒤 사용할 �
 | Apple 기본 모드 | 기본 로컬 우선 전사와 번역(**품질 우선 / 빠른 자막** 선택 지원)입니다. | 없음 |
 | Hy-MT2 (로컬) | 번들된 `llama.cpp` 런타임으로 Apple Speech 자막을 기기에서 번역합니다. | 설정 > 일반에서 모델 다운로드 (API 키 불필요) |
 | OpenAI 음성 | 하나의 제공자 안에서 번역 또는 원문 전사를 선택합니다. 출력 아이콘으로 `gpt-realtime-translate`·`gpt-live-transcribe`를 전환하고 툴팁에서 모델과 요금을 확인합니다. | OpenAI |
-| Gemini Live | 문서화된 실시간 번역 모델 또는 자동 음성 언어 감지를 지원하는 별도 원문 전사 모델을 선택합니다. | Gemini |
+| Gemini Live | Gemini 4 Live Translate 실시간 음성 번역(기본 실시간 화자 음성 복제, 설정에서 프리셋 음성 선택 가능) 또는 자동 음성 언어 감지를 지원하는 원문 전사 모델을 선택합니다. | Gemini |
 | Meta Scribe | AirTranslate 번역 전 단계의 화자 라벨 포함 다국어 전사입니다. | Meta |
 | Azure MAI | 5초 REST 구간 MAI-Transcribe-2 또는 중간 자막을 제공하는 MAI-Transcribe-2-Streaming과 Apple 번역. | 리소스 키와 엔드포인트; 스트리밍은 Foundry 배포 이름도 필요 |
 | Nari STT | Nari Qwen3-ASR 원문 전사입니다. 마이크나 Mac 오디오를 사용할 수 있습니다. | Nari |
@@ -123,6 +124,7 @@ Gemini 키는 Gemini Live와 선택형 Gemini 번역 음성 출력에서 함께 
 - Apple 기본 모드는 macOS 프레임워크와 Apple 언어 자산을 사용합니다.
 - GPT, Gemini, Meta, Azure, Nari, Grok, Qwen 모드는 선택한 기능에 필요한 오디오나 텍스트만 사용자의 키로 해당 제공자에게 직접 보냅니다. Gemini TTS는 사용자가 Gemini 음성 모델을 선택한 뒤 안정된 번역 텍스트만 전송합니다.
 - 저장된 기록은 파일 저장을 켰을 때만 사용자 Mac의 일반 텍스트 파일로 남습니다.
+- 보관함에서 제목을 검색해 기록을 편집하거나 Markdown 또는 일반 텍스트로 내보낼 수 있습니다. 편집 중 다른 앱에서 파일을 변경하면 초안이 유지됩니다. 최신 파일을 불러오려면 편집 내용을 복사한 뒤 기록을 다시 선택하세요.
 - 더 긴 제공자 및 저장 안내는 [Release/PRIVACY-NOTICE.md](Release/PRIVACY-NOTICE.md)를 참고하세요.
 
 ## 요구 사항

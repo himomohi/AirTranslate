@@ -164,13 +164,33 @@ enum OpenAIRealtimeTranslationModel: String, CaseIterable, Identifiable {
 
 enum GeminiTranslationModel: String, CaseIterable, Identifiable, Sendable {
     case off
-    case gemini35LiveTranslate = "gemini-3.5-live-translate-preview"
+    case gemini4LiveTranslate = "gemini-4-live-translate"
     case gemini35TranscribeLive = "gemini-3.5-transcribe-live"
 
+    static let legacyLiveTranslateRawValue = "gemini-3.5-live-translate-preview"
+
     static let selectableCases: [GeminiTranslationModel] = [
-        .gemini35LiveTranslate,
+        .gemini4LiveTranslate,
         .gemini35TranscribeLive,
     ]
+
+    static let presetVoiceNames: [String] = [
+        "Kore",
+        "Puck",
+        "Charon",
+        "Fenrir",
+        "Aoede",
+        "Leda",
+        "Orus",
+        "Zephyr",
+    ]
+
+    static func fromPersistedRawValue(_ rawValue: String) -> GeminiTranslationModel? {
+        if rawValue == legacyLiveTranslateRawValue {
+            return .gemini4LiveTranslate
+        }
+        return GeminiTranslationModel(rawValue: rawValue)
+    }
 
     var id: String { rawValue }
 
@@ -183,8 +203,8 @@ enum GeminiTranslationModel: String, CaseIterable, Identifiable, Sendable {
                 japanese: "Apple Translationを使用",
                 chineseSimplified: "使用 Apple Translation"
             )
-        case .gemini35LiveTranslate:
-            "Gemini 3.5 Live Translate"
+        case .gemini4LiveTranslate:
+            "Gemini 4 Live Translate"
         case .gemini35TranscribeLive:
             "Gemini 3.5 Transcribe Live"
         }
@@ -195,7 +215,7 @@ enum GeminiTranslationModel: String, CaseIterable, Identifiable, Sendable {
     }
 
     var isTranslation: Bool {
-        self == .gemini35LiveTranslate
+        self == .gemini4LiveTranslate
     }
 
     var isTranscription: Bool {
@@ -206,7 +226,7 @@ enum GeminiTranslationModel: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .off:
             ""
-        case .gemini35LiveTranslate, .gemini35TranscribeLive:
+        case .gemini4LiveTranslate, .gemini35TranscribeLive:
             rawValue
         }
     }

@@ -180,6 +180,8 @@ struct TranslationSessionStoreLanguageCandidateTests {
             modelAvailabilityProvider: { _, _ in [:] },
             transcriptsDirectoryURL: directory
         )
+        #expect(session.savedTranscripts.isEmpty)
+        session.setTranscriptLibraryPresented(true)
         let transcript = try #require(session.savedTranscripts.first)
 
         #expect(transcript.title == "Launch title")
@@ -328,7 +330,7 @@ struct TranslationSessionStoreLanguageCandidateTests {
         session.useGeminiTranslationMode()
 
         #expect(session.selectedModel == .appleSystem)
-        #expect(session.geminiTranslationModel == .gemini35LiveTranslate)
+        #expect(session.geminiTranslationModel == .gemini4LiveTranslate)
         #expect(!session.openAITranscriptionModel.isEnabled)
         #expect(!session.openAITranslationModel.isEnabled)
         #expect(session.liveOutputMode == .translation)
@@ -366,7 +368,7 @@ struct TranslationSessionStoreLanguageCandidateTests {
             chineseSimplified: "自动检测输入语言"
         ))
 
-        session.useGeminiMode(.gemini35LiveTranslate)
+        session.useGeminiMode(.gemini4LiveTranslate)
 
         #expect(session.isUsingGeminiTranslation)
         #expect(session.shouldShowTranslationPane)
@@ -417,9 +419,39 @@ struct TranslationSessionStoreLanguageCandidateTests {
         #expect(session.isUsingGeminiTranscriptionMode)
         #expect(session.floatingCaptionDisplayMode == .original)
 
-        session.useGeminiMode(.gemini35LiveTranslate)
+        session.useGeminiMode(.gemini4LiveTranslate)
 
         #expect(session.floatingCaptionDisplayMode == .originalAndTranslation)
+    }
+
+    @Test
+    @MainActor
+    func legacyGemini35LiveTranslateMigratesToGemini4AndPersistsVoicePreference() {
+        let suiteName = "TranslationSessionStoreLanguageCandidateTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        defaults.set(GeminiTranslationModel.legacyLiveTranslateRawValue, forKey: "geminiTranslationModelID")
+        defaults.set(GeminiTranslationModel.legacyLiveTranslateRawValue, forKey: "preferredGeminiModelID")
+
+        let migrated = TranslationSessionStore(
+            modelAvailabilityProvider: { _, _ in [:] },
+            settingsDefaults: defaults
+        )
+
+        #expect(migrated.geminiTranslationModel == .gemini4LiveTranslate)
+        #expect(migrated.preferredGeminiModel == .gemini4LiveTranslate)
+        #expect(migrated.geminiLiveVoiceName.isEmpty)
+
+        migrated.geminiLiveVoiceName = "Kore"
+
+        let restored = TranslationSessionStore(
+            modelAvailabilityProvider: { _, _ in [:] },
+            settingsDefaults: defaults
+        )
+
+        #expect(restored.geminiTranslationModel == .gemini4LiveTranslate)
+        #expect(restored.geminiLiveVoiceName == "Kore")
     }
 
     @Test

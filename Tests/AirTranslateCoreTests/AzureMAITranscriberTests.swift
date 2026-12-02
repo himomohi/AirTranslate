@@ -131,7 +131,7 @@ struct AzureMAITranscriberTests {
         )
         #expect(restored.isUsingAzureMAI)
         #expect(restored.azureSpeechEndpoint == store.azureSpeechEndpoint)
-        restored.useGeminiMode(.gemini35LiveTranslate)
+        restored.useGeminiMode(.gemini4LiveTranslate)
         #expect(!restored.isUsingAzureMAI)
         restored.useAzureMAIMode()
         restored.useMetaScribeMode()

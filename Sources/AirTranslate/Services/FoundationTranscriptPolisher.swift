@@ -31,7 +31,7 @@ actor FoundationTranscriptPolisher {
 #endif
     }
 
-    private static func chunks(from text: String) -> [String] {
+    static func chunks(from text: String) -> [String] {
         var chunks: [String] = []
         var current = ""
 
@@ -72,15 +72,29 @@ actor FoundationTranscriptPolisher {
         var chunks: [String] = []
         var current = ""
 
-        for line in paragraph.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
-            if current.count + line.count + 1 > maxChunkCharacters {
+        for line in paragraph.split(separator: "\n", omittingEmptySubsequences: false) {
+            var remaining = line[...]
+            if current.count + remaining.count + 1 > maxChunkCharacters {
                 appendCurrentChunk(&current, to: &chunks)
             }
 
+            // 줄바꿈이 없는 긴 전사도 단어 또는 확장 자소 경계에서 나눈다.
+            while let end = remaining.index(remaining.startIndex, offsetBy: maxChunkCharacters, limitedBy: remaining.endIndex),
+                  end < remaining.endIndex {
+                let piece = remaining[..<end]
+                if let space = piece.lastIndex(where: \.isWhitespace), space > piece.startIndex {
+                    chunks.append(String(piece[..<space]))
+                    remaining = remaining[remaining.index(after: space)...]
+                } else {
+                    chunks.append(String(piece))
+                    remaining = remaining[end...]
+                }
+            }
+
             if current.isEmpty {
-                current = line
+                current = String(remaining)
             } else {
-                current += "\n" + line
+                current += "\n" + remaining
             }
         }
 

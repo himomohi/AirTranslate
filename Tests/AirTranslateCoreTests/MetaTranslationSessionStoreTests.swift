@@ -14,7 +14,7 @@ struct MetaTranslationSessionStoreTests {
             modelAvailabilityProvider: { _, _ in [:] },
             settingsDefaults: defaults
         )
-        session.useGeminiMode(.gemini35LiveTranslate)
+        session.useGeminiMode(.gemini4LiveTranslate)
         session.useMetaScribeMode()
 
         #expect(session.isUsingMetaScribe)

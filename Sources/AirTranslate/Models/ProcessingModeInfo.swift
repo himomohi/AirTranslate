@@ -22,7 +22,7 @@ struct ProcessingModeInfo {
     static func information(
         for engine: ProcessingEngine,
         openAIOutputMode: LiveOutputMode = .translation,
-        geminiModel: GeminiTranslationModel = .gemini35LiveTranslate,
+        geminiModel: GeminiTranslationModel = .gemini4LiveTranslate,
         nariModel: NariTranscriptionModel = .qwen3ASRFast,
         qwenModel: QwenTranslationModel = .liveTranslateFlashRealtime,
         azureModel: AzureTranscriptionModel = .transcribe2
@@ -52,8 +52,8 @@ struct ProcessingModeInfo {
                      summary: copy("Gemini 3.5 · live transcription", "Gemini 3.5 · 실시간 원문 전사", "Gemini 3.5 · リアルタイム文字起こし", "Gemini 3.5 · 实时转写"),
                      price: estimatedPerMinute("0.009"))
             } else {
-                return Self(modelID: GeminiTranslationModel.gemini35LiveTranslate.rawValue,
-                     summary: copy("Gemini 3.5 · speech translation", "Gemini 3.5 · 실시간 음성 번역", "Gemini 3.5 · リアルタイム音声翻訳", "Gemini 3.5 · 实时语音翻译"),
+                return Self(modelID: GeminiTranslationModel.gemini4LiveTranslate.rawValue,
+                     summary: copy("Gemini 4 · speech translation", "Gemini 4 · 실시간 음성 번역", "Gemini 4 · リアルタイム音声翻訳", "Gemini 4 · 实时语音翻译"),
                      price: estimatedPerMinute("0.0368"))
             }
         case .meta:

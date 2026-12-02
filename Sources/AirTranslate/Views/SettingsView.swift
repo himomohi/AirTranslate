@@ -197,6 +197,44 @@ struct SettingsView: View {
                             : SettingsCopy.geminiLiveModeDetail
                     )
                 }
+
+                if session.geminiTranslationModel.isTranslation {
+                    SettingsControlRow(
+                        title: SettingsCopy.geminiLiveVoice,
+                        detail: SettingsCopy.geminiLiveVoiceDetail,
+                        systemImage: "person.wave.2"
+                    ) {
+                        Picker(
+                            SettingsCopy.geminiLiveVoice,
+                            selection: lockedSessionConfigurationBinding($session.geminiLiveVoiceName)
+                        ) {
+                            Text(SettingsCopy.geminiLiveVoiceDefault).tag("")
+                            if !session.geminiLiveVoiceName.isEmpty,
+                               !GeminiTranslationModel.presetVoiceNames.contains(session.geminiLiveVoiceName) {
+                                Text(session.geminiLiveVoiceName).tag(session.geminiLiveVoiceName)
+                            }
+                            ForEach(GeminiTranslationModel.presetVoiceNames, id: \.self) { voice in
+                                Text(voice).tag(voice)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .frame(minWidth: 220, idealWidth: 260, maxWidth: 300)
+                        .disabled(isSessionConfigurationLocked)
+                        .accessibilityLabel(SettingsCopy.geminiLiveVoice)
+                        .accessibilityValue(
+                            session.geminiLiveVoiceName.isEmpty
+                                ? SettingsCopy.geminiLiveVoiceDefault
+                                : session.geminiLiveVoiceName
+                        )
+                        .accessibilityHint(
+                            isSessionConfigurationLocked
+                                ? SettingsCopy.captureRunningDisabledReason
+                                : SettingsCopy.geminiLiveVoiceDetail
+                        )
+                        .accessibilityIdentifier("geminiLiveVoicePicker")
+                    }
+                }
             }
 
             if processingModeSelection.wrappedValue == .openAI, !session.hasOpenAIAPIKey {
@@ -1404,8 +1442,26 @@ enum SettingsCopy {
         korean: "공식 문서에 등록된 OpenAI Realtime 보이스 에이전트 모델입니다. 아직 AirTranslate의 실시간 통역 경로에는 사용하지 않습니다."
     )
     static let geminiTranslationDetail = AppText.localized(
-        english: "Use Gemini 3.5 Live Translate for direct audio-to-live-translation sessions.",
-        korean: "Gemini 3.5 Live Translate로 오디오를 직접 실시간 번역합니다."
+        english: "Use Gemini 4 Live Translate for direct audio-to-live-translation sessions.",
+        korean: "Gemini 4 Live Translate로 오디오를 직접 실시간 번역합니다."
+    )
+    static let geminiLiveVoice = AppText.localized(
+        english: "Gemini Live Voice",
+        korean: "Gemini Live 음성",
+        japanese: "Gemini Live音声",
+        chineseSimplified: "Gemini Live 语音"
+    )
+    static let geminiLiveVoiceDefault = AppText.localized(
+        english: "Instant Voice Replication (Default)",
+        korean: "실시간 화자 음성 복제 (기본)",
+        japanese: "リアルタイム話者音声複製（デフォルト）",
+        chineseSimplified: "实时说话人声音复刻（默认）"
+    )
+    static let geminiLiveVoiceDetail = AppText.localized(
+        english: "Default mirrors each speaker's tone and pacing. Choose a preset voice for a fixed voice across the session.",
+        korean: "기본값은 각 화자의 톤과 속도를 실시간으로 복제합니다. 프리셋 음성을 고르면 세션 내내 고정 음성으로 출력합니다.",
+        japanese: "デフォルトでは各話者の声調やテンポをリアルタイム複製します。プリセット音声を選ぶとセッション中ずっと固定音声で出力します。",
+        chineseSimplified: "默认实时复刻每位说话人的语调和语速；选择预设语音后，整个会话将使用固定声音输出。"
     )
     static let geminiLiveMode = AppText.localized(
         english: "Gemini Live Mode",

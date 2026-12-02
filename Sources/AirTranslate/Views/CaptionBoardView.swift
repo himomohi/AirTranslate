@@ -80,10 +80,10 @@ private struct CaptionTranscriptFeed: View {
                                     .font(.system(size: 11, weight: .semibold))
                                 Text(
                                     AppText.localized(
-                                        english: "Showing latest \(Self.stageVisibleLineLimit) turns · Earlier turns are saved in Library",
-                                        korean: "최근 \(Self.stageVisibleLineLimit)개 발화 표시 중 · 이전 기록은 라이브러리에서 확인",
-                                        japanese: "最新 \(Self.stageVisibleLineLimit) 件を表示中 · 過去の記録はライブラリで確認",
-                                        chineseSimplified: "正在显示最近 \(Self.stageVisibleLineLimit) 条 · 更早记录请在记录库中查看"
+                                        english: "Showing the latest \(Self.stageVisibleLineLimit) turns",
+                                        korean: "최근 \(Self.stageVisibleLineLimit)개 발화를 표시합니다",
+                                        japanese: "最新 \(Self.stageVisibleLineLimit) 件の発話を表示中",
+                                        chineseSimplified: "正在显示最近 \(Self.stageVisibleLineLimit) 条发言"
                                     )
                                 )
                                 .font(AirTranslateDesign.Typography.meta)
@@ -543,6 +543,7 @@ private struct CaptionLineView: View, Equatable {
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .airStageBlock(isLive: isLive)
+        .accessibilityElement(children: .contain)
         .onHover { isHoveringCard = $0 }
         .animation(reduceMotion ? nil : AirTranslateDesign.Motion.quick, value: isHoveringCard)
         .task(id: copyFeedbackToken) {
@@ -572,8 +573,7 @@ private struct CaptionLineView: View, Equatable {
         }
         guard !combined.isEmpty else { return false }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(combined, forType: .string)
-        return true
+        return NSPasteboard.general.setString(combined, forType: .string)
     }
 
     private func showCopyFeedback() {
@@ -630,10 +630,12 @@ private struct TurnTranscriptText: View {
                     replacementCrossfadeDuration: reduceMotion ? 0 : 0.1
                 )
                 .lineSpacing(lineSpacing)
+                .accessibilityRepresentation {
+                    Text(verbatim: "\(title)  \(visibleDisplayText)")
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .accessibilityLabel(title)
         .onAppear {
             applyDisplayUpdate(displayText, canHoldRewrite: holdsLiveRewrites)
         }

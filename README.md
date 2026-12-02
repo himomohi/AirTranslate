@@ -29,12 +29,12 @@ AirTranslate captures audio playing on your Mac, transcribes it live, translates
 
 ## Download
 
-Latest public release: **v1.21.0**.
+Latest public release: **v1.22.0**.
 
 - [Download AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [Download AirTranslate-1.21.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.21.0/AirTranslate-1.21.0.zip)
+- [Download AirTranslate-1.22.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.22.0/AirTranslate-1.22.0.zip)
 - [Download AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.21.0 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.21.0)
+- [AirTranslate 1.22.0 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.22.0)
 - [View release history](Release/VERSION-HISTORY.md)
 
 The open-source DMG and ZIP are ad-hoc signed and not Apple-notarized. If macOS blocks the first launch, follow the [installation guide](docs/GETTING-STARTED.md). Check the DMG hash with:
@@ -71,6 +71,7 @@ API-backed engines become available after you configure their keys in **Settings
 - Optional local **Hy-MT2 1.8B** translation (`Settings > General` model download) using Apple Speech and the bundled `llama.cpp` runtime with no API key.
 - Original-only transcription for source captions without translation.
 - Floating captions, saved transcript library, optional translated speech, and one-click language swap.
+- VoiceOver reads the original and translated text on each caption card.
 - Adaptive floating captions with three backdrops (`Frosted Glass`, `Cinema Dark`, and `Transparent`), a hover mini-HUD, five text styles, font and color options, width, line spacing, ordering, previews, persistence, and reset in Settings.
 - Transcript file saving is off by default; enable **Save Transcript Files** when you want plain `.txt` files in Application Support.
 - Four app languages: English, Korean, Japanese, and Simplified Chinese.
@@ -82,7 +83,7 @@ API-backed engines become available after you configure their keys in **Settings
 | Apple Mode | Default local-first transcription and translation, with **Quality First** and **Fast Captions** modes. Apple basic-mode source-language auto-detect remains disabled while language-switch handling is improved. | None |
 | Hy-MT2 (Local) | Local on-device translation for Apple Speech captions via the bundled `llama.cpp` runtime. | Opt-in model download in Settings > General (no API key) |
 | OpenAI Audio | Choose translation or source transcription within one provider. The output icons select `gpt-realtime-translate` or `gpt-live-transcribe`; tooltips show the active model and rate. | OpenAI |
-| Gemini Live | Select the documented realtime translation model or the separate source-only transcription model with automatic spoken-language detection. | Gemini |
+| Gemini Live | Realtime speech translation with Gemini 4 Live Translate (instant voice replication by default or optional preset voice in Settings) or source-only transcription with automatic spoken-language detection. | Gemini |
 | Meta Scribe | Speaker-labeled multilingual transcription before AirTranslate translation. | Meta |
 | Azure MAI | MAI-Transcribe-2 via five-second REST chunks, or MAI-Transcribe-2-Streaming with partial captions and Apple translation. | Resource key and endpoint; Foundry deployment name for streaming |
 | Nari STT | Nari Qwen3-ASR source transcription from microphone or Mac audio. | Nari |
@@ -127,6 +128,7 @@ The Gemini key is shared by Gemini Live and optional Gemini translated speech ou
 - EmbeddingGemma 2 file transcription downloads models only on request and processes audio and transcripts locally without uploading them.
 - GPT, Gemini, Meta, Azure, Nari, Grok, and Qwen modes send only the audio or text needed for the selected feature directly to that provider using your key. Gemini TTS sends stable translated text only after you choose a Gemini speech model.
 - Saved transcripts are normal text files on your Mac only when file saving is enabled.
+- Search the library by title to edit a record or export it as Markdown or plain text. If a file changes in another app while you edit, AirTranslate keeps your draft. Copy your edits before reselecting the record to load the updated file.
 - See [Release/PRIVACY-NOTICE.md](Release/PRIVACY-NOTICE.md) for the longer provider and storage guide.
 
 ## Requirements

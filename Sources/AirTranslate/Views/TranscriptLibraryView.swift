@@ -23,7 +23,6 @@ struct TranscriptLibraryView: View {
     @Bindable var session: TranslationSessionStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var focusedDraftEditor: DraftEditorField?
     @State private var draftEditorTextViews: [DraftEditorField: NSTextView] = [:]
     @State private var isDeleteSelectedConfirmationPresented = false
     @State private var isDeleteAllConfirmationPresented = false
@@ -53,6 +52,14 @@ struct TranscriptLibraryView: View {
         )
         .tint(AirTranslateDesign.Palette.accent)
         .background(AirTranslateDesign.Palette.canvas)
+        .alert(AppText.savedTranscripts, isPresented: Binding(
+            get: { session.transcriptLibraryError != nil },
+            set: { if !$0 { session.transcriptLibraryError = nil } }
+        )) {
+            Button(AppText.close, role: .cancel) {}
+        } message: {
+            Text(session.transcriptLibraryError ?? "")
+        }
         .confirmationDialog(
             AppText.deleteSavedTranscriptConfirmation,
             isPresented: $isDeleteSelectedConfirmationPresented
@@ -72,7 +79,11 @@ struct TranscriptLibraryView: View {
             Button(AppText.cancel, role: .cancel) {}
         }
         .onAppear {
+            session.setTranscriptLibraryPresented(true)
             ensureSelection()
+        }
+        .onDisappear {
+            session.setTranscriptLibraryPresented(false)
         }
         .onChange(of: session.savedTranscripts.count) { _, _ in
             ensureSelection()
@@ -117,7 +128,7 @@ struct TranscriptLibraryView: View {
                         .foregroundStyle(AirTranslateDesign.Palette.textTertiary)
                         .font(.system(size: 12, weight: .medium))
                     TextField(
-                        AppText.localized(english: "Search transcripts...", korean: "기록 검색...", japanese: "記録を検索...", chineseSimplified: "搜索记录..."),
+                        AppText.localized(english: "Search titles", korean: "기록 제목 검색", japanese: "記録のタイトルを検索", chineseSimplified: "搜索记录标题"),
                         text: $searchQuery
                     )
                     .textFieldStyle(.plain)
@@ -130,6 +141,7 @@ struct TranscriptLibraryView: View {
                                 .foregroundStyle(AirTranslateDesign.Palette.textTertiary)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(AppText.localized(english: "Clear search", korean: "검색어 지우기", japanese: "検索をクリア", chineseSimplified: "清除搜索"))
                     }
                 }
                 .padding(.horizontal, 10)
@@ -138,7 +150,7 @@ struct TranscriptLibraryView: View {
                 .background(AirTranslateDesign.Palette.raised, in: RoundedRectangle(cornerRadius: AirTranslateDesign.Radius.control, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: AirTranslateDesign.Radius.control, style: .continuous).strokeBorder(AirTranslateDesign.Palette.hairline) }
 
-                Picker("", selection: $filter) {
+                Picker(AppText.localized(english: "Filter transcripts", korean: "기록 필터", japanese: "記録を絞り込む", chineseSimplified: "筛选记录"), selection: $filter) {
                     ForEach(TranscriptLibraryFilter.allCases) { item in
                         Text(item.title).tag(item)
                     }
@@ -208,7 +220,7 @@ struct TranscriptLibraryView: View {
                 )
             }
             .fixedSize()
-            .disabled(session.selectedSavedTranscript == nil || !canCopyDraft)
+            .disabled(visibleSelection == nil || !canCopyDraft)
 
             Button {
                 session.openTranscriptsFolder()
@@ -232,18 +244,20 @@ struct TranscriptLibraryView: View {
         }
     }
 
-    private var filteredTranscripts: [SavedTranscript] {
-        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        return session.savedTranscripts.filter { item in
-            let matchesFilter: Bool = switch filter {
-            case .all: true
-            case .bilingual: item.isOriginalAndTranslation
-            case .sourceOnly: !item.isOriginalAndTranslation
-            }
-            guard matchesFilter else { return false }
-            guard !query.isEmpty else { return true }
-            return item.title.localizedCaseInsensitiveContains(query)
+    private func matches(_ item: SavedTranscript, query: String) -> Bool {
+        switch filter {
+        case .bilingual where !item.isOriginalAndTranslation, .sourceOnly where item.isOriginalAndTranslation:
+            return false
+        default:
+            return query.isEmpty || item.title.localizedCaseInsensitiveContains(query)
         }
+    }
+
+    private var visibleSelection: SavedTranscript? {
+        guard let item = session.selectedSavedTranscript,
+              matches(item, query: searchQuery.trimmingCharacters(in: .whitespacesAndNewlines))
+        else { return nil }
+        return item
     }
 
     @ViewBuilder
@@ -274,25 +288,35 @@ struct TranscriptLibraryView: View {
             .padding(AirTranslateDesign.Spacing.xl)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            HStack(spacing: 0) {
-                transcriptList
-                    .frame(width: 260)
+            let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+            let results = session.savedTranscripts.filter { matches($0, query: query) }
+            if results.isEmpty {
+                ContentUnavailableView(
+                    AppText.localized(english: "No matching transcripts", korean: "조건에 맞는 기록이 없습니다", japanese: "一致する記録がありません", chineseSimplified: "没有匹配的记录"),
+                    systemImage: "magnifyingglass"
+                )
+            } else {
+                HStack(spacing: 0) {
+                    transcriptList(results)
+                        .frame(width: 260)
 
-                Rectangle()
-                    .fill(AirTranslateDesign.Palette.hairline)
-                    .frame(width: 1)
+                    Rectangle()
+                        .fill(AirTranslateDesign.Palette.hairline)
+                        .frame(width: 1)
 
-                editor
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    editor
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
         }
     }
 
-    private var transcriptList: some View {
+    private func transcriptList(_ results: [SavedTranscript]) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: AirTranslateDesign.Spacing.xxs) {
-                ForEach(filteredTranscripts) { transcript in
+                ForEach(results) { transcript in
                     Button {
+                        guard session.selectedSavedTranscriptID != transcript.id else { return }
                         session.selectSavedTranscript(transcript.id)
                     } label: {
                         TranscriptLibraryRow(
@@ -313,7 +337,7 @@ struct TranscriptLibraryView: View {
 
     @ViewBuilder
     private var editor: some View {
-        if let selectedTranscript = session.selectedSavedTranscript {
+        if let selectedTranscript = visibleSelection {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 8) {
                     Text(AppText.editSaved)
@@ -366,6 +390,7 @@ struct TranscriptLibraryView: View {
                     .buttonStyle(.borderedProminent)
                     .tint(AirTranslateDesign.Palette.accent)
                     .keyboardShortcut("s", modifiers: [.command])
+                    .disabled(!hasDraftText(for: .source))
 
                     Spacer(minLength: 0)
 
@@ -448,8 +473,7 @@ struct TranscriptLibraryView: View {
 
             WritingToolsTextEditor(
                 text: text,
-                field: field,
-                focusedField: $focusedDraftEditor
+                field: field
             ) { field, textView in
                 draftEditorTextViews[field] = textView
             }
@@ -507,7 +531,11 @@ struct TranscriptLibraryView: View {
         let baseName = selected.title.replacingOccurrences(of: "/", with: "-")
         panel.nameFieldStringValue = "\(baseName).\(asMarkdown ? "md" : "txt")"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? content.write(to: url, atomically: true, encoding: .utf8)
+        do {
+            try content.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            session.transcriptLibraryError = error.localizedDescription
+        }
     }
 
     private var canCopyDraft: Bool {
@@ -538,12 +566,10 @@ struct TranscriptLibraryView: View {
         guard !copiedText.isEmpty else { return false }
 
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(copiedText, forType: .string)
-        return true
+        return NSPasteboard.general.setString(copiedText, forType: .string)
     }
 
     private func showWritingTools(for field: DraftEditorField) {
-        focusedDraftEditor = field
         DispatchQueue.main.async {
             guard let textView = draftEditorTextViews[field] else { return }
             textView.window?.makeFirstResponder(textView)
@@ -586,7 +612,6 @@ struct TranscriptLibraryView: View {
 private struct WritingToolsTextEditor: NSViewRepresentable {
     @Binding var text: String
     let field: DraftEditorField
-    @Binding var focusedField: DraftEditorField?
     let onTextViewResolved: (DraftEditorField, NSTextView?) -> Void
 
     func makeCoordinator() -> Coordinator {
@@ -603,6 +628,7 @@ private struct WritingToolsTextEditor: NSViewRepresentable {
 
         let textView = NSTextView(frame: .zero)
         textView.delegate = context.coordinator
+        textView.setAccessibilityLabel(field == .source ? AppText.original : AppText.translation)
         textView.string = text
         textView.font = .systemFont(ofSize: NSFont.systemFontSize)
         textView.textColor = .labelColor
@@ -637,16 +663,6 @@ private struct WritingToolsTextEditor: NSViewRepresentable {
 
         if textView.string != text {
             textView.string = text
-        }
-
-        if focusedField == field, textView.window?.firstResponder !== textView {
-            DispatchQueue.main.async {
-                textView.window?.makeFirstResponder(textView)
-            }
-        }
-
-        DispatchQueue.main.async {
-            onTextViewResolved(field, textView)
         }
     }
 

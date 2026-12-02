@@ -4,6 +4,16 @@ import Testing
 @Suite
 struct TranscriptTextProcessorTests {
     @Test
+    func longRevisionsKeepRepeatedMatchesInOrderAndRejectUnrelatedSpeech() {
+        let middle = (0..<200).map { "word\($0 % 17)" }
+        let old = (["begin"] + middle + ["finish"]).joined(separator: " ")
+        let revised = (["start"] + middle + ["end"]).joined(separator: " ")
+        let other = Array(repeating: "different", count: 200).joined(separator: " ")
+        #expect(TranscriptTextProcessor.isLikelyRecentTranscriptRevision(revised, of: old, allowsExactRepeat: false))
+        #expect(!TranscriptTextProcessor.isLikelyRecentTranscriptRevision(other, of: old, allowsExactRepeat: false))
+    }
+
+    @Test
     func recentCommittedReplayReturnsOnlyNewTail() {
         let committed = """
         And every day we completed nearly 10 feature requests from the critters routine.
@@ -175,6 +185,16 @@ struct TranscriptTextProcessorTests {
         ...
         stuvwxyz
         """)
+    }
+
+    @Test
+    func displayTailHonorsInclusiveOverflowBoundaryAndWholeGraphemes() {
+        let grapheme = "👩🏽‍💻"
+        let atLimit = String(repeating: grapheme, count: 20)
+        let tail = String(repeating: grapheme, count: 8)
+        #expect(TranscriptTextProcessor.displayTail(from: "head\n" + atLimit, maxCharacters: 8) == "...\n" + atLimit)
+        #expect(TranscriptTextProcessor.displayTail(from: "head\n" + atLimit + grapheme, maxCharacters: 8) == "...\n" + tail)
+        #expect(TranscriptTextProcessor.displayTail(from: tail, maxCharacters: 8) == tail)
     }
 
     @Test

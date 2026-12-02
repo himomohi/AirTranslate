@@ -24,7 +24,7 @@ struct GrokSessionTests {
         try withSession { session, _, _ in
             #expect(session.selectedModel == .appleSystem)
             #expect(!session.isUsingGrokSTT)
-            session.useGeminiMode(.gemini35LiveTranslate)
+            session.useGeminiMode(.gemini4LiveTranslate)
             session.useGrokSTTMode()
             #expect(session.isUsingGrokSTT)
             #expect(session.grokTranscriptionModel == .voiceTranscribe2)

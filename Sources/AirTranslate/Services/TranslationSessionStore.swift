@@ -1,6 +1,7 @@
 import AVFAudio
 import AppKit
 import AirTranslateCore
+import CryptoKit
 import Foundation
 import Observation
 import SwiftUI
@@ -80,6 +81,7 @@ private enum SettingsKey {
     static let geminiTranslationModelID = "geminiTranslationModelID"
     static let preferredOpenAIOutputMode = "preferredOpenAIOutputMode"
     static let preferredGeminiModelID = "preferredGeminiModelID"
+    static let geminiLiveVoiceName = "geminiLiveVoiceName"
     static let metaTranscriptionModelID = "metaTranscriptionModelID"
     static let nariTranscriptionModelID = "nariTranscriptionModelID"
     static let grokTranscriptionModelID = "grokTranscriptionModelID"
@@ -176,6 +178,7 @@ struct StartConfiguration: Equatable {
     let openAITranscriptionModel: OpenAIRealtimeTranscriptionModel
     let openAITranslationModel: OpenAIRealtimeTranslationModel
     let geminiTranslationModel: GeminiTranslationModel
+    let geminiLiveVoiceName: String
     let metaTranscriptionModel: MetaTranscriptionModel
     let nariTranscriptionModel: NariTranscriptionModel
     let grokTranscriptionModel: GrokTranscriptionModel
@@ -206,6 +209,7 @@ struct StartConfiguration: Equatable {
         openAITranscriptionModel: OpenAIRealtimeTranscriptionModel,
         openAITranslationModel: OpenAIRealtimeTranslationModel,
         geminiTranslationModel: GeminiTranslationModel,
+        geminiLiveVoiceName: String = "",
         metaTranscriptionModel: MetaTranscriptionModel = .off,
         qwenTranslationModel: QwenTranslationModel = .off,
         qwenWorkspaceID: String = "",
@@ -235,6 +239,7 @@ struct StartConfiguration: Equatable {
         self.openAITranscriptionModel = openAITranscriptionModel
         self.openAITranslationModel = openAITranslationModel
         self.geminiTranslationModel = geminiTranslationModel
+        self.geminiLiveVoiceName = geminiLiveVoiceName
         self.metaTranscriptionModel = metaTranscriptionModel
         self.qwenTranslationModel = qwenTranslationModel
         self.qwenWorkspaceID = qwenWorkspaceID
@@ -1028,7 +1033,13 @@ final class TranslationSessionStore {
             refreshModelAvailability()
         }
     }
-    private(set) var preferredGeminiModel = GeminiTranslationModel.gemini35LiveTranslate
+    private(set) var preferredGeminiModel = GeminiTranslationModel.gemini4LiveTranslate
+    var geminiLiveVoiceName = "" {
+        didSet {
+            guard geminiLiveVoiceName != oldValue else { return }
+            persistSelectedSettings()
+        }
+    }
     var metaTranscriptionModel = MetaTranscriptionModel.off {
         didSet {
             if metaTranscriptionModel.isEnabled {
@@ -1271,6 +1282,9 @@ final class TranslationSessionStore {
     var floatingNoticeText: String?
     var lines: [CaptionLine] = []
     var savedTranscripts: [SavedTranscript] = []
+    @ObservationIgnored private var isTranscriptLibraryPresented = false
+    @ObservationIgnored private var openedTranscriptDigests: [String: SHA256.Digest] = [:]
+    var transcriptLibraryError: String?
     var selectedSavedTranscriptID: String?
     var savedDraftSourceText = ""
     var savedDraftTranslationText = ""
@@ -1577,6 +1591,7 @@ final class TranslationSessionStore {
         )? = nil,
         settingsDefaults: UserDefaults = .standard,
         transcriptsDirectoryURL: URL? = nil,
+        screenshotDemoEnabled: Bool = ProcessInfo.processInfo.environment["AIRTRANSLATE_PRODUCT_HUNT_SCREENSHOTS"] == "1",
         transcriptCheckpointInterval: TimeInterval = TranslationSessionStore.defaultTranscriptCheckpointInterval
     ) {
         self.translator = appleTranslationService
@@ -1584,7 +1599,10 @@ final class TranslationSessionStore {
         self.modelAssetDownloader = modelAssetDownloader
         self.translationSessionPreparer = translationSessionPreparer
         self.settingsDefaults = settingsDefaults
-        self.transcriptsDirectoryOverride = transcriptsDirectoryURL
+        // 데모의 열기·수정·삭제도 일반 보관함과 같은 파일 경로 선택을 거친다.
+        self.transcriptsDirectoryOverride = screenshotDemoEnabled
+            ? FileManager.default.temporaryDirectory.appendingPathComponent("AirTranslate-Demo-\(UUID().uuidString)", isDirectory: true)
+            : transcriptsDirectoryURL
         self.transcriptCheckpointInterval = transcriptCheckpointInterval
         restoreSelectedSettings()
         geminiSpeechOutput.onFailure = { [weak self] in
@@ -1602,17 +1620,17 @@ final class TranslationSessionStore {
         configureOpenAITerminalTranscriptDelivery(for: openAITranscriber)
         geminiLiveTranslator.delegate = self
         metaVoiceTranscriber.delegate = self
-        loadSavedTranscripts()
-        loadProductHuntScreenshotDemoIfRequested()
+        do {
+            try ensureTranscriptDirectoryExists()
+        } catch {
+            transcriptLibraryError = error.localizedDescription
+        }
+        if screenshotDemoEnabled { loadProductHuntScreenshotDemo() }
         refreshModelAvailability()
         if isUsingHyMT { refreshHyMTModel() }
     }
 
-    private func loadProductHuntScreenshotDemoIfRequested() {
-        guard ProcessInfo.processInfo.environment["AIRTRANSLATE_PRODUCT_HUNT_SCREENSHOTS"] == "1" else {
-            return
-        }
-
+    private func loadProductHuntScreenshotDemo() {
         let now = Date()
         hasOpenAIAPIKey = false
         lines = [
@@ -1633,18 +1651,15 @@ final class TranslationSessionStore {
         ]
         rebuildLineIndex()
 
-        let demoTranscript = SavedTranscript(
-            id: "product-hunt-demo",
-            sourceFileName: "product-hunt-demo_original.txt",
-            translationFileName: "product-hunt-demo_translation.txt",
-            sourceText: "AirTranslate keeps captions visible while you watch a lecture, interview, stream, or video on your Mac.",
-            translatedText: "AirTranslate keeps captions visible while you watch a lecture, interview, stream, or video on your Mac.",
-            updatedAt: now
-        )
-        savedTranscripts = [demoTranscript]
-        selectedSavedTranscriptID = demoTranscript.id
-        savedDraftSourceText = demoTranscript.sourceText
-        savedDraftTranslationText = demoTranscript.translatedText ?? ""
+        guard let example = lines.last else { return }
+        do {
+            try example.sourceText.write(to: transcriptURL(fileName: "product-hunt-demo_original.txt"), atomically: true, encoding: .utf8)
+            try example.translatedText.write(to: transcriptURL(fileName: "product-hunt-demo_translation.txt"), atomically: true, encoding: .utf8)
+            loadSavedTranscripts()
+            selectSavedTranscript("product-hunt-demo.txt")
+        } catch {
+            transcriptLibraryError = error.localizedDescription
+        }
     }
 
     private enum StartSubtaskOutcome {
@@ -2119,6 +2134,7 @@ final class TranslationSessionStore {
             openAITranscriptionModel: openAITranscriptionModel,
             openAITranslationModel: openAITranslationModel,
             geminiTranslationModel: geminiTranslationModel,
+            geminiLiveVoiceName: geminiLiveVoiceName,
             metaTranscriptionModel: metaTranscriptionModel,
             qwenTranslationModel: qwenTranslationModel,
             qwenWorkspaceID: qwenWorkspaceID,
@@ -2582,13 +2598,11 @@ final class TranslationSessionStore {
 
     func openTranscriptsFolder() {
         do {
-            try FileManager.default.createDirectory(
-                at: transcriptsDirectoryURL,
-                withIntermediateDirectories: true
-            )
+            try ensureTranscriptDirectoryExists()
             NSWorkspace.shared.open(transcriptsDirectoryURL)
         } catch {
             statusMessage = AppText.saveLibraryFailed(error.localizedDescription)
+            transcriptLibraryError = error.localizedDescription
         }
     }
 
@@ -2760,7 +2774,7 @@ final class TranslationSessionStore {
     }
 
     func useGeminiTranslationMode() {
-        useGeminiMode(.gemini35LiveTranslate)
+        useGeminiMode(.gemini4LiveTranslate)
     }
 
     func usePreferredGeminiMode() {
@@ -3460,16 +3474,31 @@ final class TranslationSessionStore {
         return savedTranscripts.first { $0.id == selectedSavedTranscriptID }
     }
 
+    func setTranscriptLibraryPresented(_ presented: Bool) {
+        isTranscriptLibraryPresented = presented
+        guard presented else { return }
+        loadSavedTranscripts()
+        if selectedSavedTranscript == nil { clearSavedTranscriptSelection() }
+    }
+
     func selectSavedTranscript(_ id: String) {
         guard let transcript = savedTranscripts.first(where: { $0.id == id }) else { return }
 
-        selectedSavedTranscriptID = id
-        savedDraftSourceText = loadTranscriptText(fileName: transcript.sourceFileName) ?? transcript.sourceText
-        if let translationFileName = transcript.translationFileName,
-           let translatedText = loadTranscriptText(fileName: translationFileName) {
-            savedDraftTranslationText = translatedText
-        } else {
-            savedDraftTranslationText = transcript.translatedText ?? ""
+        do {
+            let source = try readTranscriptFile(transcript.sourceFileName)
+            var digests = [transcript.sourceFileName: source.digest]
+            var translation = ""
+            if let name = transcript.translationFileName {
+                let file = try readTranscriptFile(name)
+                translation = file.text
+                digests[name] = file.digest
+            }
+            openedTranscriptDigests = digests
+            selectedSavedTranscriptID = id
+            savedDraftSourceText = source.text
+            savedDraftTranslationText = translation
+        } catch {
+            transcriptLibraryError = error.localizedDescription
         }
     }
 
@@ -3479,16 +3508,27 @@ final class TranslationSessionStore {
         let sourceText = savedDraftSourceText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !sourceText.isEmpty else { return }
 
-        if selectedTranscript.isOriginalAndTranslation,
-           let translationFileName = selectedTranscript.translationFileName {
-            let translatedText = savedDraftTranslationText.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard writeTranscriptText(sourceText, fileName: selectedTranscript.sourceFileName),
-                  writeTranscriptText(translatedText, fileName: translationFileName)
-            else {
-                return
+        let sourceURL = transcriptURL(fileName: selectedTranscript.sourceFileName)
+        do {
+            let previousSource = try unchangedTranscriptBytes(selectedTranscript.sourceFileName)
+            if let translationFileName = selectedTranscript.translationFileName {
+                _ = try unchangedTranscriptBytes(translationFileName)
+                // 짝 파일 저장 중 실패하면 먼저 쓴 원문의 바이트와 편집 중인 초안을 보존한다.
+                try sourceText.write(to: sourceURL, atomically: true, encoding: .utf8)
+                do {
+                    let translation = savedDraftTranslationText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    try translation.write(to: transcriptURL(fileName: translationFileName), atomically: true, encoding: .utf8)
+                } catch {
+                    try previousSource.write(to: sourceURL, options: .atomic)
+                    throw error
+                }
+            } else {
+                try sourceText.write(to: sourceURL, atomically: true, encoding: .utf8)
             }
-        } else {
-            guard writeTranscriptText(sourceText, fileName: selectedTranscript.sourceFileName) else { return }
+        } catch {
+            statusMessage = AppText.saveLibraryFailed(error.localizedDescription)
+            transcriptLibraryError = statusMessage
+            return
         }
 
         let selectedID = selectedTranscript.id
@@ -3524,7 +3564,8 @@ final class TranslationSessionStore {
                     ? try await foundationTranscriptPolisher.polishTranscript(translationText)
                     : ""
 
-                if selectedSavedTranscriptID == selectedID {
+                if selectedSavedTranscriptID == selectedID,
+                   savedDraftSourceText == sourceText, savedDraftTranslationText == translationText {
                     if !cleanedSource.isEmpty {
                         savedDraftSourceText = cleanedSource
                     }
@@ -3532,6 +3573,8 @@ final class TranslationSessionStore {
                         savedDraftTranslationText = cleanedTranslation
                     }
                     statusMessage = AppText.foundationModelCleanupComplete
+                } else if selectedSavedTranscriptID == selectedID {
+                    statusMessage = AppText.localized(english: "Kept your newer edits.", korean: "정리 중에 수정한 내용을 유지했습니다.", japanese: "整理中の編集内容を保持しました。", chineseSimplified: "已保留整理期间的编辑。")
                 }
             } catch {
                 statusMessage = AppText.foundationModelCleanupFailed(error.localizedDescription)
@@ -3544,39 +3587,53 @@ final class TranslationSessionStore {
     func deleteSelectedTranscript() {
         guard let selectedTranscript = selectedSavedTranscript else { return }
 
-        savedTranscripts.removeAll { $0.id == selectedTranscript.id }
-        try? FileManager.default.removeItem(at: transcriptURL(fileName: selectedTranscript.sourceFileName))
-        if let translationFileName = selectedTranscript.translationFileName {
-            try? FileManager.default.removeItem(at: transcriptURL(fileName: translationFileName))
+        do {
+            try removeTranscriptFile(at: transcriptURL(fileName: selectedTranscript.sourceFileName))
+            if let translationFileName = selectedTranscript.translationFileName {
+                try removeTranscriptFile(at: transcriptURL(fileName: translationFileName))
+            }
+            savedTranscripts.removeAll { $0.id == selectedTranscript.id }
+            clearSavedTranscriptSelection()
+        } catch {
+            refreshAfterDeletionFailure(error)
         }
-        self.selectedSavedTranscriptID = nil
-        savedDraftSourceText = ""
-        savedDraftTranslationText = ""
     }
 
     func deleteAllSavedTranscripts() {
         do {
-            try FileManager.default.createDirectory(
-                at: transcriptsDirectoryURL,
-                withIntermediateDirectories: true
-            )
-            let fileURLs = try FileManager.default.contentsOfDirectory(
-                at: transcriptsDirectoryURL,
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
-            )
-            for fileURL in fileURLs where fileURL.pathExtension == "txt" {
-                try FileManager.default.removeItem(at: fileURL)
+            for fileURL in try transcriptFileURLs() {
+                try removeTranscriptFile(at: fileURL)
             }
             savedTranscripts.removeAll()
-            selectedSavedTranscriptID = nil
-            savedDraftSourceText = ""
-            savedDraftTranslationText = ""
+            clearSavedTranscriptSelection()
             activeAutosaveSourceText = ""
             activeAutosaveTranslatedText = ""
             activeAutosaveBaseFileName = nil
         } catch {
-            statusMessage = AppText.saveLibraryFailed(error.localizedDescription)
+            refreshAfterDeletionFailure(error)
+        }
+    }
+
+    private func clearSavedTranscriptSelection() {
+        openedTranscriptDigests.removeAll()
+        selectedSavedTranscriptID = nil
+        savedDraftSourceText = ""
+        savedDraftTranslationText = ""
+    }
+
+    private func refreshAfterDeletionFailure(_ error: Error) {
+        loadSavedTranscripts()
+        if selectedSavedTranscript == nil { clearSavedTranscriptSelection() }
+        transcriptLibraryError = error.localizedDescription
+    }
+
+    private func removeTranscriptFile(at url: URL) throws {
+        // 목록을 읽은 뒤 같은 이름의 폴더로 교체되어도 하위 항목은 삭제하지 않는다.
+        try url.withUnsafeFileSystemRepresentation { path in
+            guard let path else { throw CocoaError(.fileWriteInvalidFileName) }
+            if unlink(path) != 0, errno != ENOENT {
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+            }
         }
     }
 
@@ -3704,7 +3761,8 @@ final class TranslationSessionStore {
         } else if configuration.geminiTranslationModel.isEnabled {
             try await geminiLiveTranslator.start(
                 targetLanguage: configuration.targetLanguage,
-                model: configuration.geminiTranslationModel
+                model: configuration.geminiTranslationModel,
+                voiceName: configuration.geminiLiveVoiceName
             )
             scheduleGeminiSessionRefresh(
                 service: geminiLiveTranslator,
@@ -3920,6 +3978,7 @@ final class TranslationSessionStore {
                     try await service.start(
                         targetLanguage: configuration.targetLanguage,
                         model: configuration.geminiTranslationModel,
+                        voiceName: configuration.geminiLiveVoiceName,
                         resumptionHandle: resumptionHandle
                     )
                     service.setPaused(self.isPaused)
@@ -3955,6 +4014,7 @@ final class TranslationSessionStore {
                 try await service.start(
                     targetLanguage: configuration.targetLanguage,
                     model: configuration.geminiTranslationModel,
+                    voiceName: configuration.geminiLiveVoiceName,
                     resumptionHandle: resumptionHandle
                 )
                 service.setPaused(self.isPaused)
@@ -4791,16 +4851,17 @@ final class TranslationSessionStore {
                 : model
         }
         if let modelID = defaults.string(forKey: SettingsKey.geminiTranslationModelID),
-           let model = GeminiTranslationModel(rawValue: modelID) {
+           let model = GeminiTranslationModel.fromPersistedRawValue(modelID) {
             geminiTranslationModel = model
         }
         if let modelID = defaults.string(forKey: SettingsKey.preferredGeminiModelID),
-           let model = GeminiTranslationModel(rawValue: modelID),
+           let model = GeminiTranslationModel.fromPersistedRawValue(modelID),
            model.isEnabled {
             preferredGeminiModel = model
         } else if geminiTranslationModel.isEnabled {
             preferredGeminiModel = geminiTranslationModel
         }
+        geminiLiveVoiceName = defaults.string(forKey: SettingsKey.geminiLiveVoiceName) ?? ""
         if let modelID = defaults.string(forKey: SettingsKey.metaTranscriptionModelID),
            let model = MetaTranscriptionModel(rawValue: modelID) {
             metaTranscriptionModel = model
@@ -5017,6 +5078,7 @@ final class TranslationSessionStore {
         defaults.set(geminiTranslationModel.id, forKey: SettingsKey.geminiTranslationModelID)
         defaults.set(preferredOpenAIOutputMode.rawValue, forKey: SettingsKey.preferredOpenAIOutputMode)
         defaults.set(preferredGeminiModel.id, forKey: SettingsKey.preferredGeminiModelID)
+        defaults.set(geminiLiveVoiceName, forKey: SettingsKey.geminiLiveVoiceName)
         defaults.set(isUsingHyMT, forKey: "hyMTEnabled")
         defaults.set(hyMTTerminologyText, forKey: "hyMTTerminologyText")
         defaults.set(isUsingAzureMAI, forKey: "azureMAIEnabled")
@@ -5124,31 +5186,37 @@ final class TranslationSessionStore {
         floatingCaptionDisplayMode != .originalAndTranslation
     }
 
+    private func ensureTranscriptDirectoryExists() throws {
+        try FileManager.default.createDirectory(at: transcriptsDirectoryURL, withIntermediateDirectories: true)
+    }
+
+    private func transcriptFileURLs() throws -> [URL] {
+        try ensureTranscriptDirectoryExists()
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey]
+        let urls = try FileManager.default.contentsOfDirectory(
+            at: transcriptsDirectoryURL, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]
+        )
+        return try urls.filter { url in
+            guard url.pathExtension == "txt" else { return false }
+            let values = try url.resourceValues(forKeys: keys)
+            return values.isRegularFile == true && values.isSymbolicLink == false
+        }
+    }
+
     private func loadSavedTranscripts() {
         do {
-            try FileManager.default.createDirectory(
-                at: transcriptsDirectoryURL,
-                withIntermediateDirectories: true
-            )
-            let fileURLs = try FileManager.default.contentsOfDirectory(
-                at: transcriptsDirectoryURL,
-                includingPropertiesForKeys: [.contentModificationDateKey],
-                options: [.skipsHiddenFiles]
-            )
-            let transcriptFiles = fileURLs
-                .filter { $0.pathExtension == "txt" }
-                .compactMap { fileURL -> SavedTranscriptFile? in
-                    let values = try? fileURL.resourceValues(forKeys: [.contentModificationDateKey])
-                    return SavedTranscriptFile(
-                        fileName: fileURL.lastPathComponent,
-                        previewText: transcriptPreview(fileURL: fileURL),
-                        updatedAt: values?.contentModificationDate ?? Date.distantPast
-                    )
-                }
+            let transcriptFiles = try transcriptFileURLs().map { fileURL in
+                let values = try fileURL.resourceValues(forKeys: [.contentModificationDateKey])
+                return SavedTranscriptFile(
+                    fileName: fileURL.lastPathComponent,
+                    previewText: transcriptPreview(fileURL: fileURL),
+                    updatedAt: values.contentModificationDate ?? Date.distantPast
+                )
+            }
             savedTranscripts = groupedSavedTranscripts(from: transcriptFiles)
             sortSavedTranscripts()
         } catch {
-            savedTranscripts = []
+            transcriptLibraryError = error.localizedDescription
         }
     }
 
@@ -5161,9 +5229,26 @@ final class TranslationSessionStore {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private func loadTranscriptText(fileName: String) -> String? {
-        try? String(contentsOf: transcriptURL(fileName: fileName), encoding: .utf8)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+    private func readTranscriptFile(_ name: String) throws -> (text: String, digest: SHA256.Digest) {
+        let bytes = try Data(contentsOf: transcriptURL(fileName: name))
+        guard let text = String(data: bytes, encoding: .utf8) else {
+            throw CocoaError(.fileReadInapplicableStringEncoding)
+        }
+        return (text.trimmingCharacters(in: .whitespacesAndNewlines), SHA256.hash(data: bytes))
+    }
+
+    private func unchangedTranscriptBytes(_ name: String) throws -> Data {
+        let bytes = try Data(contentsOf: transcriptURL(fileName: name))
+        guard openedTranscriptDigests[name] == SHA256.hash(data: bytes) else {
+            let message = AppText.localized(
+                english: "This file changed after you opened it. Copy your edits, then reselect the record to load the latest version.",
+                korean: "기록을 연 뒤 파일이 변경되었습니다. 편집 내용을 복사한 다음 기록을 다시 선택해 최신 내용을 불러오세요.",
+                japanese: "開いた後にファイルが変更されました。編集内容をコピーしてから、記録を選び直して最新版を読み込んでください。",
+                chineseSimplified: "文件在打开后已更改。请复制编辑内容，然后重新选择记录以加载最新版本。"
+            )
+            throw CocoaError(.fileWriteFileExists, userInfo: [NSLocalizedDescriptionKey: message])
+        }
+        return bytes
     }
 
     private func groupedSavedTranscripts(from files: [SavedTranscriptFile]) -> [SavedTranscript] {
@@ -5338,7 +5423,7 @@ final class TranslationSessionStore {
             activeAutosaveTranslatedText = ""
             activeAutosaveBaseFileName = nil
         }
-        if reloadsLibrary {
+        if reloadsLibrary && isTranscriptLibraryPresented {
             loadSavedTranscripts()
         }
         return true
@@ -5387,10 +5472,7 @@ final class TranslationSessionStore {
     @discardableResult
     private func writeTranscriptText(_ text: String, fileName: String) -> Bool {
         do {
-            try FileManager.default.createDirectory(
-                at: transcriptsDirectoryURL,
-                withIntermediateDirectories: true
-            )
+            try ensureTranscriptDirectoryExists()
             try text.write(
                 to: transcriptURL(fileName: fileName),
                 atomically: true,

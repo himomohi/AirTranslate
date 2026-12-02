@@ -123,6 +123,7 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
     func start(
         targetLanguage: LanguageOption,
         model: GeminiTranslationModel,
+        voiceName: String? = nil,
         resumptionHandle: String? = nil
     ) async throws {
         stop()
@@ -219,6 +220,7 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
         try await sendSetupMessage(
             model: model,
             targetLanguage: targetLanguage,
+            voiceName: voiceName,
             resumptionHandle: resumptionHandle,
             connectionGeneration: generation
         )
@@ -374,12 +376,14 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
     private func sendSetupMessage(
         model: GeminiTranslationModel,
         targetLanguage: LanguageOption,
+        voiceName: String?,
         resumptionHandle: String?,
         connectionGeneration: UInt64
     ) async throws {
         let data = try Self.encodedSetupMessage(
             model: model,
             targetLanguage: targetLanguage,
+            voiceName: voiceName,
             resumptionHandle: resumptionHandle
         )
         guard let text = String(data: data, encoding: .utf8) else {
@@ -388,17 +392,46 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
         try await send(text, connectionGeneration: connectionGeneration)
     }
 
+    /// Returns a trimmed prebuilt voice name for `speechConfig`, or `nil` to keep instant voice replication.
+    /// Custom Voices API IDs (`voice_...`, `voicekey_...`) are rejected by `gemini-4-live-translate` setup.
+    nonisolated static func normalizedPresetVoiceName(_ raw: String?) -> String? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty
+        else {
+            return nil
+        }
+        let lowercased = trimmed.lowercased()
+        if lowercased.hasPrefix("voice_") || lowercased.hasPrefix("voicekey_") {
+            return nil
+        }
+        return trimmed
+    }
+
     nonisolated static func encodedSetupMessage(
         model: GeminiTranslationModel,
         targetLanguage: LanguageOption,
+        voiceName: String? = nil,
         resumptionHandle: String? = nil
     ) throws -> Data {
         let isTranscription = model.isTranscription
+        let speechConfig: GeminiLiveSpeechConfig? = if !isTranscription,
+            let normalizedVoice = Self.normalizedPresetVoiceName(voiceName) {
+            GeminiLiveSpeechConfig(
+                voiceConfig: GeminiLiveVoiceConfig(
+                    prebuiltVoiceConfig: GeminiLivePrebuiltVoiceConfig(
+                        voiceName: normalizedVoice
+                    )
+                )
+            )
+        } else {
+            nil
+        }
         let event = GeminiLiveSetupMessage(
             setup: GeminiLiveSetup(
                 model: "models/\(model.apiModelID)",
                 generationConfig: GeminiLiveGenerationConfig(
                     responseModalities: [isTranscription ? "TEXT" : "AUDIO"],
+                    speechConfig: speechConfig,
                     translationConfig: isTranscription
                         ? nil
                         : GeminiLiveTranslationConfig(
@@ -1032,7 +1065,20 @@ private struct GeminiLiveActivityDetection: Encodable {
 
 private struct GeminiLiveGenerationConfig: Encodable {
     let responseModalities: [String]
+    let speechConfig: GeminiLiveSpeechConfig?
     let translationConfig: GeminiLiveTranslationConfig?
+}
+
+private struct GeminiLiveSpeechConfig: Encodable {
+    let voiceConfig: GeminiLiveVoiceConfig
+}
+
+private struct GeminiLiveVoiceConfig: Encodable {
+    let prebuiltVoiceConfig: GeminiLivePrebuiltVoiceConfig
+}
+
+private struct GeminiLivePrebuiltVoiceConfig: Encodable {
+    let voiceName: String
 }
 
 private struct GeminiLiveTranslationConfig: Encodable {

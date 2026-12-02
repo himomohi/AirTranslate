@@ -4,6 +4,27 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.22.0 - 2026-12-03
+
+### Added
+
+- Upgraded Gemini Live speech translation to `gemini-4-live-translate`, preserving instant speaker voice replication by default and adding an optional preset voice selector (`speechConfig`) in Settings > General.
+- Added Vietnamese (`vi-VN`) as a source and target language ([#22](https://github.com/himomohi/AirTranslate/pull/22) by @kwanLeeFrmVi).
+
+### Changed
+
+- Automatically migrate saved `gemini-3.5-live-translate-preview` preferences to `gemini-4-live-translate`.
+- Wrapped Saved Transcripts header actions onto a second row on narrower windows ([#23](https://github.com/himomohi/AirTranslate/pull/23) by @kwanLeeFrmVi).
+- Long caption cards render the visible end of a transcript without scanning the full text. Comparing long speech revisions also does less work when the passages share few words.
+- VoiceOver reads each caption card's original and translated text. Library search limits editing and export to records in the results.
+- The library reads its list when opened. On-device transcript cleanup splits long lines into smaller passages and preserves edits made while cleanup is running.
+
+### Fixed
+
+- Apple captions preserve the first translation of consecutive short utterances and keep late caption corrections in their original row and queue position.
+- Saving a record detects changes another app made after the record was opened and keeps the draft available. If writing the translation fails after the original was written, AirTranslate attempts to restore the original file.
+- An unreadable record leaves the open draft in place. Library deletion skips folders and symbolic links, and the screenshot demo uses a separate temporary library.
+
 ## 1.21.0 - 2026-11-28
 
 ### Added
