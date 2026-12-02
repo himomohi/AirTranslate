@@ -310,6 +310,7 @@ final class ScreenTextReader {
     /// - a row that touches the top or bottom edge while shorter than the tallest row is a
     ///   line scrolled half out.
     nonisolated static func captionLines(from boxes: [TextBox]) -> [String] {
+        let boxes = boxes.filter { looksLikeWords($0.text) }
         let wordy = boxes.filter { $0.text.split(separator: " ").count >= 3 }.map(\.box.height).sorted()
         let captionHeight = wordy.isEmpty ? nil : wordy[wordy.count / 2]
         // Drop all-caps snippets only next to normal dialogue, so all-caps subtitles still work.
@@ -351,6 +352,16 @@ final class ScreenTextReader {
             }
         }
         return runs.max { $0.map(\.text.count).reduce(0, +) < $1.map(\.text.count).reduce(0, +) } ?? sorted
+    }
+
+    /// Text that is mostly words, not HUD numbers or symbols ("T→1,10 91,10", "19-39 1552"):
+    /// at least 60% of its pieces are made of letters, and one has two letters or more.
+    nonisolated static func looksLikeWords(_ text: String) -> Bool {
+        let pieces = text.split(whereSeparator: \.isWhitespace)
+        let words = pieces.map { $0.trimmingCharacters(in: .punctuationCharacters.union(.symbols)) }
+            .filter { !$0.isEmpty && $0.allSatisfy { $0.isLetter || "'’-".contains($0) } }
+        return !pieces.isEmpty && words.count * 5 >= pieces.count * 3
+            && words.contains { $0.filter(\.isLetter).count >= 2 }
     }
 
     /// Short all-caps text (CHINA, MOUNTAIN RANGES RANKED) is a label, not dialogue.
@@ -441,6 +452,9 @@ struct ScreenTextTracker {
     /// Leading words of `lastFrame` already committed, so an unchanged frame resumes there
     /// even after its first words have left the bounded transcript.
     private var frameProgress = 0
+    /// Leading words of `lastFrame` that two reads in a row agree on. Only these are
+    /// committed: a misread changes from frame to frame and never gets confirmed.
+    private var confirmed = 0
 
     mutating func ingest(_ lines: [String], now: ContinuousClock.Instant) -> [(String, Bool)] {
         let rows = lines.map { $0.split(whereSeparator: \.isWhitespace).map(String.init) }.filter { !$0.isEmpty }
@@ -457,19 +471,21 @@ struct ScreenTextTracker {
             if let previousBottom = lastRows.last.map(Self.normalizedLine), !previousBottom.isEmpty {
                 scrolled = lines.dropLast().contains { Self.normalizedLine($0).hasPrefix(previousBottom) }
             }
-            if !continues, !frame.isEmpty, !uncommitted.isEmpty,
-               frame.prefix(uncommitted.count).map(Self.normalized) != uncommitted.map(Self.normalized) {
+            let pending = confirmedUncommitted
+            if !continues, !frame.isEmpty, !pending.isEmpty,
+               frame.prefix(pending.count).map(Self.normalized) != pending.map(Self.normalized) {
                 // A different caption replaced this one before its last word settled.
-                out.append((commit(uncommitted), true))
+                out.append((commit(pending), true))
                 uncommitted = []
             }
+            confirmed = continues ? Self.overlap(lastFrame, frame) : 0
             lastFrame = frame
             lastRows = lines
             lastChange = now
             signaledPause = false
             if frame.isEmpty {
                 // The caption cleared: whatever was still pending is complete.
-                let rest = uncommitted
+                let rest = pending
                 uncommitted = []
                 frameProgress = 0
                 return [(commit(rest), true)]
@@ -481,11 +497,12 @@ struct ScreenTextTracker {
             return []
         } else {
             known = frameProgress
+            confirmed = frame.count
         }
 
         let stable = now - lastChange >= settle
         let bottomStart = frame.count - (rows.last?.count ?? 0)
-        let commitEnd = stable ? frame.count : frame.count - 1
+        let commitEnd = max(known, min(stable ? frame.count : frame.count - 1, confirmed))
 
         if known < bottomStart {
             // Upper lines are complete; they end a unit only if they scrolled up.
@@ -505,6 +522,11 @@ struct ScreenTextTracker {
             out.append(("", true))
         }
         return out.filter { !$0.0.isEmpty || $0.1 }
+    }
+
+    /// Words of the last frame still to commit that two reads agreed on.
+    private var confirmedUncommitted: [String] {
+        Array(uncommitted.prefix(max(0, confirmed - frameProgress)))
     }
 
     private mutating func commit(_ words: [String]) -> String {

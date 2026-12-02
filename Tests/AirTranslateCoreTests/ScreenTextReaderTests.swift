@@ -130,10 +130,15 @@ struct ScreenTextTrackerTests {
         out.map(\.0).filter { !$0.isEmpty }.joined(separator: " ")
     }
 
+    /// Two reads of the same frame 50 ms apart: text is committed once two reads agree.
+    private func twice(_ tracker: inout ScreenTextTracker, _ lines: [String], _ ms: Int) -> [(String, Bool)] {
+        tracker.ingest(lines, now: at(ms)) + tracker.ingest(lines, now: at(ms + 50))
+    }
+
     @Test func growingLineCommitsAllButTheLastWordUntilItSettles() {
         var tracker = ScreenTextTracker()
-        #expect(words(tracker.ingest(["we were going"], now: at(0))) == "we were")
-        #expect(words(tracker.ingest(["we were going to the"], now: at(100))) == "going to")
+        #expect(words(twice(&tracker, ["we were going"], 0)) == "we were")
+        #expect(words(twice(&tracker, ["we were going to the"], 100)) == "going to")
         let settled = tracker.ingest(["we were going to the"], now: at(700))
         #expect(words(settled) == "the")
         #expect(settled.last?.1 == true)  // A pause ends the unit.
@@ -141,14 +146,14 @@ struct ScreenTextTrackerTests {
 
     @Test func rollUpYieldsOnlyNewWordsAndEndsTheScrolledLine() {
         var tracker = ScreenTextTracker()
-        _ = tracker.ingest(["because they are using very similar"], now: at(0))
+        _ = twice(&tracker, ["because they are using very similar"], 0)
         // The line scrolls up and a new bottom line starts.
-        let out = tracker.ingest(["because they are using very similar", "architectures. Um, it's"], now: at(100))
+        let out = twice(&tracker, ["because they are using very similar", "architectures. Um, it's"], 100)
         #expect(out.first?.0 == "similar")
         #expect(out.first?.1 == true)
         #expect(words(out) == "similar architectures. Um,")
         // The top line scrolls away; nothing is repeated.
-        let next = tracker.ingest(["architectures. Um, it's just going to be"], now: at(200))
+        let next = twice(&tracker, ["architectures. Um, it's just going to be"], 200)
         #expect(words(next) == "it's just going to")
     }
 
@@ -156,7 +161,7 @@ struct ScreenTextTrackerTests {
         var tracker = ScreenTextTracker()
         _ = tracker.ingest(["they are using very similar architectures"], now: at(0))
         _ = tracker.ingest(["they are using very similar architectures"], now: at(600))
-        let out = tracker.ingest(["they are usinq very similar architectures", "and then"], now: at(700))
+        let out = twice(&tracker, ["they are usinq very similar architectures", "and then"], 700)
         #expect(words(out) == "and")
     }
 
@@ -169,7 +174,7 @@ struct ScreenTextTrackerTests {
 
     @Test func clearedCaptionCompletesThePendingWord() {
         var tracker = ScreenTextTracker()
-        _ = tracker.ingest(["see you"], now: at(0))
+        _ = twice(&tracker, ["see you"], 0)
         let out = tracker.ingest([], now: at(100))
         #expect(out.first?.0 == "you")
         #expect(out.first?.1 == true)
@@ -178,7 +183,7 @@ struct ScreenTextTrackerTests {
     @Test func unchangedFrameLongerThanTheTranscriptIsNotReplayed() {
         var tracker = ScreenTextTracker()
         let line = (0...60).map { "w\($0)" }.joined(separator: " ")  // 61 distinct words
-        #expect(words(tracker.ingest([line], now: at(0))).split(separator: " ").count == 60)
+        #expect(words(twice(&tracker, [line], 0)).split(separator: " ").count == 60)
         #expect(words(tracker.ingest([line], now: at(200))) == "w60")
         #expect(words(tracker.ingest([line], now: at(300))).isEmpty)
         #expect(words(tracker.ingest([line], now: at(1000))).isEmpty)
@@ -186,8 +191,8 @@ struct ScreenTextTrackerTests {
 
     @Test func replacedCaptionCompletesThePendingWordFirst() {
         var tracker = ScreenTextTracker()
-        #expect(words(tracker.ingest(["See you"], now: at(0))) == "See")
-        let out = tracker.ingest(["Come back"], now: at(100))
+        #expect(words(twice(&tracker, ["See you"], 0)) == "See")
+        let out = twice(&tracker, ["Come back"], 100)
         #expect(out.first?.0 == "you")
         #expect(out.first?.1 == true)
         #expect(words(out) == "you Come")
@@ -196,8 +201,8 @@ struct ScreenTextTrackerTests {
 
     @Test func growingLineDoesNotFlushItsPendingWord() {
         var tracker = ScreenTextTracker()
-        _ = tracker.ingest(["we were going"], now: at(0))
-        let out = tracker.ingest(["we were going to"], now: at(100))
+        _ = twice(&tracker, ["we were going"], 0)
+        let out = twice(&tracker, ["we were going to"], 100)
         #expect(words(out) == "going")
         #expect(!out.contains { $0.1 })
     }
@@ -234,6 +239,23 @@ struct ScreenTextTrackerTests {
         misread[4] = misread[4].replacingOccurrences(of: "word45", with: "w0rd45")
         #expect(words(tracker.ingest(misread, now: at(700))).isEmpty)
         #expect(words(tracker.ingest(misread, now: at(1400))).isEmpty)
+    }
+
+    @Test func readsThatDisagreeEveryFrameAreNotCommitted() {
+        var tracker = ScreenTextTracker()
+        let misreads = [
+            "Nih, nai, bruh Don't aheot 1 charc aven tanns de thie",
+            "Nah, nah, brut. Don't ahoot I didn't even tanno de thie",
+            "Nhnh, nah, baui. Doo't aheot i chuet cren tanne do thie",
+            "Nah, nai, broh Don': sheoti 1 didh't even tanns de",
+        ]
+        var out: [(String, Bool)] = []
+        for (index, lines) in misreads.enumerated() { out += tracker.ingest([lines], now: at(index * 100)) }
+        #expect(words(out).isEmpty)
+        let clean = "Nah, nah, bruh. Don't shoot I didn't even wanna do this shit"
+        out = tracker.ingest([clean], now: at(400)) + tracker.ingest([clean], now: at(500))
+        out += tracker.ingest([clean], now: at(1000))
+        #expect(words(out) == clean)
     }
 
     @Test func captionReadWithDifferentPunctuationIsNotReadAgain() {
@@ -285,6 +307,16 @@ struct ScreenTextCaptionFilterTests {
         ]
         #expect(ScreenTextReader.captionLines(from: boxes)
             == ["the mountains between Vietnam and Laos", "that I covered in my mountains video."])
+    }
+
+    @Test func numbersAndSymbolsAreNotRead() {
+        #expect(!ScreenTextReader.looksLikeWords("TФ1,/0 T→1,10 91,10 T$1,0 +91,10"))
+        #expect(!ScreenTextReader.looksLikeWords("(L) 19-39 1552"))
+        #expect(!ScreenTextReader.looksLikeWords("13:40"))
+        #expect(ScreenTextReader.looksLikeWords("I have 3 kids."))
+        #expect(ScreenTextReader.looksLikeWords("Don't shoot! I didn't even wanna do this."))
+        #expect(ScreenTextReader.looksLikeWords("Không, tôi đâu muốn làm chuyện này."))
+        #expect(ScreenTextReader.looksLikeWords("Hey!"))
     }
 
     @Test func boxesOfOneLineAreJoined() {

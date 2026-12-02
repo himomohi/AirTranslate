@@ -18,6 +18,8 @@ Former README release highlights: [English](Release/README-HISTORY/README.md), [
 ### Fixed
 
 - Read Screen Text no longer reads the same text again when a dense region changes slightly, scrolls, or briefly goes blank.
+- Read Screen Text commits text only once two reads in a row agree, so misreads of moving or blurred captions, which change from frame to frame, are no longer spoken as new lines.
+- Read Screen Text ignores on-screen numbers and symbols such as game HUDs and timestamps.
 - Read Screen Text no longer reads a caption twice when OCR glues or splits words at punctuation (for example "shut.the" vs "shut the").
 - Segmented controls in Settings (Output Mode, Session Length) no longer overflow outside their card at narrow Settings widths.
 
