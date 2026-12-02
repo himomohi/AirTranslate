@@ -72,6 +72,13 @@ struct ScreenTextReaderTests {
         #expect(!colored.contains("breaking"))
     }
 
+    @Test func subtitleColorsOnlyReadsWhiteTextOverAClutteredBackground() throws {
+        let image = try #require(Self.renderText([("Hello world again", CGColor(gray: 1, alpha: 1))],
+                                                 background: CGColor(gray: 0.45, alpha: 1), stripes: true))
+        let colored = ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], subtitleColorsOnly: true)
+        #expect(colored.joined(separator: " ").lowercased().contains("hello world again"))
+    }
+
     @Test func subtitleColorsOnlySkipsTextOnABrightBackground() throws {
         let image = try #require(Self.renderText([("Hello world again", CGColor(gray: 0, alpha: 1))],
                                                  background: CGColor(gray: 1, alpha: 1)))
@@ -85,7 +92,7 @@ struct ScreenTextReaderTests {
 
     /// Draws each string on its own line, top to bottom.
     private static func renderText(
-        _ lines: [(String, CGColor)], background: CGColor = CGColor(gray: 0, alpha: 1)
+        _ lines: [(String, CGColor)], background: CGColor = CGColor(gray: 0, alpha: 1), stripes: Bool = false
     ) -> CGImage? {
         let size = CGSize(width: 480, height: 120 * lines.count)
         guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height),
@@ -93,6 +100,13 @@ struct ScreenTextReaderTests {
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         context.setFillColor(background)
         context.fill(CGRect(origin: .zero, size: size))
+        if stripes {
+            // Diagonal-ish clutter in shades a video background might have.
+            for x in stride(from: 0, to: Int(size.width), by: 12) {
+                context.setFillColor(CGColor(red: 0.2 + Double(x % 5) * 0.1, green: 0.3, blue: 0.6, alpha: 1))
+                context.fill(CGRect(x: x, y: 0, width: 5, height: Int(size.height)))
+            }
+        }
         for (index, (string, color)) in lines.enumerated() {
             let attributes: [NSAttributedString.Key: Any] = [
                 .font: CTFontCreateWithName("Helvetica" as CFString, 40, nil),

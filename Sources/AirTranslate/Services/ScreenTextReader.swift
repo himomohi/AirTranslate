@@ -249,6 +249,11 @@ final class ScreenTextReader {
     nonisolated static func recognizeLines(
         in image: CGImage, languages: [String], subtitleColorsOnly: Bool = false
     ) -> [String] {
+        // Subtitles only: OCR reads a mask where white or yellow pixels are white and the rest
+        // black, so moving backgrounds and other text cannot confuse it.
+        let pixels = subtitleColorsOnly ? RGBAPixels(image) : nil
+        if subtitleColorsOnly, pixels == nil { return [] }
+        guard let input = pixels.map({ $0.subtitleMask() }) ?? image else { return [] }
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
@@ -258,7 +263,7 @@ final class ScreenTextReader {
             request.recognitionLanguages = languages
         }
         do {
-            try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+            try VNImageRequestHandler(cgImage: input, options: [:]).perform([request])
         } catch {
             return []
         }
@@ -266,8 +271,8 @@ final class ScreenTextReader {
             guard observation.confidence >= 0.3, let text = observation.topCandidates(1).first?.string else { return nil }
             return TextBox(text: text, box: observation.boundingBox)
         }
-        guard subtitleColorsOnly else { return captionLines(from: boxes) }
-        guard let pixels = RGBAPixels(image) else { return [] }
+        guard let pixels else { return captionLines(from: boxes) }
+        // A box mostly white in the mask is dark text on a bright background, not a subtitle.
         return captionLines(from: boxes.filter { hasSubtitleColor(pixels, in: $0.box) })
     }
 
@@ -356,7 +361,7 @@ final class ScreenTextReader {
 }
 
 /// An image as 8-bit RGBA, top row first.
-struct RGBAPixels {
+struct RGBAPixels: Equatable {
     let width: Int
     let height: Int
     let bytes: [UInt8]
@@ -377,6 +382,21 @@ struct RGBAPixels {
         }
         guard drawn else { return nil }
         self.bytes = bytes
+    }
+
+    /// White where the pixel is a subtitle color, black elsewhere.
+    func subtitleMask() -> CGImage? {
+        var mask = [UInt8](repeating: 0, count: width * height)
+        for index in mask.indices {
+            let i = index * 4
+            if ScreenTextReader.isSubtitleColor(bytes[i], bytes[i + 1], bytes[i + 2]) { mask[index] = 255 }
+        }
+        guard let provider = CGDataProvider(data: Data(mask) as CFData) else { return nil }
+        return CGImage(
+            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
+        )
     }
 }
 
