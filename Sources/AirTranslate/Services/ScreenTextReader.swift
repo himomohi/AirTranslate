@@ -26,6 +26,9 @@ final class ScreenTextReader {
     var onFailure: ((Error) -> Void)?
     /// Called when the user moves or resizes the region with the outline.
     var onRegionChanged: ((CGRect) -> Void)?
+    /// Reads only white or yellow text (the usual subtitle colors), skipping other text
+    /// that moves through the region.
+    var subtitleColorsOnly = false
 
     private(set) var region: CGRect
     private let interval: Duration
@@ -104,9 +107,10 @@ final class ScreenTextReader {
             consecutiveFailures = 0
             let captured = ContinuousClock.now
             let languages = recognitionLanguages
+            let colorsOnly = subtitleColorsOnly
             // Vision takes ~40 ms here, so every frame is read; no change detection to miss words.
             let lines = await Task.detached(priority: .userInitiated) {
-                Self.recognizeLines(in: image, languages: languages)
+                Self.recognizeLines(in: image, languages: languages, subtitleColorsOnly: colorsOnly)
             }.value
             // The region changed while this frame was read: it shows the old region.
             guard !Task.isCancelled, revision == regionRevision else { return }
@@ -242,7 +246,9 @@ final class ScreenTextReader {
     }
 
     /// Caption lines top to bottom, without lines cut off at the region's edge.
-    nonisolated static func recognizeLines(in image: CGImage, languages: [String]) -> [String] {
+    nonisolated static func recognizeLines(
+        in image: CGImage, languages: [String], subtitleColorsOnly: Bool = false
+    ) -> [String] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
@@ -260,7 +266,36 @@ final class ScreenTextReader {
             guard observation.confidence >= 0.3, let text = observation.topCandidates(1).first?.string else { return nil }
             return TextBox(text: text, box: observation.boundingBox)
         }
-        return captionLines(from: boxes)
+        guard subtitleColorsOnly else { return captionLines(from: boxes) }
+        guard let pixels = RGBAPixels(image) else { return [] }
+        return captionLines(from: boxes.filter { hasSubtitleColor(pixels, in: $0.box) })
+    }
+
+    /// Whether white or yellow pixels cover a share of `box` (normalized, origin bottom-left)
+    /// that looks like letter strokes: enough to be the text itself, not so much that the
+    /// text sits on a bright background.
+    nonisolated static func hasSubtitleColor(_ pixels: RGBAPixels, in box: CGRect) -> Bool {
+        let width = Double(pixels.width), height = Double(pixels.height)
+        let x0 = max(0, Int(box.minX * width)), x1 = min(pixels.width, Int(ceil(box.maxX * width)))
+        let y0 = max(0, Int((1 - box.maxY) * height)), y1 = min(pixels.height, Int(ceil((1 - box.minY) * height)))
+        guard x1 > x0, y1 > y0 else { return false }
+        var matching = 0
+        for y in y0..<y1 {
+            for x in x0..<x1 {
+                let i = (y * pixels.width + x) * 4
+                if isSubtitleColor(pixels.bytes[i], pixels.bytes[i + 1], pixels.bytes[i + 2]) { matching += 1 }
+            }
+        }
+        let share = Double(matching) / Double((x1 - x0) * (y1 - y0))
+        return share >= 0.03 && share <= 0.6
+    }
+
+    /// White (light, unsaturated) or subtitle yellow.
+    nonisolated static func isSubtitleColor(_ red: UInt8, _ green: UInt8, _ blue: UInt8) -> Bool {
+        let r = Int(red), g = Int(green), b = Int(blue)
+        let white = min(r, g, b) >= 200 && max(r, g, b) - min(r, g, b) <= 40
+        let yellow = r >= 190 && g >= 160 && b <= 140 && r - b >= 80 && abs(r - g) <= 70
+        return white || yellow
     }
 
     /// Groups boxes into rows (top to bottom, left to right) and keeps only caption-like text:
@@ -317,6 +352,31 @@ final class ScreenTextReader {
     private nonisolated static func isLabel(_ text: String) -> Bool {
         let letters = text.filter(\.isLetter)
         return letters.count >= 2 && letters == letters.uppercased() && text.split(separator: " ").count <= 5
+    }
+}
+
+/// An image as 8-bit RGBA, top row first.
+struct RGBAPixels {
+    let width: Int
+    let height: Int
+    let bytes: [UInt8]
+
+    init?(_ image: CGImage) {
+        let width = image.width, height = image.height
+        self.width = width
+        self.height = height
+        guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                bytesPerRow: width * 4, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+            ) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return nil }
+        self.bytes = bytes
     }
 }
 

@@ -55,20 +55,53 @@ struct ScreenTextReaderTests {
         #expect(lines.joined(separator: " ").lowercased().contains("hello world"))
     }
 
+    @Test func subtitleColorsOnlyKeepsWhiteAndYellowText() throws {
+        let yellow = CGColor(red: 1, green: 0.9, blue: 0.1, alpha: 1)
+        let red = CGColor(red: 0.9, green: 0.1, blue: 0.1, alpha: 1)
+        let image = try #require(Self.renderText([
+            ("Hello world again", CGColor(gray: 1, alpha: 1)),
+            ("Breaking news today", red),
+            ("See you tomorrow", yellow),
+        ]))
+        let all = ScreenTextReader.recognizeLines(in: image, languages: ["en-US"]).joined(separator: " ").lowercased()
+        #expect(all.contains("breaking news"))
+        let colored = ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], subtitleColorsOnly: true)
+            .joined(separator: " ").lowercased()
+        #expect(colored.contains("hello world"))
+        #expect(colored.contains("see you tomorrow"))
+        #expect(!colored.contains("breaking"))
+    }
+
+    @Test func subtitleColorsOnlySkipsTextOnABrightBackground() throws {
+        let image = try #require(Self.renderText([("Hello world again", CGColor(gray: 0, alpha: 1))],
+                                                 background: CGColor(gray: 1, alpha: 1)))
+        #expect(!ScreenTextReader.recognizeLines(in: image, languages: ["en-US"]).isEmpty)
+        #expect(ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], subtitleColorsOnly: true).isEmpty)
+    }
+
     private static func renderText(_ string: String) -> CGImage? {
-        let size = CGSize(width: 480, height: 120)
+        renderText([(string, CGColor(gray: 1, alpha: 1))])
+    }
+
+    /// Draws each string on its own line, top to bottom.
+    private static func renderText(
+        _ lines: [(String, CGColor)], background: CGColor = CGColor(gray: 0, alpha: 1)
+    ) -> CGImage? {
+        let size = CGSize(width: 480, height: 120 * lines.count)
         guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height),
                                       bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        context.setFillColor(background)
         context.fill(CGRect(origin: .zero, size: size))
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: CTFontCreateWithName("Helvetica" as CFString, 40, nil),
-            .foregroundColor: CGColor(gray: 1, alpha: 1),
-        ]
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: string, attributes: attributes))
-        context.textPosition = CGPoint(x: 20, y: 44)
-        CTLineDraw(line, context)
+        for (index, (string, color)) in lines.enumerated() {
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: CTFontCreateWithName("Helvetica" as CFString, 40, nil),
+                .foregroundColor: color,
+            ]
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: string, attributes: attributes))
+            context.textPosition = CGPoint(x: 20, y: 44 + 120 * (lines.count - 1 - index))
+            CTLineDraw(line, context)
+        }
         return context.makeImage()
     }
 }

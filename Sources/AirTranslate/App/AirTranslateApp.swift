@@ -79,6 +79,8 @@ private struct CaptureCommands: Commands {
 
             Toggle(AppText.screenTextUsesGeminiLive, isOn: $session.screenTextUsesGeminiLive)
                 .disabled(session.isReadingScreenText || !session.hasGeminiAPIKey)
+
+            Toggle(AppText.screenTextSubtitleColorsOnly, isOn: $session.screenTextSubtitleColorsOnly)
         }
     }
 }

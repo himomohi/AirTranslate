@@ -81,6 +81,13 @@ struct SettingsView: View {
                     detailLineLimit: nil,
                     isOn: $session.screenTextUsesGeminiLive
                 )
+                SettingsToggleRow(
+                    title: AppText.screenTextSubtitleColorsOnly,
+                    detail: AppText.screenTextSubtitleColorsOnlyDetail,
+                    systemImage: "captions.bubble",
+                    detailLineLimit: nil,
+                    isOn: $session.screenTextSubtitleColorsOnly
+                )
             }
             if session.isUsingAppleTextTranslation {
                 AppleTranslationSettingsView(session: session)

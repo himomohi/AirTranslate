@@ -98,6 +98,7 @@ private enum SettingsKey {
     static let appleTranslationQuality = "appleTranslationQuality"
     static let appleFastCaptionsEnabled = "appleFastCaptionsEnabled"
     static let screenTextUsesGeminiLive = "screenTextUsesGeminiLive"
+    static let screenTextSubtitleColorsOnly = "screenTextSubtitleColorsOnly"
     static let appleProtectedTermsText = "appleProtectedTermsText"
     static let isJevSelectionEnabled = "isJevSelectionEnabled"
     static let isTranscriptLintEnabled = "isTranscriptLintEnabled"
@@ -588,6 +589,14 @@ final class TranslationSessionStore {
         didSet {
             guard screenTextUsesGeminiLive != oldValue else { return }
             settingsDefaults.set(screenTextUsesGeminiLive, forKey: SettingsKey.screenTextUsesGeminiLive)
+        }
+    }
+    /// Read Screen Text reads only white or yellow text, skipping other text on screen.
+    var screenTextSubtitleColorsOnly = false {
+        didSet {
+            guard screenTextSubtitleColorsOnly != oldValue else { return }
+            settingsDefaults.set(screenTextSubtitleColorsOnly, forKey: SettingsKey.screenTextSubtitleColorsOnly)
+            screenTextReader?.subtitleColorsOnly = screenTextSubtitleColorsOnly
         }
     }
     /// Whether Read Screen Text sends recognized text to Gemini Live: only after the
@@ -1995,6 +2004,7 @@ final class TranslationSessionStore {
         ScreenTextRegion.save(region)
         let reader = ScreenTextReader(region: region, language: sourceLanguage)
         reader.onRegionChanged = { region in ScreenTextRegion.save(region) }
+        reader.subtitleColorsOnly = screenTextSubtitleColorsOnly
         reader.onText = { [weak self] text, endsUnit in self?.handleScreenText(text, endsUnit: endsUnit) }
         reader.onFailure = { [weak self] error in
             self?.stopScreenTextReading()
@@ -5238,6 +5248,7 @@ final class TranslationSessionStore {
         if defaults.object(forKey: SettingsKey.screenTextUsesGeminiLive) != nil {
             screenTextUsesGeminiLive = defaults.bool(forKey: SettingsKey.screenTextUsesGeminiLive)
         }
+        screenTextSubtitleColorsOnly = defaults.bool(forKey: SettingsKey.screenTextSubtitleColorsOnly)
         appleProtectedTermsText = String((defaults.string(forKey: SettingsKey.appleProtectedTermsText) ?? "").prefix(8_000))
         isJevSelectionEnabled = defaults.bool(forKey: SettingsKey.isJevSelectionEnabled)
         if defaults.object(forKey: SettingsKey.isTranscriptLintEnabled) != nil {

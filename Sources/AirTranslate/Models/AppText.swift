@@ -251,6 +251,16 @@ enum AppText {
         japanese: "既定はオフで、画面のテキストの読み上げには Apple の翻訳と選択した音声を使います。オンにして Gemini API キーが保存されている場合、選択した領域で認識したテキストと前後の字幕の文脈が Google に送信されます。",
         chineseSimplified: "默认关闭：朗读屏幕文字使用 Apple 翻译和所选语音。开启且已保存 Gemini API 密钥时，所选区域中识别的文字及其前后的字幕上下文会发送给 Google。"
     )
+    static let screenTextSubtitleColorsOnly = localized(
+        english: "Only Read White or Yellow Subtitles", korean: "흰색 또는 노란색 자막만 읽기",
+        japanese: "白または黄色の字幕だけを読む", chineseSimplified: "只读取白色或黄色字幕"
+    )
+    static let screenTextSubtitleColorsOnlyDetail = localized(
+        english: "Read Screen Text skips text in other colors, such as signs, titles or graphics moving through the region.",
+        korean: "영역을 지나가는 간판, 제목, 그래픽처럼 다른 색의 텍스트는 읽지 않습니다.",
+        japanese: "領域を横切る看板、タイトル、グラフィックなど、ほかの色のテキストは読みません。",
+        chineseSimplified: "跳过其他颜色的文字，例如经过该区域的招牌、标题或图形。"
+    )
     static let geminiLiveScreenTextTimedOut = localized(
         english: "Gemini Live didn't answer in time; reconnecting.", korean: "Gemini Live 응답이 늦어 다시 연결합니다.",
         japanese: "Gemini Live の応答が遅いため再接続します。", chineseSimplified: "Gemini Live 响应超时，正在重新连接。"
