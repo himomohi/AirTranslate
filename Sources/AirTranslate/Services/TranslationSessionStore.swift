@@ -122,6 +122,55 @@ private enum SettingsKey {
     static let isAppleSourceAutoDetectionEnabled = "isAppleSourceAutoDetectionEnabled"
     static let speechOutputDeviceID = "speechOutputDeviceID"
     static let speechOutputDeviceName = "speechOutputDeviceName"
+    static let all: [String] = [
+        sourceLanguageID,
+        targetLanguageID,
+        selectedModelID,
+        openAITranscriptionModelID,
+        openAITranslationModelID,
+        geminiTranslationModelID,
+        preferredOpenAIOutputMode,
+        preferredGeminiModelID,
+        geminiLiveVoiceName,
+        metaTranscriptionModelID,
+        nariTranscriptionModelID,
+        grokTranscriptionModelID,
+        nariSourceAutoDetectionEnabled,
+        grokSourceAutoDetectionEnabled,
+        metaSpeakerLabelsEnabled,
+        isDubbingEnabled,
+        appleVoiceOutputEnabled,
+        providerVoiceOutputEnabled,
+        speechSynthesisModelID,
+        translatedVoiceVolume,
+        appleTranslationQuality,
+        appleFastCaptionsEnabled,
+        screenTextUsesGeminiLive,
+        screenTextSubtitleColorsOnly,
+        appleProtectedTermsText,
+        isJevSelectionEnabled,
+        isTranscriptLintEnabled,
+        isTranscriptPersistenceEnabled,
+        floatingCaptionDisplayMode,
+        floatingCaptionTextSize,
+        floatingCaptionLineCount,
+        keepsFloatingCaptionAboveOtherWindows,
+        floatingCaptionStability,
+        floatingCaptionTextAlignment,
+        floatingCaptionCustomPointSize,
+        floatingCaptionTextColorHex,
+        floatingCaptionBackgroundColorHex,
+        floatingCaptionBackgroundOpacity,
+        floatingCaptionStyle,
+        paragraphBreakSilenceInterval,
+        savedTranscriptContentMode,
+        sessionDurationMode,
+        audioInputSource,
+        selectedMicrophoneInputDeviceID,
+        isAppleSourceAutoDetectionEnabled,
+        speechOutputDeviceID,
+        speechOutputDeviceName
+    ]
 }
 
 private struct TranslationRequest {
@@ -612,6 +661,10 @@ final class TranslationSessionStore {
     }
     var isDubbingEnabled = false {
         didSet {
+            if isMeetingMicLane, isDubbingEnabled {
+                isDubbingEnabled = false
+                return
+            }
             if !isApplyingVoiceOutputDefault {
                 rememberVoiceOutputPreference(isDubbingEnabled)
             }
@@ -1371,6 +1424,13 @@ final class TranslationSessionStore {
 
     private let systemAudioCapture = SystemAudioCapture()
     private let microphoneAudioCapture = MicrophoneAudioCapture()
+    /// Meeting: a second pipeline, set up like this one, that transcribes the microphone
+    /// ("You") while this one transcribes Mac audio ("Others").
+    private(set) var meetingMicLane: TranslationSessionStore?
+    /// True on the microphone pipeline of a meeting: it never speaks or saves files itself.
+    @ObservationIgnored private(set) var isMeetingMicLane = false
+    /// Called on the microphone pipeline of a meeting when it fails.
+    @ObservationIgnored private var onMeetingMicLaneFailure: ((String) -> Void)?
     @ObservationIgnored private var transcriber = LiveSpeechTranscriber()
     @ObservationIgnored private let floatingCaptionLayoutCache = FloatingCaptionLayoutCache()
     @ObservationIgnored private var openAITranscriber = OpenAIRealtimeTranscriber()
@@ -1782,7 +1842,7 @@ final class TranslationSessionStore {
                     self.captureStopTask = nil
                 }
                 try validatePipelineStart(generation: generation, configuration: configuration)
-                if configuration.audioInputSource == .systemAudio {
+                if configuration.audioInputSource.capturesSystemAudio {
                     try systemAudioCapture.requestScreenRecordingAccess()
                 }
                 try validatePipelineStart(generation: generation, configuration: configuration)
@@ -1869,6 +1929,7 @@ final class TranslationSessionStore {
                 captureStartFailureMessage = nil
                 captureStartRecoveryAction = nil
                 statusMessage = AppText.listeningForSpeech(from: configuration.audioInputSource)
+                startMeetingMicLaneIfNeeded(for: configuration.audioInputSource)
                 PipelineDiagnostics.record(
                     "capture.running",
                     sessionID: diagnosticsSessionID,
@@ -1899,7 +1960,7 @@ final class TranslationSessionStore {
         generation: UInt64
     ) async throws {
         switch configuration.audioInputSource {
-        case .systemAudio:
+        case .systemAudio, .meeting:
             try await systemAudioCapture.start(
                 sampleRate: configuration.sampleRate,
                 generation: generation
@@ -2155,6 +2216,7 @@ final class TranslationSessionStore {
 
     func stop() {
         guard isRunning || isStarting else { return }
+        meetingMicLane?.stop()
         if isUsingHyMT, isRunning {
             finishHyMTCapture()
             return
@@ -2312,6 +2374,7 @@ final class TranslationSessionStore {
     }
 
     private func finishPipeline(statusOverride: String?) {
+        meetingMicLane?.stop()
         let captureAlreadyStoppingForHyMT = isFinishingHyMT
         hyMTFinishTask?.cancel()
         hyMTFinishTask = nil
@@ -2505,6 +2568,7 @@ final class TranslationSessionStore {
         }
         guard didEndLifecycle, isRunning || isStarting else { return }
 
+        onMeetingMicLaneFailure?(error.localizedDescription)
         finishPipeline(statusOverride: error.localizedDescription)
     }
 
@@ -2546,7 +2610,7 @@ final class TranslationSessionStore {
         if translationSessionWarmupGeneration == generation {
             cancelTranslationSessionWarmup()
         }
-        if configuration.audioInputSource == .systemAudio,
+        if configuration.audioInputSource.capturesSystemAudio,
            SystemAudioCapture.isUserStoppedError(error) {
             handleSystemAudioCaptureStoppedByUser(generation: generation)
             return
@@ -2674,6 +2738,7 @@ final class TranslationSessionStore {
         _ message: String,
         recoveryAction: CaptureStartRecoveryAction?
     ) {
+        onMeetingMicLaneFailure?(message)
         statusMessage = message
         captureStartFailureMessage = message
         captureStartRecoveryAction = recoveryAction
@@ -2681,6 +2746,7 @@ final class TranslationSessionStore {
 
     func pause() {
         guard isRunning, !isPaused, !isFinishingHyMT, !isFinishingAzureMAI, !isFinishingNariSTT, !isFinishingGrokSTT, !isFinishingQwenTranslation, !isReconnectingQwenTranslation else { return }
+        meetingMicLane?.pause()
 
         if isUsingQwenTranslation {
             pauseQwenCapture()
@@ -2710,6 +2776,7 @@ final class TranslationSessionStore {
 
     func resume() {
         guard isRunning, isPaused, !isFinishingHyMT, !isFinishingAzureMAI, !isFinishingNariSTT, !isReconnectingNariSTT, !isFinishingGrokSTT, !isReconnectingGrokSTT, !isFinishingQwenTranslation, !isReconnectingQwenTranslation else { return }
+        meetingMicLane?.resume()
         if isUsingQwenTranslation {
             resumeQwenCapture()
             return
@@ -2776,6 +2843,7 @@ final class TranslationSessionStore {
     }
 
     func prepareForTermination() {
+        meetingMicLane?.prepareForTermination()
         stopScreenTextReading()
         if isUsingHyMT, isRunning {
             freezeHyMTRecognition()
@@ -2797,7 +2865,7 @@ final class TranslationSessionStore {
 
     var capturePermissionSteps: [PrivacySettingsPane] {
         CapturePermissionSetup.steps(
-            usesMicrophone: audioInputSource == .microphone,
+            for: audioInputSource,
             usesAppleSpeech: usesAppleSpeechTranscriber(for: currentStartConfiguration())
         )
     }
@@ -3668,15 +3736,15 @@ final class TranslationSessionStore {
     }
 
     var hasTranscriptContent: Bool {
-        !lines.isEmpty
+        !lines.isEmpty || !(meetingMicLane?.lines.isEmpty ?? true)
     }
 
     var shouldShowTranscript: Bool {
-        isRunning || !lines.isEmpty
+        isRunning || hasTranscriptContent
     }
 
     var waitingForTranscriptMessage: String {
-        guard audioInputSource == .systemAudio, captureControlState.phase == .running else {
+        guard audioInputSource.capturesSystemAudio, captureControlState.phase == .running else {
             return AppText.waitingForTranscript
         }
         return audioStatusMessage(sampleCount: audioSampleCount, level: latestAudioLevel)
@@ -5770,6 +5838,11 @@ final class TranslationSessionStore {
             activeAutosaveTranslatedText = qwenTranslationTranscript.completed
         }
 
+        if let meeting = meetingTranscriptTexts() {
+            activeAutosaveSourceText = meeting.source
+            activeAutosaveTranslatedText = meeting.translated
+        }
+
         let sourceText = activeAutosaveSourceText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !sourceText.isEmpty else { return false }
 
@@ -5853,7 +5926,7 @@ final class TranslationSessionStore {
     /// Whether the captions on screen can be saved now (not while capture is running, which
     /// saves through its own autosave).
     var canSaveVisibleTranscript: Bool {
-        !lines.isEmpty && !isRunning && !isStarting
+        hasTranscriptContent && !isRunning && !isStarting
     }
 
     /// Whether the captions on screen can be cleared now: not during capture or Read Screen.
@@ -5864,6 +5937,7 @@ final class TranslationSessionStore {
     /// Clears the captions on screen so the next session starts empty. Saved transcripts stay.
     func clearVisibleTranscript() {
         guard canClearVisibleTranscript else { return }
+        meetingMicLane = nil
         resetLiveSessionState(clearsVisibleLines: true)
     }
 
@@ -5871,9 +5945,10 @@ final class TranslationSessionStore {
     /// is one, the translation as a second file, whatever the saved-content setting is.
     @discardableResult
     func saveVisibleTranscript() -> Bool {
-        let sourceText = savedSourceTranscriptFromLines.trimmingCharacters(in: .whitespacesAndNewlines)
+        let meeting = meetingTranscriptTexts()
+        let sourceText = (meeting?.source ?? savedSourceTranscriptFromLines).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !sourceText.isEmpty else { return false }
-        let translatedText = savedTranslationTranscriptFromLines.trimmingCharacters(in: .whitespacesAndNewlines)
+        let translatedText = (meeting?.translated ?? savedTranslationTranscriptFromLines).trimmingCharacters(in: .whitespacesAndNewlines)
         let baseFileName = makeTranscriptFileName(for: sourceText, date: Date())
         var files = [(fileName: String, text: String)]()
         if translatedText.isEmpty {
@@ -9404,7 +9479,7 @@ final class TranslationSessionStore {
     }
 
     private func speak(_ text: String) {
-        guard !text.isEmpty else { return }
+        guard !text.isEmpty, !isMeetingMicLane else { return }
         switch speechSynthesisModel {
         case .appleSystem:
             speechOutput.speak(text, language: targetLanguage)
@@ -9816,6 +9891,78 @@ final class TranslationSessionStore {
     }
 
 #endif
+}
+
+// MARK: - Meeting
+
+extension TranslationSessionStore {
+    private static let meetingMicLaneSuiteName = "AirTranslate.MeetingMicLane"
+
+    /// Lines to show: in a meeting, both pipelines' turns in time order, labeled by speaker.
+    var displayLines: [CaptionLine] {
+        guard let lane = meetingMicLane else { return lines }
+        return MeetingTranscript.merge(
+            lane.lines.map { $0.labeled(.me) },
+            lines.map { $0.labeled(.others) }
+        ) { $0.createdAt }
+    }
+
+    /// Starts the microphone pipeline of a meeting, set up like this one but on the microphone.
+    private func startMeetingMicLaneIfNeeded(for source: AudioInputSource) {
+        meetingMicLane = nil
+        guard source == .meeting, !isMeetingMicLane,
+              let defaults = UserDefaults(suiteName: Self.meetingMicLaneSuiteName)
+        else { return }
+        defaults.removePersistentDomain(forName: Self.meetingMicLaneSuiteName)
+        for key in SettingsKey.all {
+            if let value = settingsDefaults.object(forKey: key) { defaults.set(value, forKey: key) }
+        }
+        defaults.set(AudioInputSource.microphone.rawValue, forKey: SettingsKey.audioInputSource)
+        defaults.set(false, forKey: SettingsKey.isTranscriptPersistenceEnabled)
+
+        let lane = TranslationSessionStore(settingsDefaults: defaults)
+        lane.isMeetingMicLane = true
+        lane.isDubbingEnabled = false
+        lane.isTranscriptPersistenceEnabled = false
+        lane.onMeetingMicLaneFailure = { [weak self] message in
+            self?.showToast(AppText.meetingMicrophoneFailed(message))
+        }
+        meetingMicLane = lane
+        lane.start()
+    }
+
+    /// The meeting transcript, "[time] Speaker: text" per turn, and its translation
+    /// (empty when not translating). Nil when not in a meeting.
+    func meetingTranscriptTexts() -> (source: String, translated: String)? {
+        guard let lane = meetingMicLane else { return nil }
+        let turns = displayLines
+        let placeholders: Set<String> = [AppText.geminiLiveTranslationSource]
+        let source = MeetingTranscript.text(from: turns.compactMap { line in
+            guard !placeholders.contains(line.sourceText) else { return nil }
+            return MeetingTranscriptEntry(
+                speaker: meetingSpeakerName(for: line),
+                createdAt: line.createdAt,
+                text: line.sourceText
+            )
+        })
+        guard !isTranscribeOnlyMode, !lane.isTranscribeOnlyMode else { return (source, "") }
+        let skipped: Set<String> = [AppText.translating, AppText.translationCancelled]
+        let translated = MeetingTranscript.text(from: turns.compactMap { line in
+            guard line.isFinal, !skipped.contains(line.translatedText) else { return nil }
+            return MeetingTranscriptEntry(
+                speaker: meetingSpeakerName(for: line),
+                createdAt: line.createdAt,
+                text: line.translatedText
+            )
+        })
+        return (source, translated)
+    }
+
+    private func meetingSpeakerName(for line: CaptionLine) -> String {
+        let role = (line.meetingRole ?? .others).title
+        guard let label = line.speakerLabel, !label.isEmpty else { return role }
+        return "\(role) · \(AppText.speakerLabel(label))"
+    }
 }
 
 extension TranslationSessionStore: SystemAudioCaptureDelegate {

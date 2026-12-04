@@ -123,10 +123,12 @@ struct MenuBarStatusView: View {
 
                 Button {
                     guard canSwitchAudioInput else { return }
-                    session.audioInputSource = session.audioInputSource == .systemAudio ? .microphone : .systemAudio
+                    let sources = AudioInputSource.allCases
+                    let index = sources.firstIndex(of: session.audioInputSource) ?? 0
+                    session.audioInputSource = sources[(index + 1) % sources.count]
                 } label: {
                     ControlTileLabel(
-                        systemImage: session.audioInputSource == .microphone ? "mic.fill" : "speaker.wave.2.fill",
+                        systemImage: session.audioInputSource.systemImage,
                         title: AppText.audioInputSource,
                         subtitle: session.audioInputSource.title,
                         tint: canSwitchAudioInput ? AirTranslateDesign.Palette.accent : AirTranslateDesign.Palette.textTertiary

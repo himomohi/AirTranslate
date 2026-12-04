@@ -14,6 +14,8 @@ struct CaptionLine: Identifiable, Equatable {
     let isFinal: Bool
     let revision: Int
     let speakerLabel: String?
+    /// Set only on the merged lines of a meeting transcript.
+    private(set) var meetingRole: MeetingSpeakerRole?
 
     init(
         id: UUID = UUID(),
@@ -36,6 +38,12 @@ struct CaptionLine: Identifiable, Equatable {
         self.isFinal = isFinal
         self.revision = revision
         self.speakerLabel = speakerLabel
+    }
+
+    func labeled(_ role: MeetingSpeakerRole) -> CaptionLine {
+        var line = self
+        line.meetingRole = role
+        return line
     }
 
     private static func displayText(for text: String, usesLongSessionDisplay: Bool) -> String {

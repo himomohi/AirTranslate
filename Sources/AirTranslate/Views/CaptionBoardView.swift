@@ -39,7 +39,7 @@ private struct CaptionTranscriptFeed: View {
     }
 
     private var latestLineKey: LatestLineKey? {
-        session.lines.last.map { LatestLineKey(id: $0.id, revision: $0.revision) }
+        session.displayLines.last.map { LatestLineKey(id: $0.id, revision: $0.revision) }
     }
 
     private var tracksLineFrames: Bool {
@@ -74,7 +74,7 @@ private struct CaptionTranscriptFeed: View {
             Group {
                 ScrollView {
                     VStack(alignment: .leading, spacing: AirTranslateDesign.Spacing.xs) {
-                        if session.lines.count > Self.stageVisibleLineLimit {
+                        if session.displayLines.count > Self.stageVisibleLineLimit {
                             HStack(spacing: AirTranslateDesign.Spacing.xs) {
                                 Image(systemName: "clock.arrow.circlepath")
                                     .font(.system(size: 11, weight: .semibold))
@@ -93,17 +93,17 @@ private struct CaptionTranscriptFeed: View {
                             .padding(.bottom, AirTranslateDesign.Spacing.xxs)
                         }
 
-                        if session.shouldShowTranscript && session.lines.isEmpty {
+                        if session.shouldShowTranscript && !session.hasTranscriptContent {
                             WaitingForTranscriptBanner(session: session)
                         }
 
-                        ForEach(session.lines.suffix(Self.stageVisibleLineLimit)) { line in
+                        ForEach(session.displayLines.suffix(Self.stageVisibleLineLimit)) { line in
                             CaptionLineView(
                                 line: line,
                                 showsTranslationPane: session.shouldShowTranslationPane,
                                 isLive: session.isRunning
-                                    && line.id == session.lines.last?.id
                                     && !line.isFinal
+                                    && (line.meetingRole != nil || line.id == session.lines.last?.id)
                             )
                             .equatable()
                             .id(line.id)
@@ -201,7 +201,7 @@ private struct CaptionTranscriptFeed: View {
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {
-                    if !viewportState.followState.isFollowingLatest, !session.lines.isEmpty {
+                    if !viewportState.followState.isFollowingLatest, session.hasTranscriptContent {
                         Button {
                             longSessionAutoScrollTask?.cancel()
                             longSessionAutoScrollTask = nil
@@ -490,6 +490,15 @@ private struct CaptionLineView: View, Equatable {
                 Text(Self.timestampFormatter.string(from: line.createdAt))
                     .font(AirTranslateDesign.Typography.meta.monospacedDigit())
                     .foregroundStyle(AirTranslateDesign.Palette.textTertiary)
+
+                if let meetingRole = line.meetingRole {
+                    AirChip(
+                        text: meetingRole.title,
+                        systemImage: meetingRole == .me ? "mic.fill" : "speaker.wave.2.fill",
+                        tint: meetingRole == .me ? AirTranslateDesign.Palette.accent : AirTranslateDesign.Palette.textSecondary
+                    )
+                    .accessibilityLabel(meetingRole.title)
+                }
 
                 if let speakerLabel = line.speakerLabel {
                     AirChip(

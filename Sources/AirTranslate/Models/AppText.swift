@@ -324,6 +324,28 @@ enum AppText {
         japanese: "マイク",
         chineseSimplified: "麦克风"
     )
+    static let meetingInput = localized(
+        english: "Meeting",
+        korean: "회의",
+        japanese: "会議",
+        chineseSimplified: "会议"
+    )
+    static let meetingSpeakerMe = localized(english: "You", korean: "나", japanese: "自分", chineseSimplified: "我")
+    static let meetingSpeakerOthers = localized(english: "Others", korean: "상대", japanese: "相手", chineseSimplified: "对方")
+    static let meetingInputDetail = localized(
+        english: "Transcribes Mac audio and your microphone at the same time and labels who spoke. Use headphones so the microphone does not pick up the other side again.",
+        korean: "Mac 소리와 마이크를 동시에 기록하고 누가 말했는지 표시합니다. 마이크가 상대 음성을 다시 받지 않도록 헤드폰을 사용하세요.",
+        japanese: "Macの音声とマイクを同時に文字起こしし、話者を表示します。相手の声をマイクが拾わないようヘッドホンを使ってください。",
+        chineseSimplified: "同时转写 Mac 音频和麦克风，并标注说话人。请使用耳机，避免麦克风再次收录对方声音。"
+    )
+    static func meetingMicrophoneFailed(_ reason: String) -> String {
+        localized(
+            english: "Microphone transcript stopped: \(reason)",
+            korean: "마이크 기록이 중지되었습니다: \(reason)",
+            japanese: "マイクの文字起こしが停止しました: \(reason)",
+            chineseSimplified: "麦克风转写已停止：\(reason)"
+        )
+    }
     static let microphoneInputDevice = localized(
         english: "Input Device",
         korean: "입력 장치",
@@ -1152,7 +1174,7 @@ enum AppText {
     )
     static func gptTranscriptionNoCaptionsDescription(for source: AudioInputSource) -> String {
         switch source {
-        case .systemAudio:
+        case .systemAudio, .meeting:
             localized(
                 english: "Start capture and play a video with speech on this Mac.",
                 korean: "캡처를 시작한 뒤 이 Mac에서 음성이 나오는 영상을 재생하세요.",
@@ -1231,6 +1253,8 @@ enum AppText {
     )
     static func startingCapture(for source: AudioInputSource) -> String {
         switch source {
+        case .meeting:
+            localized(english: "Starting Mac audio and microphone capture...", korean: "Mac 오디오와 마이크 캡처 시작 중...")
         case .systemAudio:
             localized(english: "Starting Mac audio capture...", korean: "Mac 오디오 캡처 시작 중...")
         case .microphone:
@@ -1239,6 +1263,8 @@ enum AppText {
     }
     static func listeningForSpeech(from source: AudioInputSource) -> String {
         switch source {
+        case .meeting:
+            localized(english: "Listening to the meeting (Mac audio and microphone)...", korean: "회의를 듣는 중(Mac 오디오와 마이크)...")
         case .systemAudio:
             localized(english: "Listening to Mac audio, waiting for speech...", korean: "Mac 오디오를 듣는 중, 음성을 기다리는 중...")
         case .microphone:
@@ -1457,7 +1483,7 @@ enum AppText {
 
     static func receivingAudioWaiting(sampleCount: Int, source: AudioInputSource) -> String {
         switch source {
-        case .systemAudio:
+        case .systemAudio, .meeting:
             waitingForMacAudio
         case .microphone:
             localized(
@@ -1469,7 +1495,7 @@ enum AppText {
 
     static func receivingSilentAudio(sampleCount: Int, level: Int, source: AudioInputSource) -> String {
         switch source {
-        case .systemAudio:
+        case .systemAudio, .meeting:
             waitingForMacAudio
         case .microphone:
             localized(
@@ -1481,7 +1507,7 @@ enum AppText {
 
     static func receivingAudioTranscribing(sampleCount: Int, level: Int, source: AudioInputSource) -> String {
         switch source {
-        case .systemAudio:
+        case .systemAudio, .meeting:
             receivingMacAudio
         case .microphone:
             localized(

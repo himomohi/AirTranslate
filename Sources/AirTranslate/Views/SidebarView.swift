@@ -312,7 +312,7 @@ struct ConsoleBarView: View {
             }
             audioSourceControl
 
-            if session.audioInputSource == .microphone {
+            if session.audioInputSource.usesMicrophone {
                 microphoneControl
             }
 
@@ -373,7 +373,7 @@ struct ConsoleBarView: View {
             LockedConsoleSummary(
                 title: AppText.audioInputSource,
                 value: session.audioInputSource.title,
-                systemImage: session.audioInputSource == .microphone ? "mic.fill" : "speaker.wave.2.fill"
+                systemImage: session.audioInputSource.systemImage
             )
         } else {
             Picker(AppText.audioInputSource, selection: audioInputSourceBinding) {
@@ -383,7 +383,8 @@ struct ConsoleBarView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 168)
+            .frame(width: 240)
+            .help(session.audioInputSource == .meeting ? AppText.meetingInputDetail : AppText.audioInputSource)
             .allowsHitTesting(isConfigurationAvailable)
             .accessibilityRespondsToUserInteraction(isConfigurationAvailable)
             .accessibilityLabel(AppText.audioInputSource)
