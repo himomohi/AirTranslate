@@ -91,6 +91,16 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
         }
     }
 
+    func playSamples(_ samples: [Float], sampleRate: Double) {
+        queue.async { [weak self] in
+            self?.play(sampleCount: samples.count, sampleRate: sampleRate) { channel in
+                for (index, sample) in samples.enumerated() {
+                    channel[index] = sample.isFinite ? min(1, max(-1, sample)) : 0
+                }
+            }
+        }
+    }
+
     func stop() {
         queue.async { [weak self] in
             guard let self else { return }
@@ -101,6 +111,20 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
 
     private func playPCM16Data(_ data: Data, sampleRate: Double) {
         let sampleCount = data.count / MemoryLayout<Int16>.size
+        play(sampleCount: sampleCount, sampleRate: sampleRate) { channel in
+            data.withUnsafeBytes { rawBuffer in
+                guard let baseAddress = rawBuffer.baseAddress else { return }
+                let samples = baseAddress.assumingMemoryBound(to: Int16.self)
+                for index in 0..<sampleCount {
+                    let sample = Int16(littleEndian: samples[index])
+                    let normalizedSample = Float(sample) / Float(Int16.max)
+                    channel[index] = min(1, max(-1, normalizedSample * translatedSampleGain))
+                }
+            }
+        }
+    }
+
+    private func play(sampleCount: Int, sampleRate: Double, fill: (UnsafeMutablePointer<Float>) -> Void) {
         guard sampleCount > 0,
               let format = configuredFormat(sampleRate: sampleRate),
               let buffer = AVAudioPCMBuffer(
@@ -112,15 +136,7 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
             return
         }
 
-        data.withUnsafeBytes { rawBuffer in
-            guard let baseAddress = rawBuffer.baseAddress else { return }
-            let samples = baseAddress.assumingMemoryBound(to: Int16.self)
-            for index in 0..<sampleCount {
-                let sample = Int16(littleEndian: samples[index])
-                let normalizedSample = Float(sample) / Float(Int16.max)
-                channel[index] = min(1, max(-1, normalizedSample * translatedSampleGain))
-            }
-        }
+        fill(channel)
         buffer.frameLength = AVAudioFrameCount(sampleCount)
 
         do {

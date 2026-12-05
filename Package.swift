@@ -24,12 +24,20 @@ let package = Package(
     products: [
         .executable(name: "AirTranslate", targets: ["AirTranslate"])
     ],
+    dependencies: [
+        .package(url: "https://github.com/Neywa-Labs/mlx-audio-swift.git", revision: "c7755e2504181a771941bb6f9f26ea79b3cdfce3"),
+        .package(url: "https://github.com/huggingface/swift-huggingface.git", from: "1.0.1")
+    ],
     targets: [
         llamaTarget,
         .target(name: "AirTranslateCore"),
         .executableTarget(
             name: "AirTranslate",
-            dependencies: ["AirTranslateCore", "llama"],
+            dependencies: [
+                "AirTranslateCore", "llama",
+                .product(name: "MLXAudioTTS", package: "mlx-audio-swift"),
+                .product(name: "HuggingFace", package: "swift-huggingface")
+            ],
             linkerSettings: [
                 .linkedFramework("AVFAudio"),
                 .linkedFramework("AudioToolbox"),

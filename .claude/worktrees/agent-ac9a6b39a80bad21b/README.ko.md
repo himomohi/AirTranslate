@@ -1,0 +1,167 @@
+<p align="center">
+  <img src="docs/assets/airtranslate-readme-hero.png" alt="AirTranslate" width="720">
+</p>
+
+# AirTranslate
+
+회의, 영상, 강의, 인터뷰, 스트림을 위한 Mac 오디오 실시간 자막 및 번역 앱.
+
+<p align="center">
+  <a href="https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg"><img alt="Download AirTranslate.dmg" src="https://img.shields.io/badge/Download-AirTranslate.dmg-2EA44F?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="https://github.com/himomohi/AirTranslate/releases/latest"><img alt="Latest public release" src="https://img.shields.io/github/v/release/himomohi/AirTranslate?style=for-the-badge&label=Latest"></a>
+  <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/License-Apache%202.0-blue?style=for-the-badge"></a>
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> ·
+  한국어 ·
+  <a href="README.ja.md">日本語</a> ·
+  <a href="README.zh-CN.md">中文</a> ·
+  <a href="CHANGELOG.md">변경 이력</a> ·
+  <a href="docs/GETTING-STARTED.md">시작 안내</a>
+</p>
+
+AirTranslate는 Mac에서 재생되는 소리를 캡처해 실시간으로 전사하고, 번역 흐름을 선택하면 번역하며, 필요하면 다른 앱 위에 플로팅 자막을 유지합니다. Apple 기본 모드는 계속 로컬 우선 기본 경로입니다. 클라우드 엔진은 선택형이며 해당 제공자 키를 설정하면 사용할 수 있습니다.
+
+## 다운로드
+
+현재 공개 최신 릴리즈: **v1.21.0**.
+
+- [AirTranslate.dmg 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
+- [AirTranslate-1.21.0.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.21.0/AirTranslate-1.21.0.zip)
+- [AirTranslate.dmg.sha256 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
+- [AirTranslate 1.21.0 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.21.0)
+- [버전 이력 보기](Release/VERSION-HISTORY.md)
+
+오픈소스 DMG와 ZIP은 ad-hoc 서명 빌드이며 Apple 공증을 받지 않았습니다. 첫 실행이 차단되면 [설치 안내](docs/GETTING-STARTED.md)를 확인하세요. DMG 해시는 다음처럼 확인합니다.
+
+```bash
+shasum -a 256 AirTranslate.dmg
+cat AirTranslate.dmg.sha256
+```
+
+## 앱 업데이트
+
+메인 창 왼쪽 아래에 현재 버전이 표시됩니다. 버전 표시를 누르면 최신 안정 버전을 확인할 수 있습니다. 새 버전이 있으면 릴리즈 노트를 읽거나 **업데이트 다운로드**로 공식 DMG를 검증한 뒤 열어서 응용 프로그램 폴더의 앱을 교체할 수 있습니다.
+
+## 실제 앱
+
+![AirTranslate workspace](docs/assets/airtranslate-workspace.jpg)
+
+캡처 시작 전의 AirTranslate 작업 공간입니다.
+
+AirTranslate는 원문 기록과 번역문을 한 작업 공간에 유지하며, 다른 앱을 보거나 들을 때 플로팅 자막으로 볼 수 있습니다.
+
+## 3단계 시작
+
+1. 앱을 설치하고 실제로 사용할 사본을 실행한 뒤 macOS가 요청하는 화면 기록과 시스템 오디오 녹음 권한을 허용합니다.
+2. 원문과 번역 언어를 고른 다음 콘솔에서 Apple 기본 모드 또는 선택형 엔진을 선택합니다.
+3. **시작**을 누르고 Mac 오디오를 재생하거나 마이크 입력을 선택한 뒤 기본 작업 공간이나 플로팅 자막 창에서 읽습니다.
+
+API 기반 엔진은 **설정 > API 키**에서 키를 설정한 뒤 사용할 수 있습니다. 키가 설정됨은 AirTranslate에 로컬 제공자 설정이 있다는 뜻이며, 서비스 이용 권한은 세션을 시작할 때 확인됩니다.
+
+## 핵심 기능
+
+- ScreenCaptureKit 기반 시스템 오디오 캡처와 내장, Bluetooth, AirPods 마이크 입력.
+- 기본 로컬 우선 경로인 Apple Speech 전사와 Apple Translation 번역(Apple 기본 모드에서 **품질 우선 / 빠른 자막** 전환 지원).
+- API 키 없이 번들된 `llama.cpp` 런타임으로 Apple Speech 자막을 기기에서 번역하는 선택형 **Hy-MT2 1.8B** 로컬 번역(설정 > 일반에서 모델 다운로드).
+- 번역 없이 원문 자막만 보는 전사 전용 모드.
+- 플로팅 자막, 저장된 기록 보관함, 선택형 번역 음성, 원클릭 언어 바꾸기.
+- 배경 스타일 3종(`다크 글래스`, `시네마 다크`, `투명`), 호버 미니 HUD, 다섯 스타일·글꼴·색상·폭·줄 간격·배치·미리보기·저장·초기화를 지원하는 플로팅 자막.
+- 기록 파일 저장은 기본으로 꺼져 있습니다. 일반 `.txt` 파일을 Application Support에 남기려면 **Save Transcript Files**를 켭니다.
+- 영어, 한국어, 일본어, 중국어 간체 앱 언어.
+
+## 엔진
+
+| 엔진 | 역할 | 필요 항목 |
+| --- | --- | --- |
+| Apple 기본 모드 | 기본 로컬 우선 전사와 번역(**품질 우선 / 빠른 자막** 선택 지원)입니다. | 없음 |
+| Hy-MT2 (로컬) | 번들된 `llama.cpp` 런타임으로 Apple Speech 자막을 기기에서 번역합니다. | 설정 > 일반에서 모델 다운로드 (API 키 불필요) |
+| OpenAI 음성 | 하나의 제공자 안에서 번역 또는 원문 전사를 선택합니다. 출력 아이콘으로 `gpt-realtime-translate`·`gpt-live-transcribe`를 전환하고 툴팁에서 모델과 요금을 확인합니다. | OpenAI |
+| Gemini Live | 문서화된 실시간 번역 모델 또는 자동 음성 언어 감지를 지원하는 별도 원문 전사 모델을 선택합니다. | Gemini |
+| Meta Scribe | AirTranslate 번역 전 단계의 화자 라벨 포함 다국어 전사입니다. | Meta |
+| Azure MAI | 5초 REST 구간 MAI-Transcribe-2 또는 중간 자막을 제공하는 MAI-Transcribe-2-Streaming과 Apple 번역. | 리소스 키와 엔드포인트; 스트리밍은 Foundry 배포 이름도 필요 |
+| Nari STT | Nari Qwen3-ASR 원문 전사입니다. 마이크나 Mac 오디오를 사용할 수 있습니다. | Nari |
+| Grok STT | 마이크나 Mac 오디오의 Grok Voice Transcribe 2.0 원문 전사입니다. | SpaceXAI (xAI) |
+| Qwen LiveTranslate | Qwen3.8은 전용 실시간 번역 모델입니다. Qwen Audio 3.1 Realtime Plus는 AirTranslate의 번역 지시를 받는 전이중 실시간 음성 대화 모델이며 음성 응답을 제공할 수 있습니다. | Alibaba Cloud 싱가포르 API 키; Qwen3.8은 워크스페이스 ID도 필요 |
+
+Qwen Audio 3.1 ASR Flash Filetrans는 설정 > 일반에서 공개 HTTPS 오디오 URL을 비동기 전사합니다. QwenCloud가 URL의 오디오를 가져오며, 이 기능은 로컬 오디오 파일을 업로드하지 않습니다.
+
+Grok STT를 사용할 수 있습니다. 최초 선택은 원문 전사이며 본인의 xAI API 키를 사용합니다. 설정, 언어 처리와 검증 범위는 [Grok STT 참고](docs/grok-stt.md)를 확인하세요.
+
+Nari STT는 선택형 엔진입니다. Nari 최초 선택은 원문 전사로 시작하고, 원문 언어가 사용 가능할 때 Apple Translation으로 번역할 수 있습니다. Nari의 현재 GA STT 모델 ID는 qwen3-asr-fast와 qwen3-asr이며, 가용성·사용량 제한·유료 크레딧 조건은 Nari 제공자 문서와 계정 상태를 따릅니다. 자세한 내용은 [docs/nari-stt.md](docs/nari-stt.md)에 요약했습니다.
+
+Nari는 한국어를 포함한 입력 언어 직접 선택과 음성 언어 자동 감지를 지원합니다.
+
+Nari를 새로 선택하면 크레딧이 필요한 GA Fast 모델을 사용합니다. 저장된 Free Public Beta 모델 선택은 보존하고 시작을 차단하며, 유료 모델로 자동 전환하지 않습니다. 설정 > 일반에서 과금 안내를 확인한 뒤 GA 모델을 직접 선택하면 Nari STT를 다시 시작할 수 있습니다.
+
+## 플로팅 자막
+
+플로팅 자막은 화면 위에 원문과 번역을 표시하며 **다크 글래스**(기본), **시네마 다크**, **투명** 배경 스타일을 선택할 수 있습니다. 자막이 없으면 아무것도 표시하지 않으며, 표시된 자막 위에 마우스를 올리면 일시정지/재개, 최신 자막 복사, 표시 모드 전환, `A-`/`A+` 크기 조절, 배경 전환, 닫기를 실행하는 미니 HUD가 나타납니다. 조작은 설정·메인 화면·메뉴바에서도 가능하며, ⌘⇧C로 자막을 표시하거나 숨깁니다.
+
+기본·영화·강의·고대비·밝은 화면용의 5개 글자 스타일과 글꼴 4종, 굵기·줄 간격·그림자/윤곽선·글자 색상·정렬·줄 수·번역 우선 배치를 제공합니다. 밝은/어두운 예시 화면에서 실제 18–72pt 크기로 미리 볼 수 있고, 녹음 없이 샘플 자막을 띄울 수 있습니다. 가로 폭과 항상 위 표시는 설정에서 조절하며, 기존 외형 및 배경 설정을 그대로 불러옵니다.
+
+## Microsoft MAI 오디오
+
+Azure MAI에서 **MAI-Transcribe-2-Streaming**을 선택하면 중간 원문 자막을 표시합니다. API 키 설정에 Microsoft Foundry 리소스 엔드포인트(`https://<resource>.services.ai.azure.com`), 해당 리소스 키와 배포 이름을 입력하세요. 오디오는 3초마다, 일시정지·중지 시 확정하고 확정 텍스트는 Apple로 번역합니다. 기존 5초 구간 MAI-Transcribe-2도 선택할 수 있습니다.
+
+번역 음성 출력에서 **MAI-Voice-2.1** 또는 **MAI-Voice-2.1-Flash**를 선택하고 **OpenRouter** 키를 저장하세요. 번역 언어와 제공자의 음성 목록에 맞는 음성을 사용합니다. 한국어를 지원하며 일본어는 현재 지원하지 않습니다. 음성 생성에는 번역 텍스트만 전송하며 제공자 사용료는 별도입니다. [설정 안내](docs/microsoft-mai-audio.md).
+
+Azure 캡처를 중지하면 제한 시간 안에서 마지막 확정 번역을 기다립니다. 빈 Azure 최종 결과는 메인 화면과 플로팅 자막의 임시 텍스트를 지웁니다.
+
+## API 키
+
+API 키 화면은 **OpenAI**, **Gemini**, **Meta**, **Azure**, **Nari**, **SpaceXAI (xAI)** · **Alibaba Cloud (Qwen)** · **OpenRouter** · **TypeSafe (Jev)**를 하나의 서비스 목록에서 관리합니다. 각 행은 설정/준비 상태, 서비스 아이콘, 키 발급 콘솔 링크, 그리고 설정된 키가 서비스 권한 검증을 의미하지 않는다는 정보 팝오버를 보여 줍니다.
+
+키는 macOS Keychain에 저장됩니다. AirTranslate는 계정 시스템, 개발자 운영 중계 서버, 하드코딩된 제공자 키를 포함하지 않습니다.
+
+Gemini 키는 Gemini Live와 선택형 Gemini 번역 음성 출력에서 함께 사용합니다. Gemini TTS를 선택해도 실제 계정 권한, 과금, 품질, 지연 검증을 의미하지 않습니다.
+
+## 개인정보
+
+- EmbeddingGemma 2 파일 전사는 요청 시에만 모델을 다운로드하고 음원·전사 결과를 업로드하지 않은 채 기기에서 처리합니다.
+- Apple 기본 모드는 macOS 프레임워크와 Apple 언어 자산을 사용합니다.
+- GPT, Gemini, Meta, Azure, Nari, Grok, Qwen 모드는 선택한 기능에 필요한 오디오나 텍스트만 사용자의 키로 해당 제공자에게 직접 보냅니다. Gemini TTS는 사용자가 Gemini 음성 모델을 선택한 뒤 안정된 번역 텍스트만 전송합니다.
+- 저장된 기록은 파일 저장을 켰을 때만 사용자 Mac의 일반 텍스트 파일로 남습니다.
+- 더 긴 제공자 및 저장 안내는 [Release/PRIVACY-NOTICE.md](Release/PRIVACY-NOTICE.md)를 참고하세요.
+
+## 요구 사항
+
+- macOS 26.0 이상
+- 선택형 EmbeddingGemma 2 파일 전사: Apple Silicon·macOS 27 이상
+- 소스 빌드용 Swift 6.4 이상
+- 시스템 오디오 캡처를 지원하는 Mac
+- Apple Speech와 Apple Translation 프레임워크 사용 가능 환경
+- 선택 사항: OpenAI, Gemini, Meta, Azure Speech, Nari, xAI 또는 Alibaba Cloud 제공자 키
+
+## 문서
+
+- [시작 안내](docs/GETTING-STARTED.md)
+- [개발 안내](docs/DEVELOPMENT.md)
+- [Nari STT 참고](docs/nari-stt.md)
+- [EmbeddingGemma 2 방법과 파일 전사](docs/embeddinggemma-transcription.md)
+- [변경 이력](CHANGELOG.md)
+- [버전 이력](Release/VERSION-HISTORY.md)
+
+<details>
+<summary>소스에서 빌드</summary>
+
+```bash
+./script/build_and_run.sh
+./script/build_and_run.sh --verify
+swift test
+```
+
+더 많은 명령은 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)에 있습니다.
+
+</details>
+
+## 기여
+
+사용자에게 보이는 릴리즈 이력은 [CHANGELOG.md](CHANGELOG.md)에 보관합니다. README는 과거 릴리즈 노트를 반복하기보다 현재 제품, 다운로드 경로, 제공자 경계를 설명합니다.
+
+## 라이선스
+
+AirTranslate는 [Apache License 2.0](LICENSE)로 공개됩니다. 저작권 표기는 [NOTICE](NOTICE)에 있습니다.
+
+AirTranslate는 독립 오픈소스 프로젝트이며 Apple, OpenAI, Google, Meta, Microsoft, Nari 또는 SpaceXAI(xAI), Alibaba Cloud와 제휴한 프로젝트가 아닙니다.

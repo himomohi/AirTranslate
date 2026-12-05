@@ -14,6 +14,14 @@ a0c709d9fac510f2c807aa3af52872340dc37a4a, under the Apache License, Version 2.0.
 The complete original license is included in Resources/ThirdParty/Hy-MT2-LICENSE.txt.
 https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF
 
+The optional OmniVoice speech engine uses MLX Swift and MLX Audio Swift.
+Runtime dependency licenses are included in Resources/ThirdParty.
+The OmniVoice weights by Xiaomi Corp. and the OmniVoice authors are downloaded
+separately from mlx-community/OmniVoice-8bit under CC BY-NC. The Higgs Audio 2
+tokenizer is subject to the license in the model repository.
+https://huggingface.co/k2-fsa/OmniVoice
+https://huggingface.co/mlx-community/OmniVoice-8bit
+
 The experimental EmbeddingGemma 2 file transcription option includes adapted
 audio preprocessing and inference code from john-rocky/eg2-transcribe,
 revision e9c1c2653ff2ebe81447394b3cf22e407433dbed, licensed under the

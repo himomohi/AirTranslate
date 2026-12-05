@@ -38,9 +38,8 @@ if [[ -n "$(app_pids)" ]]; then
 fi
 
 SWIFT_BUILD_ARGUMENTS=(-c "$BUILD_CONFIGURATION")
-if [[ -n "${SWIFT_BUILD_PATH:-}" ]]; then
-  SWIFT_BUILD_ARGUMENTS+=(--scratch-path "$SWIFT_BUILD_PATH")
-fi
+SWIFT_SCRATCH_PATH="${SWIFT_BUILD_PATH:-$ROOT_DIR/.build}"
+SWIFT_BUILD_ARGUMENTS+=(--scratch-path "$SWIFT_SCRATCH_PATH")
 swift build "${SWIFT_BUILD_ARGUMENTS[@]}"
 BUILD_BINARY="$(swift build "${SWIFT_BUILD_ARGUMENTS[@]}" --show-bin-path)/$APP_NAME"
 
@@ -51,6 +50,7 @@ cp "$BUILD_BINARY" "$APP_BINARY"
 chmod +x "$APP_BINARY"
 cp "$ROOT_DIR/Resources/AppIcon.icns" "$APP_RESOURCES/AppIcon.icns"
 bash "$SCRIPT_DIR/embed_local_translation.sh" "$APP_BUNDLE" "$BUILD_BINARY"
+bash "$SCRIPT_DIR/embed_local_speech.sh" "$APP_BUNDLE" "$BUILD_BINARY" "$SWIFT_SCRATCH_PATH"
 
 "$SCRIPT_DIR/write_info_plist.sh" "$INFO_PLIST" local
 

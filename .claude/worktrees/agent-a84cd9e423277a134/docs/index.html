@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AirTranslate - Live Mac Audio Captions and Translation</title>
+  <meta name="description" content="AirTranslate captures Mac system audio, transcribes it live, translates it in real time, and shows floating captions for meetings, lectures, videos, and streams.">
+  <meta property="og:title" content="AirTranslate">
+  <meta property="og:description" content="Live system-audio transcription and translation for macOS.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="assets/airtranslate-readme-hero.png">
+  <meta name="theme-color" content="#0a84ff">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a84ff'/%3E%3Cpath d='M18 34h28M34 18l12 16-12 16' fill='none' stroke='white' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #12151c;
+      --muted: #596274;
+      --soft: #f4f7fb;
+      --paper: #ffffff;
+      --line: #dde4ee;
+      --blue: #0a84ff;
+      --green: #22a66a;
+      --coral: #ff6b4a;
+      --yellow: #f4c542;
+      --dark: #10141c;
+      --dark-muted: #b7c0cf;
+      --shadow: 0 22px 70px rgba(16, 20, 28, 0.14);
+      --radius: 8px;
+      --max: 1120px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--paper);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "SF Pro Display", "Noto Sans KR", "Apple SD Gothic Neo", sans-serif;
+      letter-spacing: 0;
+    }
+
+    img,
+    video {
+      max-width: 100%;
+      display: block;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    a:focus-visible,
+    button:focus-visible {
+      outline: 3px solid rgba(10, 132, 255, 0.42);
+      outline-offset: 3px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      border-bottom: 1px solid rgba(221, 228, 238, 0.86);
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(18px);
+    }
+
+    .nav {
+      max-width: var(--max);
+      margin: 0 auto;
+      min-height: 68px;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 22px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 16px;
+      font-weight: 850;
+      white-space: nowrap;
+    }
+
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: linear-gradient(135deg, var(--blue), var(--green));
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.58);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .nav-links a:hover {
+      color: var(--ink);
+    }
+
+    .language-switcher {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.78);
+    }
+
+    .language-switcher button {
+      min-width: 38px;
+      min-height: 30px;
+      border: 0;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 850;
+      cursor: pointer;
+    }
+
+    .language-switcher button[aria-pressed="true"] {
+      background: var(--ink);
+      color: #fff;
+    }
+
+    .hero {
+      position: relative;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      isolation: isolate;
+      background: #eef3f8;
+    }
+
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background:
+        linear-gradient(90deg, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.9) 42%, rgba(255, 255, 255, 0.36) 72%, rgba(255, 255, 255, 0.18) 100%),
+        url("assets/airtranslate-readme-hero.png") center right / cover no-repeat;
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 110px;
+      z-index: -1;
+      background: linear-gradient(to bottom, rgba(255, 255, 255, 0), var(--paper));
+    }
+
+    .hero-inner {
+      width: 100%;
+      max-width: var(--max);
+      margin: 0 auto;
+      padding: 56px 24px 62px;
+    }
+
+    .hero-copy {
+      width: min(610px, 100%);
+    }
+
+    h1,
+    h2,
+    h3,
+    p {
+      margin-top: 0;
+    }
+
+    h1 {
+      margin-bottom: 22px;
+      font-size: 76px;
+      line-height: 0.96;
+      letter-spacing: 0;
+      font-weight: 900;
+    }
+
+    .lead {
+      margin-bottom: 30px;
+      color: #374254;
+      font-size: 22px;
+      line-height: 1.5;
+      font-weight: 620;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 30px;
+    }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: 48px;
+      padding: 0 18px;
+      border: 1px solid var(--ink);
+      border-radius: var(--radius);
+      background: var(--ink);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 850;
+      box-shadow: 6px 6px 0 rgba(18, 21, 28, 0.14);
+      transition: transform 120ms ease, box-shadow 120ms ease;
+    }
+
+    .button:hover {
+      transform: translate(2px, 2px);
+      box-shadow: 4px 4px 0 rgba(18, 21, 28, 0.14);
+    }
+
+    .button.secondary {
+      background: rgba(255, 255, 255, 0.78);
+      color: var(--ink);
+      border-color: rgba(18, 21, 28, 0.2);
+      box-shadow: none;
+    }
+
+    .button svg {
+      width: 18px;
+      height: 18px;
+      flex: 0 0 auto;
+    }
+
+    .facts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 0;
+      margin: 0;
+      list-style: none;
+    }
+
+    .facts li {
+      border: 1px solid rgba(18, 21, 28, 0.12);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.76);
+      padding: 8px 12px;
+      color: #404b5f;
+      font-size: 13px;
+      font-weight: 750;
+    }
+
+    .section {
+      padding: 86px 24px;
+    }
+
+    .section.soft {
+      background: var(--soft);
+    }
+
+    .section.dark {
+      background: var(--dark);
+      color: #f8fbff;
+    }
+
+    .wrap {
+      max-width: var(--max);
+      margin: 0 auto;
+    }
+
+    .section-head {
+      max-width: 760px;
+      margin-bottom: 34px;
+    }
+
+    .section-head h2 {
+      margin-bottom: 14px;
+      font-size: 42px;
+      line-height: 1.08;
+      letter-spacing: 0;
+    }
+
+    .section-head p {
+      color: var(--muted);
+      font-size: 18px;
+      line-height: 1.65;
+    }
+
+    .dark .section-head p,
+    .dark .muted,
+    .dark .card p,
+    .dark .timeline p {
+      color: var(--dark-muted);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      min-height: 100%;
+      padding: 24px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--paper);
+      box-shadow: 0 1px 0 rgba(18, 21, 28, 0.04);
+    }
+
+    .card h3 {
+      margin-bottom: 10px;
+      font-size: 20px;
+      line-height: 1.25;
+    }
+
+    .card p {
+      margin-bottom: 0;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.65;
+    }
+
+    .card.accent-blue {
+      border-top: 4px solid var(--blue);
+    }
+
+    .card.accent-green {
+      border-top: 4px solid var(--green);
+    }
+
+    .card.accent-coral {
+      border-top: 4px solid var(--coral);
+    }
+
+    .dark .card {
+      border-color: rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      box-shadow: none;
+    }
+
+    .media-frame {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #0d1118;
+      box-shadow: var(--shadow);
+    }
+
+    .media-frame video,
+    .media-frame img {
+      width: 100%;
+      height: auto;
+    }
+
+    .split {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(360px, 0.86fr);
+      gap: 42px;
+      align-items: center;
+    }
+
+    .timeline {
+      display: grid;
+      gap: 14px;
+      counter-reset: guide;
+    }
+
+    .timeline article {
+      position: relative;
+      padding: 20px 20px 20px 58px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: var(--radius);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .timeline article::before {
+      counter-increment: guide;
+      content: counter(guide);
+      position: absolute;
+      left: 18px;
+      top: 20px;
+      width: 26px;
+      height: 26px;
+      display: grid;
+      place-items: center;
+      border-radius: 999px;
+      background: var(--yellow);
+      color: var(--dark);
+      font-size: 13px;
+      font-weight: 900;
+    }
+
+    .timeline h3 {
+      margin-bottom: 6px;
+      font-size: 18px;
+    }
+
+    .timeline p {
+      margin-bottom: 0;
+      font-size: 15px;
+      line-height: 1.6;
+    }
+
+    .mode-table {
+      width: 100%;
+      border-collapse: collapse;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--paper);
+      box-shadow: 0 1px 0 rgba(18, 21, 28, 0.04);
+    }
+
+    .mode-table th,
+    .mode-table td {
+      padding: 18px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+      line-height: 1.55;
+    }
+
+    .mode-table th {
+      color: #293247;
+      font-size: 13px;
+      text-transform: uppercase;
+    }
+
+    .mode-table tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .mode-table td:first-child {
+      width: 28%;
+      font-weight: 850;
+    }
+
+    .mode-table td {
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .mode-table strong {
+      color: var(--ink);
+    }
+
+    .download-panel {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(280px, 0.72fr);
+      gap: 28px;
+      align-items: center;
+      padding: 34px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: var(--radius);
+      background:
+        linear-gradient(135deg, rgba(10, 132, 255, 0.18), rgba(34, 166, 106, 0.13)),
+        rgba(255, 255, 255, 0.06);
+    }
+
+    .download-panel h2 {
+      margin-bottom: 12px;
+      font-size: 38px;
+      line-height: 1.1;
+    }
+
+    .download-panel p {
+      margin-bottom: 22px;
+      color: var(--dark-muted);
+      font-size: 17px;
+      line-height: 1.65;
+    }
+
+    .download-panel .button {
+      background: #fff;
+      color: var(--dark);
+      border-color: #fff;
+      box-shadow: none;
+    }
+
+    .install-art {
+      padding: 16px;
+      border-radius: var(--radius);
+      background: #fff;
+    }
+
+    .korean-note {
+      margin-top: 26px;
+      padding: 22px;
+      border-left: 4px solid var(--green);
+      border-radius: var(--radius);
+      background: #f7fbf8;
+    }
+
+    .korean-note h3 {
+      margin-bottom: 8px;
+      font-size: 18px;
+    }
+
+    .korean-note p {
+      margin-bottom: 0;
+      color: #435044;
+      font-size: 15px;
+      line-height: 1.7;
+    }
+
+    .footer {
+      padding: 36px 24px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .footer .wrap {
+      display: flex;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .footer a {
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    @media (max-width: 900px) {
+      .nav {
+        align-items: flex-start;
+        flex-direction: column;
+        padding-top: 14px;
+        padding-bottom: 14px;
+      }
+
+      .nav-links {
+        flex-wrap: wrap;
+        gap: 12px 16px;
+      }
+
+      .language-switcher {
+        margin-top: 2px;
+      }
+
+      .hero {
+        min-height: auto;
+      }
+
+      .hero::before {
+        background:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.86) 52%, rgba(255, 255, 255, 0.58) 100%),
+          url("assets/airtranslate-readme-hero.png") center bottom / cover no-repeat;
+      }
+
+      .hero-inner {
+        padding-top: 52px;
+        padding-bottom: 58px;
+      }
+
+      h1 {
+        font-size: 54px;
+      }
+
+      .lead {
+        font-size: 20px;
+      }
+
+      .grid,
+      .split,
+      .download-panel {
+        grid-template-columns: 1fr;
+      }
+
+      .mode-table,
+      .mode-table thead,
+      .mode-table tbody,
+      .mode-table tr,
+      .mode-table th,
+      .mode-table td {
+        display: block;
+      }
+
+      .mode-table thead {
+        display: none;
+      }
+
+      .mode-table tr {
+        border-bottom: 1px solid var(--line);
+      }
+
+      .mode-table tr:last-child {
+        border-bottom: 0;
+      }
+
+      .mode-table td {
+        border-bottom: 0;
+        padding: 14px 18px;
+      }
+
+      .mode-table td:first-child {
+        width: auto;
+        padding-bottom: 4px;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .section {
+        padding: 62px 18px;
+      }
+
+      .nav,
+      .hero-inner {
+        padding-left: 18px;
+        padding-right: 18px;
+      }
+
+      h1 {
+        font-size: 42px;
+      }
+
+      .section-head h2,
+      .download-panel h2 {
+        font-size: 32px;
+      }
+
+      .lead {
+        font-size: 18px;
+      }
+
+      .button {
+        width: 100%;
+      }
+
+      .download-panel {
+        padding: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <nav class="nav" aria-label="Primary navigation">
+      <a class="brand" href="#top" aria-label="AirTranslate home">
+        <span class="brand-mark" aria-hidden="true"></span>
+        AirTranslate
+      </a>
+      <div class="nav-links">
+        <a href="#features" data-i18n="nav.features">Features</a>
+        <a href="#guide" data-i18n="nav.guide">Guide</a>
+        <a href="#modes" data-i18n="nav.modes">Modes</a>
+        <a href="#privacy" data-i18n="nav.privacy">Privacy</a>
+        <a href="#download" data-i18n="nav.download">Download</a>
+        <div class="language-switcher" role="group" aria-label="Language">
+          <button type="button" data-lang-button="en" aria-pressed="true">EN</button>
+          <button type="button" data-lang-button="ko" aria-pressed="false">KO</button>
+          <button type="button" data-lang-button="ja" aria-pressed="false">JA</button>
+          <button type="button" data-lang-button="zh" aria-pressed="false">ZH</button>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-inner">
+        <div class="hero-copy">
+          <h1 id="hero-title">AirTranslate</h1>
+          <p class="lead" data-i18n="hero.lead">Live captions and real-time translation for the audio already playing on your Mac.</p>
+          <div class="actions" role="group" aria-label="Primary actions">
+            <a class="button" href="https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 3v12m0 0 4-4m-4 4-4-4M5 21h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span data-i18n="cta.download">Download DMG</span>
+            </a>
+            <a class="button secondary" href="https://github.com/himomohi/AirTranslate">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.9a3.4 3.4 0 0 0-.9-2.6c3-.3 6.1-1.5 6.1-6.7a5.2 5.2 0 0 0-1.4-3.6 4.8 4.8 0 0 0-.1-3.6s-1.1-.3-3.7 1.4a12.8 12.8 0 0 0-6.7 0C6.8.3 5.7.6 5.7.6a4.8 4.8 0 0 0-.1 3.6 5.2 5.2 0 0 0-1.4 3.6c0 5.2 3.1 6.4 6.1 6.7a3.4 3.4 0 0 0-.9 2.6V22" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span data-i18n="cta.github">View on GitHub</span>
+            </a>
+          </div>
+          <ul class="facts">
+            <li>macOS 26+</li>
+            <li data-i18n="facts.open">Open source</li>
+            <li data-i18n="facts.apple">Apple Mode by default</li>
+            <li data-i18n="facts.gpt">Optional GPT mode</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 data-i18n="features.title">Turn meetings, lectures, videos, and streams into readable captions.</h2>
+          <p data-i18n="features.body">AirTranslate is built for situations where routing audio through a microphone is awkward. It captures Mac playback audio directly, then keeps the source transcript and translation visible while you keep watching or listening.</p>
+        </div>
+        <div class="grid">
+          <article class="card accent-blue">
+            <h3 data-i18n="feature.one.title">System-audio first</h3>
+            <p data-i18n="feature.one.body">Use ScreenCaptureKit to capture Mac playback audio without pointing an external microphone at your speakers.</p>
+          </article>
+          <article class="card accent-green">
+            <h3 data-i18n="feature.two.title">Live translation workspace</h3>
+            <p data-i18n="feature.two.body">Read source and translated text side by side, swap languages quickly, and keep floating captions above other apps.</p>
+          </article>
+          <article class="card accent-coral">
+            <h3 data-i18n="feature.three.title">Local-first, GPT optional</h3>
+            <p data-i18n="feature.three.body">Apple Speech and Apple Translation are the baseline path. GPT realtime models only run when you choose them and provide your own API key.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section soft" aria-labelledby="tour-title">
+      <div class="wrap split">
+        <div>
+          <div class="section-head">
+            <h2 id="tour-title" data-i18n="tour.title">Watch the workflow.</h2>
+            <p data-i18n="tour.body">Start a session, play audio on your Mac, and keep the translation close to the content you are already viewing. Saved transcripts remain normal text files on your Mac.</p>
+          </div>
+          <div class="korean-note">
+            <h3 data-i18n="local.title">Korean quick guide</h3>
+            <p data-i18n="local.body">AirTranslate captures the audio already playing on your Mac and shows the source text and translation in real time. Apple frameworks are the default path, and GPT mode turns on only when you provide your own API key.</p>
+          </div>
+        </div>
+        <div class="media-frame">
+          <video controls muted playsinline preload="metadata" poster="assets/airtranslate-readme-hero.png">
+            <source src="assets/airtranslate-readme-demo.mp4" type="video/mp4">
+            <img src="assets/airtranslate-readme-demo.gif" alt="AirTranslate live transcript and translation demo">
+          </video>
+        </div>
+      </div>
+    </section>
+
+    <section id="guide" class="section dark">
+      <div class="wrap split">
+        <div>
+          <div class="section-head">
+            <h2 data-i18n="guide.title">Setup guide</h2>
+            <p data-i18n="guide.body">AirTranslate asks only for the macOS permissions required for capture and transcription. After changing privacy permissions, quit and relaunch the app so the signed app bundle receives the updated authorization state.</p>
+          </div>
+        </div>
+        <div class="timeline">
+          <article>
+            <h3 data-i18n="guide.step1.title">Install the app</h3>
+            <p data-i18n="guide.step1.body">Download the DMG, open it, and drag AirTranslate.app into Applications.</p>
+          </article>
+          <article>
+            <h3 data-i18n="guide.step2.title">Open it the first time</h3>
+            <p data-i18n="guide.step2.body">The current open-source build is ad-hoc signed and not yet notarized. If macOS warns about an unidentified developer, Control-click or right-click the app, choose Open, then choose Open again.</p>
+          </article>
+          <article>
+            <h3 data-i18n="guide.step3.title">Grant permissions</h3>
+            <p data-i18n="guide.step3.body">Allow Screen Recording, System Audio Recording, and Speech Recognition. Screen Recording is needed for the system-audio capture path; AirTranslate does not save screen frames as recordings.</p>
+          </article>
+          <article>
+            <h3 data-i18n="guide.step4.title">Download Apple language packs</h3>
+            <p data-i18n="guide.step4.body">For Apple Mode, open System Settings, go to General > Language &amp; Region > Translation Languages, then download the source and target languages you plan to use.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="modes" class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 data-i18n="modes.title">Choose the processing mode that fits the moment.</h2>
+          <p data-i18n="modes.body">The main sidebar keeps the common choices close. Detailed GPT model settings, API key entry, transcript polish, and voice output live in the settings modal.</p>
+        </div>
+        <table class="mode-table">
+          <thead>
+            <tr>
+              <th scope="col" data-i18n="table.mode">Mode</th>
+              <th scope="col" data-i18n="table.best">Best for</th>
+              <th scope="col" data-i18n="table.behavior">How it behaves</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong data-i18n="mode.apple.title">Apple Mode</strong></td>
+              <td data-i18n="mode.apple.best">Local-first transcription and translation.</td>
+              <td data-i18n="mode.apple.body">Uses Apple Speech and Apple Translation for the selected language pair. Source-language auto-detect is currently paused while language switching is made safer.</td>
+            </tr>
+            <tr>
+              <td><strong data-i18n="mode.gpt.title">GPT Mode</strong></td>
+              <td data-i18n="mode.gpt.best">Realtime model-powered transcription or translation.</td>
+              <td data-i18n="mode.gpt.body">Uses OpenAI realtime models only after you provide your own API key. Keys are saved in macOS Keychain.</td>
+            </tr>
+            <tr>
+              <td><strong data-i18n="mode.transcribe.title">Transcribe Only</strong></td>
+              <td data-i18n="mode.transcribe.best">Source captions without translation.</td>
+              <td data-i18n="mode.transcribe.body">Records source-language captions when you only need the original transcript.</td>
+            </tr>
+            <tr>
+              <td><strong data-i18n="mode.direct.title">Realtime Translation Only</strong></td>
+              <td data-i18n="mode.direct.best">A direct translated stream.</td>
+              <td data-i18n="mode.direct.body">Uses the realtime translation model path when you want the model to produce translated output directly.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="privacy" class="section soft">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 data-i18n="privacy.title">Privacy and local files are explicit.</h2>
+          <p data-i18n="privacy.body">AirTranslate does not ship with a backend account system. The app keeps ownership clear: Apple Mode uses macOS frameworks, OpenAI calls happen only for GPT-powered modes, and saved transcripts are plain text files on your Mac.</p>
+        </div>
+        <div class="grid">
+          <article class="card accent-blue">
+            <h3 data-i18n="privacy.one.title">No bundled API keys</h3>
+            <p data-i18n="privacy.one.body">OpenAI API keys are never hardcoded, committed, or included in release packages. You enter your own key only when you want GPT mode.</p>
+          </article>
+          <article class="card accent-green">
+            <h3 data-i18n="privacy.two.title">Keychain storage</h3>
+            <p data-i18n="privacy.two.body">When saved, the OpenAI API key is stored in macOS Keychain with device-local accessibility settings.</p>
+          </article>
+          <article class="card accent-coral">
+            <h3 data-i18n="privacy.three.title">Plain text history</h3>
+            <p data-i18n="privacy.three.body">Saved transcripts live under Application Support as normal text files, including separate original and translation files when both are saved.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="download" class="section dark">
+      <div class="wrap">
+        <div class="download-panel">
+          <div>
+            <h2 data-i18n="download.title">Download the latest open-source build.</h2>
+            <p data-i18n="download.body">The DMG is the easiest install path for macOS users. The source code, build scripts, release materials, license, and notice files remain available in the GitHub repository.</p>
+            <div class="actions">
+              <a class="button" href="https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg" data-i18n="download.primary">Download AirTranslate.dmg</a>
+              <a class="button secondary" href="https://github.com/himomohi/AirTranslate/releases/latest" data-i18n="download.secondary">All release files</a>
+            </div>
+          </div>
+          <div class="install-art">
+            <img src="assets/airtranslate-install-guide.svg" alt="Drag AirTranslate into the Applications folder">
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <span data-i18n="footer.license">AirTranslate is an independent open-source project under the Apache License 2.0.</span>
+      <span>
+        <a href="https://github.com/himomohi/AirTranslate/blob/master/README.md" data-i18n="footer.docs">Docs</a>
+        ·
+        <a href="https://github.com/himomohi/AirTranslate/blob/master/README.ko.md" data-i18n="footer.ko">Korean README</a>
+        ·
+        <a href="https://github.com/himomohi/AirTranslate">GitHub</a>
+      </span>
+    </div>
+  </footer>
+  <script>
+    const supportedLanguages = ["en", "ko", "ja", "zh"];
+    const timeZoneLanguageHints = [
+      [/^Asia\/Seoul$/, "ko"],
+      [/^Asia\/Tokyo$/, "ja"],
+      [/^Asia\/Shanghai$|^Asia\/Chongqing$|^Asia\/Harbin$|^Asia\/Urumqi$/, "zh"],
+      [/^Asia\/Hong_Kong$|^Asia\/Macau$|^Asia\/Taipei$/, "zh"]
+    ];
+
+    const copy = {
+      en: {
+        "meta.title": "AirTranslate - Live Mac Audio Captions and Translation",
+        "meta.description": "AirTranslate captures Mac system audio, transcribes it live, translates it in real time, and shows floating captions for meetings, lectures, videos, and streams.",
+        "nav.features": "Features",
+        "nav.guide": "Guide",
+        "nav.modes": "Modes",
+        "nav.privacy": "Privacy",
+        "nav.download": "Download",
+        "hero.lead": "Live captions and real-time translation for the audio already playing on your Mac.",
+        "cta.download": "Download DMG",
+        "cta.github": "View on GitHub",
+        "facts.open": "Open source",
+        "facts.apple": "Apple Mode by default",
+        "facts.gpt": "Optional GPT mode",
+        "features.title": "Turn meetings, lectures, videos, and streams into readable captions.",
+        "features.body": "AirTranslate is built for situations where routing audio through a microphone is awkward. It captures Mac playback audio directly, then keeps the source transcript and translation visible while you keep watching or listening.",
+        "feature.one.title": "System-audio first",
+        "feature.one.body": "Use ScreenCaptureKit to capture Mac playback audio without pointing an external microphone at your speakers.",
+        "feature.two.title": "Live translation workspace",
+        "feature.two.body": "Read source and translated text side by side, swap languages quickly, and keep floating captions above other apps.",
+        "feature.three.title": "Local-first, GPT optional",
+        "feature.three.body": "Apple Speech and Apple Translation are the baseline path. GPT realtime models only run when you choose them and provide your own API key.",
+        "tour.title": "Watch the workflow.",
+        "tour.body": "Start a session, play audio on your Mac, and keep the translation close to the content you are already viewing. Saved transcripts remain normal text files on your Mac.",
+        "local.title": "Localized automatically",
+        "local.body": "This page uses your browser language and time zone to choose among English, Korean, Japanese, and Simplified Chinese without sending your IP address to an external location service.",
+        "guide.title": "Setup guide",
+        "guide.body": "AirTranslate asks only for the macOS permissions required for capture and transcription. After changing privacy permissions, quit and relaunch the app so the signed app bundle receives the updated authorization state.",
+        "guide.step1.title": "Install the app",
+        "guide.step1.body": "Download the DMG, open it, and drag AirTranslate.app into Applications.",
+        "guide.step2.title": "Open it the first time",
+        "guide.step2.body": "The current open-source build is ad-hoc signed and not yet notarized. If macOS warns about an unidentified developer, Control-click or right-click the app, choose Open, then choose Open again.",
+        "guide.step3.title": "Grant permissions",
+        "guide.step3.body": "Allow Screen Recording, System Audio Recording, and Speech Recognition. Screen Recording is needed for the system-audio capture path; AirTranslate does not save screen frames as recordings.",
+        "guide.step4.title": "Download Apple language packs",
+        "guide.step4.body": "For Apple Mode, open System Settings, go to General > Language & Region > Translation Languages, then download the source and target languages you plan to use.",
+        "modes.title": "Choose the processing mode that fits the moment.",
+        "modes.body": "The main sidebar keeps the common choices close. Detailed GPT model settings, API key entry, transcript polish, and voice output live in the settings modal.",
+        "table.mode": "Mode",
+        "table.best": "Best for",
+        "table.behavior": "How it behaves",
+        "mode.apple.title": "Apple Mode",
+        "mode.apple.best": "Local-first transcription and translation.",
+        "mode.apple.body": "Uses Apple Speech and Apple Translation for the selected language pair. Source-language auto-detect is currently paused while language switching is made safer.",
+        "mode.gpt.title": "GPT Mode",
+        "mode.gpt.best": "Realtime model-powered transcription or translation.",
+        "mode.gpt.body": "Uses OpenAI realtime models only after you provide your own API key. Keys are saved in macOS Keychain.",
+        "mode.transcribe.title": "Transcribe Only",
+        "mode.transcribe.best": "Source captions without translation.",
+        "mode.transcribe.body": "Records source-language captions when you only need the original transcript.",
+        "mode.direct.title": "Realtime Translation Only",
+        "mode.direct.best": "A direct translated stream.",
+        "mode.direct.body": "Uses the realtime translation model path when you want the model to produce translated output directly.",
+        "privacy.title": "Privacy and local files are explicit.",
+        "privacy.body": "AirTranslate does not ship with a backend account system. The app keeps ownership clear: Apple Mode uses macOS frameworks, OpenAI calls happen only for GPT-powered modes, and saved transcripts are plain text files on your Mac.",
+        "privacy.one.title": "No bundled API keys",
+        "privacy.one.body": "OpenAI API keys are never hardcoded, committed, or included in release packages. You enter your own key only when you want GPT mode.",
+        "privacy.two.title": "Keychain storage",
+        "privacy.two.body": "When saved, the OpenAI API key is stored in macOS Keychain with device-local accessibility settings.",
+        "privacy.three.title": "Plain text history",
+        "privacy.three.body": "Saved transcripts live under Application Support as normal text files, including separate original and translation files when both are saved.",
+        "download.title": "Download the latest open-source build.",
+        "download.body": "The DMG is the easiest install path for macOS users. The source code, build scripts, release materials, license, and notice files remain available in the GitHub repository.",
+        "download.primary": "Download AirTranslate.dmg",
+        "download.secondary": "All release files",
+        "footer.license": "AirTranslate is an independent open-source project under the Apache License 2.0.",
+        "footer.docs": "Docs",
+        "footer.ko": "Korean README"
+      },
+      ko: {
+        "meta.title": "AirTranslate - Mac 실시간 자막 및 번역",
+        "meta.description": "AirTranslate는 Mac 시스템 오디오를 실시간으로 기록하고 번역하며 회의, 강의, 영상, 스트림을 플로팅 자막으로 보여줍니다.",
+        "nav.features": "기능",
+        "nav.guide": "안내",
+        "nav.modes": "모드",
+        "nav.privacy": "개인정보",
+        "nav.download": "다운로드",
+        "hero.lead": "Mac에서 재생 중인 소리를 실시간 자막과 번역으로 바로 보여줍니다.",
+        "cta.download": "DMG 다운로드",
+        "cta.github": "GitHub 보기",
+        "facts.open": "오픈소스",
+        "facts.apple": "Apple 기본 모드",
+        "facts.gpt": "선택형 GPT 모드",
+        "features.title": "회의, 강의, 영상, 스트림을 읽기 좋은 자막으로 바꿉니다.",
+        "features.body": "AirTranslate는 외부 마이크로 우회하기 애매한 상황을 위해 만들어졌습니다. Mac 재생음을 직접 캡처하고, 원문과 번역을 같은 화면에서 확인할 수 있게 유지합니다.",
+        "feature.one.title": "시스템 오디오 우선",
+        "feature.one.body": "스피커 앞에 마이크를 두지 않고 ScreenCaptureKit으로 Mac 재생음을 직접 캡처합니다.",
+        "feature.two.title": "실시간 번역 작업 공간",
+        "feature.two.body": "원문과 번역을 나란히 보고, 언어를 빠르게 바꾸고, 다른 앱 위에 플로팅 자막을 유지합니다.",
+        "feature.three.title": "로컬 우선, GPT 선택",
+        "feature.three.body": "Apple Speech와 Apple Translation이 기본 경로입니다. GPT realtime 모델은 사용자가 직접 API 키를 넣고 선택했을 때만 실행됩니다.",
+        "tour.title": "작동 흐름 보기",
+        "tour.body": "세션을 시작하고 Mac에서 오디오를 재생하면, 보고 있던 콘텐츠 가까이에서 번역을 확인할 수 있습니다. 저장된 기록은 Mac의 일반 텍스트 파일로 남습니다.",
+        "local.title": "자동 언어 선택",
+        "local.body": "이 페이지는 IP 주소를 외부 위치 서비스로 보내지 않고, 브라우저 언어와 시간대를 기준으로 영어, 한국어, 일본어, 중국어 간체 중 하나를 선택합니다.",
+        "guide.title": "설치 및 설정 안내",
+        "guide.body": "AirTranslate는 캡처와 전사에 필요한 macOS 권한만 요청합니다. 개인정보 보호 권한을 바꾼 뒤에는 앱을 종료하고 다시 실행해야 새 권한 상태가 안정적으로 반영됩니다.",
+        "guide.step1.title": "앱 설치",
+        "guide.step1.body": "DMG를 내려받아 열고 AirTranslate.app을 Applications 폴더로 드래그합니다.",
+        "guide.step2.title": "처음 열기",
+        "guide.step2.body": "현재 오픈소스 빌드는 ad-hoc 서명이며 아직 notarization 배포가 아닙니다. macOS 경고가 나오면 앱을 Control-클릭 또는 오른쪽 클릭하고 열기를 선택한 뒤 다시 열기를 누르세요.",
+        "guide.step3.title": "권한 허용",
+        "guide.step3.body": "화면 기록, 시스템 오디오 녹음, 음성 인식을 허용합니다. 화면 기록 권한은 시스템 오디오 캡처 경로에 필요하며 AirTranslate는 화면 프레임을 녹화 파일로 저장하지 않습니다.",
+        "guide.step4.title": "Apple 언어팩 다운로드",
+        "guide.step4.body": "Apple 기본 모드를 쓰려면 시스템 설정 > 일반 > 언어 및 지역 > 번역 언어에서 사용할 원문과 번역 언어를 다운로드하세요.",
+        "modes.title": "상황에 맞는 처리 모드를 선택하세요.",
+        "modes.body": "메인 사이드바에는 자주 쓰는 선택만 두고, GPT 모델 세부 설정, API 키 입력, 기록 다듬기, 음성 출력은 설정 모달에서 관리합니다.",
+        "table.mode": "모드",
+        "table.best": "적합한 경우",
+        "table.behavior": "동작 방식",
+        "mode.apple.title": "Apple 기본 모드",
+        "mode.apple.best": "로컬 중심 전사와 번역.",
+        "mode.apple.body": "선택한 언어쌍에 Apple Speech와 Apple Translation을 사용합니다. 원문 언어 자동 감지는 언어 전환 안정성 개선 중이라 현재 일시 중지되어 있습니다.",
+        "mode.gpt.title": "GPT 모드",
+        "mode.gpt.best": "Realtime 모델 기반 전사 또는 번역.",
+        "mode.gpt.body": "사용자가 직접 OpenAI API 키를 넣은 뒤에만 OpenAI realtime 모델을 사용합니다. 키는 macOS Keychain에 저장됩니다.",
+        "mode.transcribe.title": "전사만",
+        "mode.transcribe.best": "번역 없이 원문 자막만 필요할 때.",
+        "mode.transcribe.body": "원문 기록만 필요할 때 소스 언어 자막을 저장합니다.",
+        "mode.direct.title": "실시간 번역만",
+        "mode.direct.best": "번역 스트림을 직접 만들고 싶을 때.",
+        "mode.direct.body": "모델이 번역 결과를 직접 생성하는 realtime translation 경로를 사용합니다.",
+        "privacy.title": "개인정보와 로컬 파일 흐름을 분명하게 유지합니다.",
+        "privacy.body": "AirTranslate에는 자체 백엔드 계정 시스템이 없습니다. Apple 기본 모드는 macOS 프레임워크를 쓰고, OpenAI 요청은 GPT 기반 모드에서만 발생하며, 저장된 기록은 Mac의 일반 텍스트 파일입니다.",
+        "privacy.one.title": "내장 API 키 없음",
+        "privacy.one.body": "OpenAI API 키는 하드코딩하거나 커밋하거나 릴리즈 패키지에 포함하지 않습니다. GPT 모드를 쓸 때 사용자가 직접 입력합니다.",
+        "privacy.two.title": "Keychain 저장",
+        "privacy.two.body": "저장한 OpenAI API 키는 기기 로컬 접근성 설정과 함께 macOS Keychain에 저장됩니다.",
+        "privacy.three.title": "일반 텍스트 기록",
+        "privacy.three.body": "저장된 기록은 Application Support 아래 일반 텍스트 파일로 남고, 원문과 번역을 함께 저장하면 파일이 분리됩니다.",
+        "download.title": "최신 오픈소스 빌드를 다운로드하세요.",
+        "download.body": "DMG는 macOS 사용자를 위한 가장 쉬운 설치 경로입니다. 소스 코드, 빌드 스크립트, 릴리즈 자료, 라이선스, NOTICE 파일은 GitHub 저장소에 공개되어 있습니다.",
+        "download.primary": "AirTranslate.dmg 다운로드",
+        "download.secondary": "전체 릴리즈 파일",
+        "footer.license": "AirTranslate는 Apache License 2.0 기반의 독립 오픈소스 프로젝트입니다.",
+        "footer.docs": "문서",
+        "footer.ko": "한국어 README"
+      },
+      ja: {
+        "meta.title": "AirTranslate - Macのリアルタイム字幕と翻訳",
+        "meta.description": "AirTranslateはMacのシステム音声をリアルタイムで文字起こしし、翻訳し、会議、講義、動画、配信をフローティング字幕で表示します。",
+        "nav.features": "機能",
+        "nav.guide": "ガイド",
+        "nav.modes": "モード",
+        "nav.privacy": "プライバシー",
+        "nav.download": "ダウンロード",
+        "hero.lead": "Macで再生中の音声を、リアルタイム字幕と翻訳として表示します。",
+        "cta.download": "DMGをダウンロード",
+        "cta.github": "GitHubを見る",
+        "facts.open": "オープンソース",
+        "facts.apple": "Appleモードが標準",
+        "facts.gpt": "任意のGPTモード",
+        "features.title": "会議、講義、動画、配信を読みやすい字幕に変換します。",
+        "features.body": "AirTranslateは、外部マイク経由では扱いにくい場面のために作られています。Macの再生音声を直接キャプチャし、原文と翻訳を見やすく表示します。",
+        "feature.one.title": "システム音声優先",
+        "feature.one.body": "スピーカーにマイクを向けず、ScreenCaptureKitでMacの再生音声を直接キャプチャします。",
+        "feature.two.title": "ライブ翻訳ワークスペース",
+        "feature.two.body": "原文と翻訳を並べて読み、言語をすばやく切り替え、他のアプリの上にフローティング字幕を表示できます。",
+        "feature.three.title": "ローカル優先、GPTは任意",
+        "feature.three.body": "Apple SpeechとApple Translationが基本経路です。GPT realtimeモデルは、ユーザーがAPIキーを入力して選択した場合のみ動作します。",
+        "tour.title": "使い方を見る",
+        "tour.body": "セッションを開始してMacで音声を再生すると、見ているコンテンツの近くで翻訳を確認できます。保存された記録はMac上の通常のテキストファイルです。",
+        "local.title": "言語を自動選択",
+        "local.body": "このページはIPアドレスを外部の位置情報サービスに送信せず、ブラウザ言語とタイムゾーンをもとに英語、韓国語、日本語、簡体字中国語から選択します。",
+        "guide.title": "セットアップガイド",
+        "guide.body": "AirTranslateはキャプチャと文字起こしに必要なmacOS権限のみを求めます。プライバシー権限を変更した後は、アプリを終了して再起動してください。",
+        "guide.step1.title": "アプリをインストール",
+        "guide.step1.body": "DMGをダウンロードして開き、AirTranslate.appをApplicationsにドラッグします。",
+        "guide.step2.title": "初回起動",
+        "guide.step2.body": "現在のオープンソースビルドはad-hoc署名で、まだnotarization済み配布ではありません。macOSの警告が出た場合は、アプリをControlクリックまたは右クリックして開くを選び、もう一度開くを選択します。",
+        "guide.step3.title": "権限を許可",
+        "guide.step3.body": "画面収録、システム音声録音、音声認識を許可します。画面収録はシステム音声キャプチャに必要ですが、AirTranslateは画面フレームを録画ファイルとして保存しません。",
+        "guide.step4.title": "Apple言語パックをダウンロード",
+        "guide.step4.body": "Appleモードを使うには、システム設定 > 一般 > 言語と地域 > 翻訳言語で、使用する原文言語と翻訳先言語をダウンロードします。",
+        "modes.title": "場面に合う処理モードを選びます。",
+        "modes.body": "メインサイドバーにはよく使う選択肢を置き、GPTモデルの詳細、APIキー入力、記録の整形、音声出力は設定モーダルで管理します。",
+        "table.mode": "モード",
+        "table.best": "向いている用途",
+        "table.behavior": "動作",
+        "mode.apple.title": "Appleモード",
+        "mode.apple.best": "ローカル中心の文字起こしと翻訳。",
+        "mode.apple.body": "選択した言語ペアにApple SpeechとApple Translationを使います。原文言語の自動検出は、言語切り替えを安全にするため現在一時停止しています。",
+        "mode.gpt.title": "GPTモード",
+        "mode.gpt.best": "Realtimeモデルによる文字起こしまたは翻訳。",
+        "mode.gpt.body": "ユーザー自身のOpenAI APIキーを入力した後にのみOpenAI realtimeモデルを使用します。キーはmacOS Keychainに保存されます。",
+        "mode.transcribe.title": "文字起こしのみ",
+        "mode.transcribe.best": "翻訳なしで原文字幕だけが必要な場合。",
+        "mode.transcribe.body": "原文の記録だけが必要な場合に、ソース言語の字幕を保存します。",
+        "mode.direct.title": "リアルタイム翻訳のみ",
+        "mode.direct.best": "翻訳ストリームを直接生成したい場合。",
+        "mode.direct.body": "モデルが翻訳結果を直接生成するrealtime translation経路を使います。",
+        "privacy.title": "プライバシーとローカルファイルを明確に扱います。",
+        "privacy.body": "AirTranslateには独自のバックエンドアカウントシステムはありません。AppleモードはmacOSフレームワークを使い、OpenAIリクエストはGPT系モードでのみ発生し、保存記録はMac上の通常のテキストファイルです。",
+        "privacy.one.title": "同梱APIキーなし",
+        "privacy.one.body": "OpenAI APIキーはハードコード、コミット、リリースパッケージへの同梱をしません。GPTモードを使うときにユーザーが入力します。",
+        "privacy.two.title": "Keychain保存",
+        "privacy.two.body": "保存したOpenAI APIキーは、デバイスローカルのアクセシビリティ設定とともにmacOS Keychainに保存されます。",
+        "privacy.three.title": "プレーンテキスト履歴",
+        "privacy.three.body": "保存された記録はApplication Support内の通常のテキストファイルで、原文と翻訳を一緒に保存する場合は別々のファイルになります。",
+        "download.title": "最新のオープンソースビルドをダウンロード。",
+        "download.body": "DMGはmacOSユーザーにとって最も簡単なインストール方法です。ソースコード、ビルドスクリプト、リリース資料、ライセンス、NOTICEファイルはGitHubリポジトリで公開されています。",
+        "download.primary": "AirTranslate.dmgをダウンロード",
+        "download.secondary": "すべてのリリースファイル",
+        "footer.license": "AirTranslateはApache License 2.0の独立したオープンソースプロジェクトです。",
+        "footer.docs": "ドキュメント",
+        "footer.ko": "韓国語README"
+      },
+      zh: {
+        "meta.title": "AirTranslate - Mac 实时字幕与翻译",
+        "meta.description": "AirTranslate 可捕获 Mac 系统音频，实时转写并翻译，为会议、课程、视频和直播显示悬浮字幕。",
+        "nav.features": "功能",
+        "nav.guide": "指南",
+        "nav.modes": "模式",
+        "nav.privacy": "隐私",
+        "nav.download": "下载",
+        "hero.lead": "将 Mac 正在播放的音频实时显示为字幕和翻译。",
+        "cta.download": "下载 DMG",
+        "cta.github": "查看 GitHub",
+        "facts.open": "开源",
+        "facts.apple": "默认 Apple 模式",
+        "facts.gpt": "可选 GPT 模式",
+        "features.title": "把会议、课程、视频和直播变成易读字幕。",
+        "features.body": "AirTranslate 适合不方便通过外部麦克风转录的场景。它直接捕获 Mac 播放音频，并让原文和译文保持可见。",
+        "feature.one.title": "优先系统音频",
+        "feature.one.body": "无需把麦克风对准扬声器，直接通过 ScreenCaptureKit 捕获 Mac 播放音频。",
+        "feature.two.title": "实时翻译工作区",
+        "feature.two.body": "并排阅读原文和译文，快速切换语言，并在其他应用上方保持悬浮字幕。",
+        "feature.three.title": "本地优先，GPT 可选",
+        "feature.three.body": "Apple Speech 和 Apple Translation 是基础路径。只有在你选择并提供自己的 API key 后，GPT realtime 模型才会运行。",
+        "tour.title": "查看工作流程",
+        "tour.body": "开始会话并在 Mac 上播放音频后，就能在当前内容附近查看翻译。保存的记录会作为普通文本文件留在 Mac 上。",
+        "local.title": "自动选择语言",
+        "local.body": "此页面不会把你的 IP 地址发送给外部定位服务，而是根据浏览器语言和时区，在英语、韩语、日语和简体中文之间选择。",
+        "guide.title": "安装指南",
+        "guide.body": "AirTranslate 只请求捕获和转写所需的 macOS 权限。更改隐私权限后，请退出并重新打开应用，让签名后的应用包获得新的授权状态。",
+        "guide.step1.title": "安装应用",
+        "guide.step1.body": "下载并打开 DMG，然后把 AirTranslate.app 拖到 Applications 文件夹。",
+        "guide.step2.title": "首次打开",
+        "guide.step2.body": "当前开源构建是 ad-hoc 签名，尚未完成 notarization。如果 macOS 提示无法验证开发者，请按住 Control 或右键点击应用，选择打开，然后再次选择打开。",
+        "guide.step3.title": "授予权限",
+        "guide.step3.body": "允许屏幕录制、系统音频录制和语音识别。屏幕录制权限用于系统音频捕获路径，AirTranslate 不会把屏幕画面保存成录像文件。",
+        "guide.step4.title": "下载 Apple 语言包",
+        "guide.step4.body": "使用 Apple 模式前，请在系统设置 > 通用 > 语言与地区 > 翻译语言中下载需要的源语言和目标语言。",
+        "modes.title": "选择适合当前场景的处理模式。",
+        "modes.body": "主侧边栏保留常用选择。GPT 模型细节、API key 输入、记录润色和语音输出在设置弹窗中管理。",
+        "table.mode": "模式",
+        "table.best": "适合场景",
+        "table.behavior": "行为",
+        "mode.apple.title": "Apple 模式",
+        "mode.apple.best": "本地优先的转写和翻译。",
+        "mode.apple.body": "对选定语言对使用 Apple Speech 和 Apple Translation。源语言自动检测目前暂停，以便改进语言切换安全性。",
+        "mode.gpt.title": "GPT 模式",
+        "mode.gpt.best": "由 Realtime 模型驱动的转写或翻译。",
+        "mode.gpt.body": "只有在你提供自己的 OpenAI API key 后才使用 OpenAI realtime 模型。Key 会保存在 macOS Keychain 中。",
+        "mode.transcribe.title": "仅转写",
+        "mode.transcribe.best": "只需要原文字幕、不需要翻译时。",
+        "mode.transcribe.body": "当你只需要原始记录时，保存源语言字幕。",
+        "mode.direct.title": "仅实时翻译",
+        "mode.direct.best": "希望直接生成翻译流时。",
+        "mode.direct.body": "使用由模型直接生成译文的 realtime translation 路径。",
+        "privacy.title": "清楚处理隐私和本地文件。",
+        "privacy.body": "AirTranslate 不包含自己的后端账号系统。Apple 模式使用 macOS 框架，OpenAI 请求只在 GPT 模式中发生，保存的记录是 Mac 上的普通文本文件。",
+        "privacy.one.title": "不内置 API key",
+        "privacy.one.body": "OpenAI API key 不会硬编码、提交到仓库或包含在发布包中。只有在使用 GPT 模式时由用户输入。",
+        "privacy.two.title": "Keychain 存储",
+        "privacy.two.body": "保存后的 OpenAI API key 会存储在 macOS Keychain 中，并使用设备本地访问设置。",
+        "privacy.three.title": "纯文本历史",
+        "privacy.three.body": "保存的记录位于 Application Support 下的普通文本文件中，同时保存原文和译文时会拆分为独立文件。",
+        "download.title": "下载最新开源构建。",
+        "download.body": "DMG 是 macOS 用户最简单的安装方式。源代码、构建脚本、发布材料、许可证和 NOTICE 文件都保留在 GitHub 仓库中。",
+        "download.primary": "下载 AirTranslate.dmg",
+        "download.secondary": "全部发布文件",
+        "footer.license": "AirTranslate 是基于 Apache License 2.0 的独立开源项目。",
+        "footer.docs": "文档",
+        "footer.ko": "韩语 README"
+      }
+    };
+
+    function normalizeLanguage(value) {
+      const language = String(value || "").toLowerCase();
+      if (language.startsWith("ko")) return "ko";
+      if (language.startsWith("ja")) return "ja";
+      if (language.startsWith("zh")) return "zh";
+      return "en";
+    }
+
+    function languageFromTimeZone() {
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+      const match = timeZoneLanguageHints.find(([pattern]) => pattern.test(timeZone));
+      return match ? match[1] : "";
+    }
+
+    function getInitialLanguage() {
+      const params = new URLSearchParams(window.location.search);
+      const requested = normalizeLanguage(params.get("lang"));
+      if (params.has("lang") && supportedLanguages.includes(requested)) return requested;
+
+      const saved = normalizeLanguage(window.localStorage.getItem("airtranslate-language"));
+      if (window.localStorage.getItem("airtranslate-language") && supportedLanguages.includes(saved)) return saved;
+
+      const browserLanguages = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language];
+      const browserMatch = browserLanguages.map(normalizeLanguage).find((lang) => supportedLanguages.includes(lang) && lang !== "en");
+      if (browserMatch) return browserMatch;
+
+      return languageFromTimeZone() || "en";
+    }
+
+    function setLanguage(lang, persist = true) {
+      const selected = supportedLanguages.includes(lang) ? lang : "en";
+      document.documentElement.lang = selected === "zh" ? "zh-CN" : selected;
+      document.title = copy[selected]["meta.title"];
+      const description = document.querySelector("meta[name='description']");
+      if (description) description.setAttribute("content", copy[selected]["meta.description"]);
+
+      document.querySelectorAll("[data-i18n]").forEach((node) => {
+        const key = node.getAttribute("data-i18n");
+        if (copy[selected][key]) node.textContent = copy[selected][key];
+      });
+
+      document.querySelectorAll("[data-lang-button]").forEach((button) => {
+        const active = button.getAttribute("data-lang-button") === selected;
+        button.setAttribute("aria-pressed", String(active));
+      });
+
+      if (persist) window.localStorage.setItem("airtranslate-language", selected);
+    }
+
+    document.querySelectorAll("[data-lang-button]").forEach((button) => {
+      button.addEventListener("click", () => setLanguage(button.getAttribute("data-lang-button")));
+    });
+
+    setLanguage(getInitialLanguage(), false);
+  </script>
+</body>
+</html>

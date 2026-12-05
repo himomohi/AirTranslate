@@ -68,11 +68,13 @@ rm -f \
 # 배포본은 ad-hoc 서명에서도 라이브러리 검증을 유지하도록 정적으로 링크한다.
 bash "$SCRIPT_DIR/build_static_llama.sh" "$BUILD_DIR/static-llama"
 export AIRTRANSLATE_STATIC_LLAMA=1
-SWIFT_BUILD_ARGS=(-c release --scratch-path "$ROOT_DIR/.build/airtranslate-release")
+SWIFT_SCRATCH_PATH="$ROOT_DIR/.build/airtranslate-release"
+SWIFT_BUILD_ARGS=(-c release --scratch-path "$SWIFT_SCRATCH_PATH" -Xcxx "-ffile-prefix-map=$ROOT_DIR/=./")
 swift build "${SWIFT_BUILD_ARGS[@]}"
 BUILD_BINARY="$(swift build "${SWIFT_BUILD_ARGS[@]}" --show-bin-path)/$APP_NAME"
 
 install -m 755 "$BUILD_BINARY" "$APP_BINARY"
+bash "$SCRIPT_DIR/embed_local_speech.sh" "$APP_BUNDLE" "$BUILD_BINARY" "$SWIFT_SCRATCH_PATH"
 # 배포 실행 파일의 디버그 심볼을 제거한 뒤 서명한다.
 /usr/bin/strip -S "$APP_BINARY"
 if ! /usr/bin/otool -L "$APP_BINARY" | /usr/bin/awk 'NR > 1 && $1 !~ /^\/(System\/Library|usr\/lib)\// { exit 1 }'; then

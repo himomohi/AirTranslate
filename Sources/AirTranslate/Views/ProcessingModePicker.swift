@@ -141,6 +141,13 @@ struct ProcessingModePicker: View {
                             .accessibilityValue(session.speechSynthesisModel.title)
                             .accessibilityIdentifier("mainSpeechSynthesisModelPicker")
                         }
+                        if session.speechSynthesisModel == .omniVoice, !session.isOmniVoiceInstalled {
+                            OmniVoiceDownloadButton(session: session)
+                                .disabled(session.isRunning || session.isStarting)
+                            if let error = session.omniVoiceInstallationError {
+                                Text(error).foregroundStyle(.secondary)
+                            }
+                        }
                         if session.speechSynthesisModel.isMAIVoice && !session.hasOpenRouterAPIKey {
                             Button(MAIVoiceCopy.configure) {
                                 session.requestedSettingsCategoryID = "apiKeys"
@@ -559,10 +566,10 @@ private enum ModePickerCopy {
     static let qwenDedicatedTranslation = AppText.localized(english: "Dedicated realtime translation", korean: "실시간 번역 전용", japanese: "リアルタイム翻訳専用", chineseSimplified: "专用实时翻译")
     static let qwenPromptedVoiceConversation = AppText.localized(english: "Voice conversation · app translation instructions", korean: "음성 대화 · 앱 번역 지시 적용", japanese: "音声会話 · アプリの翻訳指示を適用", chineseSimplified: "语音对话 · 应用翻译指令")
     static let speechModelAvailabilityDetail = AppText.localized(
-        english: "Choose how AirTranslate reads translated text in its Apple or local Hy-MT2 text translation workflow, including text transcribed by STT providers: Apple system speech, Gemini TTS, or MAI Voice through OpenRouter. Realtime speech-translation providers use their own audio output.",
-        korean: "Apple 또는 로컬 Hy-MT2로 텍스트를 번역하는 흐름(전사 제공자의 결과를 번역하는 경우 포함)에서 번역문을 읽을 음성을 선택합니다(Apple 시스템 음성, Gemini TTS 또는 OpenRouter의 MAI Voice). 실시간 음성 번역 제공자는 자체 오디오 출력을 사용합니다.",
-        japanese: "AppleまたはローカルHy-MT2でテキストを翻訳するフロー（音声認識プロバイダーの文字起こし結果を翻訳する場合を含む）で読み上げる音声を選択します（Appleシステム音声、Gemini TTS または OpenRouter の MAI Voice）。リアルタイム音声翻訳プロバイダーは独自の音声出力を使用します。",
-        chineseSimplified: "选择在 Apple 或本地 Hy-MT2 文本翻译流程中朗读译文的语音，也包括翻译语音识别提供方转写出的文本（Apple 系统语音、Gemini TTS 或 OpenRouter 的 MAI Voice）。实时语音翻译提供方使用自己的音频输出。"
+        english: "Choose the voice for translated text. Realtime speech-translation providers use their own audio output.",
+        korean: "번역문을 읽을 음성을 선택합니다. 실시간 음성 번역 제공자는 자체 오디오 출력을 사용합니다.",
+        japanese: "翻訳文を読み上げる音声を選択します。リアルタイム音声翻訳プロバイダーは独自の音声出力を使用します。",
+        chineseSimplified: "选择朗读译文的语音。实时语音翻译提供方使用自己的音频输出。"
     )
     static let keyRequired = AppText.localized(english: "API key required", korean: "API 키 필요", japanese: "APIキーが必要", chineseSimplified: "需要 API 密钥")
     static let keySaved = AppText.localized(english: "API key saved", korean: "API 키 저장됨", japanese: "APIキー保存済み", chineseSimplified: "API 密钥已保存")

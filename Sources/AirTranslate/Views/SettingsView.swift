@@ -645,6 +645,25 @@ struct SettingsView: View {
                 }
                 .disabled(isSessionConfigurationLocked)
 
+                if session.speechSynthesisModel == .omniVoice {
+                    SettingsControlRow(
+                        title: "OmniVoice",
+                        detail: OmniVoiceCopy.detail,
+                        systemImage: "waveform"
+                    ) {
+                        if session.isOmniVoiceInstalled {
+                            Image(systemName: "checkmark.circle.fill")
+                                .accessibilityLabel(OmniVoiceCopy.installed)
+                        } else {
+                            OmniVoiceDownloadButton(session: session)
+                                .disabled(isSessionConfigurationLocked)
+                        }
+                    }
+                    if let error = session.omniVoiceInstallationError {
+                        SettingsNoticeRow(text: error, systemImage: "exclamationmark.circle")
+                    }
+                }
+
                 if session.speechSynthesisModel.isMAIVoice {
                     SettingsControlRow(title: MAIVoiceCopy.voice, detail: MAIVoiceCopy.detail, systemImage: "person.wave.2") {
                         Picker(MAIVoiceCopy.voice, selection: lockedSessionConfigurationBinding($session.maiVoiceName)) {
@@ -1738,10 +1757,10 @@ enum SettingsCopy {
         chineseSimplified: "译文语音模型"
     )
     static let translatedSpeechModelDetail = AppText.localized(
-        english: "Choose how AirTranslate reads translated text in its Apple or local Hy-MT2 text translation workflow, including text transcribed by STT providers: Apple system speech, Gemini 3.8 Flash / Flash-Lite TTS, or MAI Voice 2.1 / Flash through OpenRouter. Realtime speech-translation providers use their own audio output.",
-        korean: "Apple 또는 로컬 Hy-MT2로 텍스트를 번역하는 흐름(전사 제공자의 결과를 번역하는 경우 포함)에서 번역문을 읽을 음성을 선택합니다(Apple 시스템 음성, Gemini 3.8 Flash·Flash-Lite TTS 또는 OpenRouter의 MAI Voice 2.1·Flash). 실시간 음성 번역 제공자는 자체 오디오 출력을 사용합니다.",
-        japanese: "AppleまたはローカルHy-MT2でテキストを翻訳するフロー（音声認識プロバイダーの文字起こし結果を翻訳する場合を含む）で読み上げる音声を選択します（Appleシステム音声、Gemini 3.8 Flash / Flash-Lite TTS または OpenRouter の MAI Voice 2.1 / Flash）。リアルタイム音声翻訳プロバイダーは独自の音声出力を使用します。",
-        chineseSimplified: "选择在 Apple 或本地 Hy-MT2 文本翻译流程中朗读译文的语音，也包括翻译语音识别提供方转写出的文本（Apple 系统语音、Gemini 3.8 Flash / Flash-Lite TTS 或 OpenRouter 的 MAI Voice 2.1 / Flash）。实时语音翻译提供方使用自己的音频输出。"
+        english: "Choose the voice for translated text. Realtime speech-translation providers use their own audio output.",
+        korean: "번역문을 읽을 음성을 선택합니다. 실시간 음성 번역 제공자는 자체 오디오 출력을 사용합니다.",
+        japanese: "翻訳文を読み上げる音声を選択します。リアルタイム音声翻訳プロバイダーは独自の音声出力を使用します。",
+        chineseSimplified: "选择朗读译文的语音。实时语音翻译提供方使用自己的音频输出。"
     )
     static let liveTranslationVolume = AppText.localized(
         english: "Volume",
