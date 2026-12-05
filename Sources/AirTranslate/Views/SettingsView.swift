@@ -1,4 +1,5 @@
 import AppKit
+import AVFAudio
 import SwiftUI
 
 struct SettingsView: View {
@@ -70,10 +71,8 @@ struct SettingsView: View {
     @ViewBuilder
     private var selectedContent: some View {
         switch selectedCategory.wrappedValue {
-        case .general:
-            generalSettings
-            SettingsGroup(title: SettingsCopy.shortcuts) { ReadScreenShortcutRow() }
-            SettingsGroup(title: AppText.readScreenText) {
+        case .readScreenText:
+            SettingsGroup(title: SettingsCopy.screenTextOptions) {
                 SettingsToggleRow(
                     title: AppText.screenTextUsesGeminiLive,
                     detail: AppText.screenTextUsesGeminiLiveDetail,
@@ -81,6 +80,51 @@ struct SettingsView: View {
                     detailLineLimit: nil,
                     isOn: $session.screenTextUsesGeminiLive
                 )
+                if session.screenTextUsesGeminiLive {
+                    if !session.hasGeminiAPIKey {
+                        SettingsNoticeActionRow(
+                            text: AppText.geminiAPIKeyMissing,
+                            systemImage: "key",
+                            actionTitle: SettingsCopy.enterGeminiAPIKey
+                        ) {
+                            session.requestedAPIKeyProvider = .gemini
+                            selectedCategory.wrappedValue = .apiKeys
+                        }
+                    }
+                    SettingsControlRow(
+                        title: SettingsCopy.geminiLiveVoice,
+                        detail: AppText.screenTextGeminiVoiceDetail,
+                        systemImage: "person.wave.2"
+                    ) {
+                        Picker(SettingsCopy.geminiLiveVoice, selection: $session.screenTextGeminiVoice) {
+                            ForEach(GeminiTranslationModel.presetVoiceNames, id: \.self) { voice in
+                                Text(voice).tag(voice)
+                            }
+                        }
+                        .labelsHidden()
+                        .pickerStyle(.menu)
+                        .accessibilityLabel(SettingsCopy.geminiLiveVoice)
+                        .accessibilityIdentifier("screenTextGeminiVoicePicker")
+                    }
+                    screenTextSpeedControl
+                    SettingsControlRow(
+                        title: AppText.screenTextVoiceStyle,
+                        detail: AppText.screenTextVoiceStyleDetail,
+                        systemImage: "waveform",
+                        detailLineLimit: nil
+                    ) {
+                        TextField(
+                            AppText.screenTextVoiceStyle,
+                            text: $session.screenTextGeminiVoiceStyle,
+                            prompt: Text(verbatim: "")
+                        )
+                        .textFieldStyle(.roundedBorder)
+                        .accessibilityHint(AppText.screenTextVoiceStyleDetail)
+                    }
+                }
+                if !session.screenTextReadsThroughGeminiLive, session.speechSynthesisModel == .appleSystem {
+                    screenTextAppleVoicePicker
+                }
                 SettingsToggleRow(
                     title: AppText.screenTextSubtitleColorsOnly,
                     detail: AppText.screenTextSubtitleColorsOnlyDetail,
@@ -89,6 +133,16 @@ struct SettingsView: View {
                     isOn: $session.screenTextSubtitleColorsOnly
                 )
             }
+            SettingsGroup(title: SettingsCopy.shortcuts) { ReadScreenShortcutRow() }
+        case .general:
+            Button {
+                selectedCategory.wrappedValue = .readScreenText
+            } label: {
+                Label(SettingsCopy.openReadScreenTextSettings, systemImage: SettingsCategory.readScreenText.systemImage)
+            }
+            .buttonStyle(.bordered)
+
+            generalSettings
             if session.isUsingAppleTextTranslation {
                 AppleTranslationSettingsView(session: session)
             } else {
@@ -129,6 +183,63 @@ struct SettingsView: View {
             permissionSettings
         case .info:
             infoSettings
+        }
+    }
+
+    private var screenTextSpeedControl: some View {
+        let speed = session.screenTextMaximumPlaybackRate.formatted(.number.precision(.fractionLength(1))) + "×"
+        return SettingsControlRow(
+            title: AppText.screenTextMaximumPlaybackRate,
+            detail: AppText.screenTextMaximumPlaybackRateDetail,
+            systemImage: "speedometer"
+        ) {
+            HStack(spacing: 10) {
+                Slider(
+                    value: $session.screenTextMaximumPlaybackRate,
+                    in: GeminiLiveTextInterpreter.maximumPlaybackRateRange,
+                    step: 0.1
+                )
+                .frame(width: 150)
+                .accessibilityLabel(AppText.screenTextMaximumPlaybackRate)
+                .accessibilityValue(speed)
+                .accessibilityIdentifier("screenTextMaximumPlaybackRateSlider")
+
+                Text(speed)
+                    .font(.callout.monospacedDigit().weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private var screenTextAppleVoicePicker: some View {
+        let voices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language == session.targetLanguage.id }
+        let selection = session.screenTextAppleVoiceID
+        let voicesByName = Dictionary(grouping: voices) { $0.name }
+        let preferredVoices = voicesByName.values.compactMap { variants -> AVSpeechSynthesisVoice? in
+            let selected = variants.first { $0.identifier == selection }
+            let highestQuality = variants.max { $0.quality.rawValue < $1.quality.rawValue }
+            return selected ?? highestQuality
+        }
+        let sortedVoices = preferredVoices.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        let voiceID = Binding<String> {
+            preferredVoices.contains { $0.identifier == session.screenTextAppleVoiceID }
+                ? session.screenTextAppleVoiceID : ""
+        } set: { session.screenTextAppleVoiceID = $0 }
+        return SettingsControlRow(
+            title: AppText.voiceShort,
+            detail: AppText.screenTextAppleVoiceDetail,
+            systemImage: "person.wave.2"
+        ) {
+            Picker(AppText.voiceShort, selection: voiceID) {
+                Text(AppText.systemDefaultSpeaker).tag("")
+                ForEach(sortedVoices, id: \.identifier) { voice in
+                    Text(voice.name).tag(voice.identifier)
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .accessibilityLabel(AppText.voiceShort)
         }
     }
 
@@ -1227,6 +1338,7 @@ private enum SettingsProcessingMode: String, CaseIterable, Identifiable {
 
 private enum SettingsCategory: String, CaseIterable, Hashable, Identifiable {
     case general
+    case readScreenText
     case apiKeys
     case audio
     case output
@@ -1242,6 +1354,8 @@ private enum SettingsCategory: String, CaseIterable, Hashable, Identifiable {
         switch self {
         case .general:
             SettingsCopy.general
+        case .readScreenText:
+            AppText.readScreenText
         case .apiKeys:
             SettingsCopy.apiKeys
         case .audio:
@@ -1265,6 +1379,8 @@ private enum SettingsCategory: String, CaseIterable, Hashable, Identifiable {
         switch self {
         case .general:
             SettingsCopy.generalDetail
+        case .readScreenText:
+            AppText.readScreenTextHelp
         case .apiKeys:
             SettingsCopy.apiKeysDetail
         case .audio:
@@ -1288,6 +1404,8 @@ private enum SettingsCategory: String, CaseIterable, Hashable, Identifiable {
         switch self {
         case .general:
             "slider.horizontal.3"
+        case .readScreenText:
+            "text.viewfinder"
         case .apiKeys:
             "key.fill"
         case .audio:
@@ -1320,6 +1438,15 @@ enum SettingsSegmentedControlAccess {
 
 enum SettingsCopy {
     static let general = AppText.localized(english: "General", korean: "일반")
+    static let openReadScreenTextSettings = AppText.localized(
+        english: "Open Read Screen Text Settings",
+        korean: "화면 텍스트 읽기 설정 열기",
+        japanese: "画面のテキストの読み上げ設定を開く",
+        chineseSimplified: "打开朗读屏幕文字设置"
+    )
+    static let screenTextOptions = AppText.localized(
+        english: "Reading Options", korean: "읽기 옵션", japanese: "読み上げオプション", chineseSimplified: "朗读选项"
+    )
     static let apiKeys = AppText.localized(english: "API Keys", korean: "API 키")
     static let audio = AppText.localized(english: "Audio", korean: "오디오")
     static let assets = AppText.localized(english: "Assets", korean: "자산")

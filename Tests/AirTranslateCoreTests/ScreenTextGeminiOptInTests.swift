@@ -47,6 +47,46 @@ struct ScreenTextGeminiOptInTests {
         #expect(!restoredAgain.screenTextUsesGeminiLive)
     }
 
+    @Test func screenTextVoiceSettingsPersistIndependently() throws {
+        let fixture = try ScreenTextFixture { text, _ in text }
+        defer { fixture.cleanUp() }
+        let session = fixture.session
+        #expect(session.screenTextGeminiVoice == "Kore")
+        #expect(session.screenTextGeminiVoiceStyle.isEmpty)
+        session.screenTextGeminiVoice = "Puck"
+        session.screenTextGeminiVoiceStyle = "Warm and conversational"
+        session.screenTextAppleVoiceID = "korean-voice"
+        let japanese = try #require(LanguageOption.supported.first { $0.id == "ja-JP" })
+        session.targetLanguage = japanese
+        #expect(session.screenTextAppleVoiceID.isEmpty)
+        session.screenTextAppleVoiceID = "japanese-voice"
+
+        let restored = fixture.makeSession()
+        defer { restored.prepareForTermination() }
+        #expect(restored.screenTextGeminiVoice == "Puck")
+        #expect(restored.screenTextGeminiVoiceStyle == "Warm and conversational")
+        #expect(restored.screenTextAppleVoiceID == "korean-voice")
+        #expect(!restored.screenTextUsesGeminiLive)
+        restored.targetLanguage = japanese
+        #expect(restored.screenTextAppleVoiceID == "japanese-voice")
+    }
+
+    @Test func screenTextPlaybackLimitDefaultsAndPersists() throws {
+        let fixture = try ScreenTextFixture { text, _ in text }
+        defer { fixture.cleanUp() }
+        #expect(fixture.session.screenTextMaximumPlaybackRate == 2.2)
+
+        fixture.session.screenTextMaximumPlaybackRate = 1.5
+        let restored = fixture.makeSession()
+        defer { restored.prepareForTermination() }
+        #expect(restored.screenTextMaximumPlaybackRate == 1.5)
+
+        restored.screenTextMaximumPlaybackRate = 0
+        #expect(restored.screenTextMaximumPlaybackRate == 1)
+        restored.screenTextMaximumPlaybackRate = 5
+        #expect(restored.screenTextMaximumPlaybackRate == 4)
+    }
+
     @Test func stoppingCancelsQueuedTranslations() async throws {
         let recorder = TranslationRecorder()
         let fixture = try ScreenTextFixture { text, _ in

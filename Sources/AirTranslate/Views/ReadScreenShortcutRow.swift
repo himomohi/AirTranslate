@@ -2,7 +2,6 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-/// Settings → General row for the global Read Screen Text shortcut.
 struct ReadScreenShortcutRow: View {
     @State private var shortcut = ReadScreenShortcut.shared
     @State private var invalidAttempt = false
