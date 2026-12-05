@@ -47,7 +47,7 @@ final class ScreenTextReader {
     private var regionRevision = 0
 
     init(region: CGRect, language: LanguageOption, interval: Duration = .milliseconds(100)) {
-        self.region = region.integral
+        self.region = region
         self.interval = interval
         recognitionLanguages = Self.visionLanguages(for: language)
     }
@@ -81,7 +81,6 @@ final class ScreenTextReader {
     /// Reads `region` from the next frame on. The caption tracker is kept, so text already
     /// spoken is not repeated if it is still in the new region.
     func setRegion(_ region: CGRect) {
-        let region = region.integral
         guard region != self.region else { return }
         self.region = region
         regionRevision += 1
@@ -704,12 +703,15 @@ enum ScreenTextRegion {
                       width: width, height: height)
     }
 
-    /// `region` cut to the screen holding its center (the part that can be read), then
-    /// fitted. A region wholly on one screen is unchanged.
-    static func clipped(_ region: CGRect, screens: [CGRect]) -> CGRect {
+    /// The readable part of `region` on the display holding its center, or the largest
+    /// readable intersection if the center is outside those intersections.
+    static func clipped(_ region: CGRect, screens: [CGRect]) -> CGRect? {
         let center = CGPoint(x: region.midX, y: region.midY)
-        let visible = screens.first { $0.contains(center) }.map { $0.intersection(region) } ?? region
-        return fitted(visible, screens: screens)
+        let visible = screens.map { $0.intersection(region) }.filter {
+            $0.width >= minimumSize.width && $0.height >= minimumSize.height
+        }
+        return visible.first { $0.contains(center) }
+            ?? visible.max { $0.width * $0.height < $1.width * $1.height }
     }
 
     struct Edges: OptionSet {
@@ -852,9 +854,15 @@ private final class ScreenTextRegionOutline: NSPanel {
 
     fileprivate func endDrag() {
         guard let drag else { return }
+        continueDrag()
         self.drag = nil
         hovered = nil
-        region = ScreenTextRegion.fitted(region, screens: NSScreen.screens.map(\.frame)).integral
+        let screens = NSScreen.screens.map(\.frame)
+        if drag.edges.isEmpty {
+            region = ScreenTextRegion.fitted(region, screens: screens)
+        } else {
+            region = ScreenTextRegion.clipped(region, screens: screens) ?? drag.region
+        }
         if region != drag.region { onChange?(region) }
     }
 
@@ -932,12 +940,13 @@ final class ScreenTextRegionPicker: NSWindow {
 
     private func finish(_ rect: CGRect?) {
         end()
-        guard let rect else {
+        guard let rect,
+              let region = ScreenTextRegion.clipped(convertToScreen(rect), screens: NSScreen.screens.map(\.frame))
+        else {
             onCancel?()
             return
         }
-        // Keep only the part on one display, which is all that can be read.
-        onPicked?(ScreenTextRegion.clipped(convertToScreen(rect), screens: NSScreen.screens.map(\.frame)))
+        onPicked?(region)
     }
 
     override func keyDown(with event: NSEvent) {
@@ -1006,8 +1015,8 @@ final class ScreenTextRegionPicker: NSWindow {
         }
 
         override func mouseUp(with event: NSEvent) {
-            let minimum = ScreenTextRegion.minimumSize
-            let picked = selection.flatMap { $0.width >= minimum.width && $0.height >= minimum.height ? $0 : nil }
+            current = convert(event.locationInWindow, from: nil)
+            let picked = selection
             start = nil
             current = nil
             onFinish?(picked)

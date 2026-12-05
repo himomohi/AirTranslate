@@ -1,4 +1,4 @@
-import CoreGraphics
+import AppKit
 import Foundation
 import Testing
 @testable import AirTranslate
@@ -32,6 +32,54 @@ struct ScreenTextRegionTests {
         // Wholly on one display: unchanged.
         let inside = CGRect(x: 1600, y: 100, width: 600, height: 80)
         #expect(ScreenTextRegion.clipped(inside, screens: screens) == inside)
+    }
+
+    @Test func pickedRegionNeverExtendsOutsideTheDrag() throws {
+        let offset = CGRect(x: 1440, y: 450, width: 1920, height: 1080)
+        let acrossGap = CGRect(x: 1390, y: 100, width: 200, height: 80)
+        let visible = try #require(ScreenTextRegion.clipped(acrossGap, screens: [main, offset]))
+        #expect(visible == acrossGap.intersection(main))
+
+        let sliver = CGRect(x: 1420, y: 100, width: 200, height: 80)
+        #expect(ScreenTextRegion.clipped(sliver, screens: [main, offset]) == nil)
+    }
+
+    @Test @MainActor func pickerUsesTheMouseUpLocation() throws {
+        _ = NSApplication.shared
+        let screen = try #require(NSScreen.screens.first)
+        let picker = ScreenTextRegionPicker()
+        let view = try #require(picker.contentView)
+        let expected = CGRect(x: screen.frame.minX + 100, y: screen.frame.minY + 100, width: 200, height: 60)
+        let start = picker.convertFromScreen(expected).origin
+        func event(_ type: NSEvent.EventType, dx: CGFloat, dy: CGFloat) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type, location: CGPoint(x: start.x + dx, y: start.y + dy), modifierFlags: [],
+                timestamp: 0, windowNumber: picker.windowNumber, context: nil,
+                eventNumber: 1, clickCount: 1, pressure: 0
+            ))
+        }
+        let down = try event(.leftMouseDown, dx: 0, dy: 0)
+        let drag = try event(.leftMouseDragged, dx: 250, dy: 60)
+        let up = try event(.leftMouseUp, dx: 200, dy: 60)
+        var picked: CGRect?
+        picker.onPicked = { picked = $0 }
+
+        NSCursor.crosshair.push()
+        view.mouseDown(with: down)
+        view.mouseDragged(with: drag)
+        view.mouseUp(with: up)
+
+        #expect(picked == expected)
+    }
+
+    @Test @MainActor func readerPreservesFractionalRegionEdges() {
+        let initial = CGRect(x: 100.5, y: 200.5, width: 250, height: 60)
+        let reader = ScreenTextReader(region: initial, language: .english)
+        #expect(reader.region == initial)
+
+        let moved = initial.offsetBy(dx: 37, dy: 12)
+        reader.setRegion(moved)
+        #expect(reader.region == moved)
     }
 
     @Test func resizingKeepsTheMinimumSizeAndOppositeEdge() {
