@@ -251,6 +251,39 @@ enum AppText {
         japanese: "既定はオフで、画面のテキストの読み上げには Apple の翻訳と選択した音声を使います。オンにして Gemini API キーが保存されている場合、選択した領域で認識したテキストと前後の字幕の文脈が Google に送信されます。",
         chineseSimplified: "默认关闭：朗读屏幕文字使用 Apple 翻译和所选语音。开启且已保存 Gemini API 密钥时，所选区域中识别的文字及其前后的字幕上下文会发送给 Google。"
     )
+    static let screenTextAppleVoiceDetail = localized(
+        english: "Choose a macOS voice for the subtitle output language.",
+        korean: "자막 출력 언어에 사용할 macOS 음성을 선택하세요.",
+        japanese: "字幕の出力言語に使う macOS の音声を選びます。",
+        chineseSimplified: "为字幕输出语言选择一个 macOS 语音。"
+    )
+    static let screenTextGeminiVoiceDetail = localized(
+        english: "Choose the voice for your next Read Screen Text session.",
+        korean: "다음 화면 텍스트 읽기 세션에 사용할 음성을 선택하세요.",
+        japanese: "次回の画面テキスト読み上げに使う音声を選びます。",
+        chineseSimplified: "选择下次朗读屏幕文字时使用的语音。"
+    )
+    static let screenTextMaximumPlaybackRate = localized(
+        english: "Maximum Playback Speed",
+        korean: "최대 재생 속도",
+        japanese: "最大再生速度",
+        chineseSimplified: "最高播放速度"
+    )
+    static let screenTextMaximumPlaybackRateDetail = localized(
+        english: "Limit how fast Gemini Live can play speech when it falls behind the subtitles.",
+        korean: "Gemini Live 음성이 자막보다 늦어질 때 빨라질 수 있는 최대 속도를 설정합니다.",
+        japanese: "Gemini Liveの音声が字幕より遅れたときの最大再生速度を設定します。",
+        chineseSimplified: "限制 Gemini Live 语音落后于字幕时的最高播放速度。"
+    )
+    static let screenTextVoiceStyle = localized(
+        english: "Voice Style", korean: "음성 스타일", japanese: "話し方", chineseSimplified: "朗读风格"
+    )
+    static let screenTextVoiceStyleDetail = localized(
+        english: "Describe the delivery for your next session, such as “warm and conversational.” Leave blank for the default.",
+        korean: "다음 세션의 말투를 입력하세요. 예를 들어 ‘따뜻하고 자연스러운 대화체’라고 입력하거나 기본값을 쓰려면 비워 두세요.",
+        japanese: "次回の話し方を「温かく自然な会話調」などと指定します。空欄の場合は既定の話し方になります。",
+        chineseSimplified: "描述下次朗读的语气，例如“温暖自然，像在聊天”。留空则使用默认风格。"
+    )
     static let screenTextSubtitleColorsOnly = localized(
         english: "Only Read White or Yellow Subtitles", korean: "흰색 또는 노란색 자막만 읽기",
         japanese: "白または黄色の字幕だけを読む", chineseSimplified: "只读取白色或黄色字幕"

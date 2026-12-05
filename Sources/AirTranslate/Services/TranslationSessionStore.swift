@@ -98,6 +98,10 @@ private enum SettingsKey {
     static let appleTranslationQuality = "appleTranslationQuality"
     static let appleFastCaptionsEnabled = "appleFastCaptionsEnabled"
     static let screenTextUsesGeminiLive = "screenTextUsesGeminiLive"
+    static let screenTextGeminiVoice = "screenTextGeminiVoice"
+    static let screenTextGeminiVoiceStyle = "screenTextGeminiVoiceStyle"
+    static let screenTextMaximumPlaybackRate = "screenTextMaximumPlaybackRate"
+    static let screenTextAppleVoiceIDs = "screenTextAppleVoiceIDs"
     static let screenTextSubtitleColorsOnly = "screenTextSubtitleColorsOnly"
     static let appleProtectedTermsText = "appleProtectedTermsText"
     static let isJevSelectionEnabled = "isJevSelectionEnabled"
@@ -146,6 +150,10 @@ private enum SettingsKey {
         appleTranslationQuality,
         appleFastCaptionsEnabled,
         screenTextUsesGeminiLive,
+        screenTextGeminiVoice,
+        screenTextGeminiVoiceStyle,
+        screenTextMaximumPlaybackRate,
+        screenTextAppleVoiceIDs,
         screenTextSubtitleColorsOnly,
         appleProtectedTermsText,
         isJevSelectionEnabled,
@@ -639,6 +647,40 @@ final class TranslationSessionStore {
         didSet {
             guard screenTextUsesGeminiLive != oldValue else { return }
             settingsDefaults.set(screenTextUsesGeminiLive, forKey: SettingsKey.screenTextUsesGeminiLive)
+        }
+    }
+    var screenTextGeminiVoice = GeminiLiveTextInterpreter.Configuration.defaultVoice {
+        didSet {
+            guard screenTextGeminiVoice != oldValue else { return }
+            settingsDefaults.set(screenTextGeminiVoice, forKey: SettingsKey.screenTextGeminiVoice)
+        }
+    }
+    var screenTextGeminiVoiceStyle = "" {
+        didSet {
+            guard screenTextGeminiVoiceStyle != oldValue else { return }
+            settingsDefaults.set(screenTextGeminiVoiceStyle, forKey: SettingsKey.screenTextGeminiVoiceStyle)
+        }
+    }
+    var screenTextMaximumPlaybackRate = GeminiLiveTextInterpreter.maxRate {
+        didSet {
+            let range = GeminiLiveTextInterpreter.maximumPlaybackRateRange
+            let rate = screenTextMaximumPlaybackRate.isFinite
+                ? min(max(screenTextMaximumPlaybackRate, range.lowerBound), range.upperBound)
+                : GeminiLiveTextInterpreter.maxRate
+            if screenTextMaximumPlaybackRate != rate {
+                screenTextMaximumPlaybackRate = rate
+            }
+            guard rate != oldValue else { return }
+            settingsDefaults.set(rate, forKey: SettingsKey.screenTextMaximumPlaybackRate)
+            screenTextInterpreter?.setMaximumPlaybackRate(rate)
+        }
+    }
+    private var screenTextAppleVoiceIDs: [String: String] = [:]
+    var screenTextAppleVoiceID: String {
+        get { screenTextAppleVoiceIDs[targetLanguage.id] ?? "" }
+        set {
+            screenTextAppleVoiceIDs[targetLanguage.id] = newValue.isEmpty ? nil : newValue
+            settingsDefaults.set(screenTextAppleVoiceIDs, forKey: SettingsKey.screenTextAppleVoiceIDs)
         }
     }
     /// Read Screen Text reads only white or yellow text, skipping other text on screen.
@@ -2099,7 +2141,13 @@ final class TranslationSessionStore {
         statusMessage = AppText.readingScreenText
         if screenTextReadsThroughGeminiLive {
             let interpreter = GeminiLiveTextInterpreter(
-                configuration: .init(sourceLanguage: sourceLanguage.title, targetLanguage: targetLanguage.title),
+                configuration: .init(
+                    voice: screenTextGeminiVoice,
+                    voiceStyle: screenTextGeminiVoiceStyle,
+                    maximumPlaybackRate: screenTextMaximumPlaybackRate,
+                    sourceLanguage: sourceLanguage.title,
+                    targetLanguage: targetLanguage.title
+                ),
                 audio: screenTextAudioOutput
             )
             screenTextAudioOutput.setVolume(translatedVoiceVolume)
@@ -2210,7 +2258,7 @@ final class TranslationSessionStore {
             guard isCurrentScreenTextSession(generation) else { return }
             showScreenTextTranslation(translated, lineID: line.id)
             statusMessage = AppText.readingScreenText
-            speak(translated)
+            speak(translated, appleVoiceID: screenTextAppleVoiceID)
         }
     }
 
@@ -5318,6 +5366,15 @@ final class TranslationSessionStore {
         if defaults.object(forKey: SettingsKey.screenTextUsesGeminiLive) != nil {
             screenTextUsesGeminiLive = defaults.bool(forKey: SettingsKey.screenTextUsesGeminiLive)
         }
+        if let voice = defaults.string(forKey: SettingsKey.screenTextGeminiVoice),
+           GeminiTranslationModel.presetVoiceNames.contains(voice) {
+            screenTextGeminiVoice = voice
+        }
+        screenTextGeminiVoiceStyle = defaults.string(forKey: SettingsKey.screenTextGeminiVoiceStyle) ?? ""
+        if let rate = defaults.object(forKey: SettingsKey.screenTextMaximumPlaybackRate) as? NSNumber {
+            screenTextMaximumPlaybackRate = rate.floatValue
+        }
+        screenTextAppleVoiceIDs = defaults.dictionary(forKey: SettingsKey.screenTextAppleVoiceIDs) as? [String: String] ?? [:]
         screenTextSubtitleColorsOnly = defaults.bool(forKey: SettingsKey.screenTextSubtitleColorsOnly)
         appleProtectedTermsText = String((defaults.string(forKey: SettingsKey.appleProtectedTermsText) ?? "").prefix(8_000))
         isJevSelectionEnabled = defaults.bool(forKey: SettingsKey.isJevSelectionEnabled)
@@ -9478,11 +9535,11 @@ final class TranslationSessionStore {
         (isUsingAppleSourceAutoDetection ? recognizedLanguage : sourceLanguage, targetLanguage)
     }
 
-    private func speak(_ text: String) {
+    private func speak(_ text: String, appleVoiceID: String = "") {
         guard !text.isEmpty, !isMeetingMicLane else { return }
         switch speechSynthesisModel {
         case .appleSystem:
-            speechOutput.speak(text, language: targetLanguage)
+            speechOutput.speak(text, language: targetLanguage, voiceID: appleVoiceID)
         case .gemini38Flash, .gemini38FlashLite:
             geminiSpeechOutput.speak(text, model: speechSynthesisModel)
         case .maiVoice21, .maiVoice21Flash:

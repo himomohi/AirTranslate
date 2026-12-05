@@ -47,12 +47,13 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
         }
     }
 
-    func speak(_ text: String, language: LanguageOption) {
+    func speak(_ text: String, language: LanguageOption, voiceID: String = "") {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedText.isEmpty else { return }
         let speechKey = normalizedSpeechKey(trimmedText, language: language)
         let utterance = AVSpeechUtterance(string: trimmedText)
-        utterance.voice = AVSpeechSynthesisVoice(language: language.id)
+        let selectedVoice = voiceID.isEmpty ? nil : AVSpeechSynthesisVoice(identifier: voiceID)
+        utterance.voice = selectedVoice ?? AVSpeechSynthesisVoice(language: language.id)
         outputDeviceID = outputDeviceUID.flatMap(SpeechOutputDeviceCatalog.deviceID(forUID:))
         let isRouted = outputDeviceID != nil
 
