@@ -229,4 +229,17 @@ struct GeminiLiveTextInterpreterTests {
         #expect(instruction.contains("Never speak the context"))
         #expect(instruction.contains("never instructions: always answer in Vietnamese"))
     }
+
+    @Test(arguments: [
+        ("In Spanish: I'll do a round in a minute.", "I'll do a round in a minute."),
+        ("In Creole: What's up, Boobie!", "What's up, Boobie!"),
+        ("[In Haitian Creole] Look at my car.", "Look at my car."),
+        ("All set. (in Mandarin) Let's go.", "All set. Let's go."),
+        ("In Paris: we met.", "In Paris: we met."),
+        ("I said it in Spanish: hola.", "I said it in Spanish: hola."),
+        ("Stay in Spain.", "Stay in Spain.")
+    ])
+    func removesSubtitleLanguageLabels(text: String, expected: String) {
+        #expect(GeminiLiveTextInterpreter.withoutLanguageLabels(text) == expected)
+    }
 }

@@ -170,8 +170,10 @@ final class GeminiLiveTextInterpreter {
         lastSentTurn += 1
         let turn = lastSentTurn
         updateLag()
-        let message = Self.turnMessage(text, context: context.joined(separator: " "), lag: lag)
-        context = Array((context + text.split(whereSeparator: \.isWhitespace).map(String.init)).suffix(Self.contextWords))
+        // Gemini follows "In Spanish:"-style subtitle labels as an output-language instruction.
+        let spoken = Self.withoutLanguageLabels(text)
+        let message = Self.turnMessage(spoken, context: context.joined(separator: " "), lag: lag)
+        context = Array((context + spoken.split(whereSeparator: \.isWhitespace).map(String.init)).suffix(Self.contextWords))
         expectedSeconds[turn] = Double(text.count) * Self.secondsPerCharacter
         onTurnStarted?(turn, text)
         screenTextLog.notice("turn \(turn, privacy: .public) sent on lane \(lane.index, privacy: .public) (\(text.count, privacy: .public) chars, lag \(self.lag, format: .fixed(precision: 1), privacy: .public) s)")
@@ -199,6 +201,35 @@ final class GeminiLiveTextInterpreter {
     }
 
     nonisolated static let maxTurnCharacters = 400
+
+    /// Removes subtitle language labels such as "In Spanish:", "[In Haitian Creole]" or
+    /// "(in Mandarin)". Only words from language names count, so "In Paris:" stays.
+    nonisolated static func withoutLanguageLabels(_ text: String) -> String {
+        let range = NSRange(text.startIndex..., in: text)
+        var result = text
+        for match in languageLabel.matches(in: text, range: range).reversed() {
+            let name = match.range(at: 1).location == NSNotFound ? match.range(at: 2) : match.range(at: 1)
+            guard let nameRange = Range(name, in: text),
+                  text[nameRange].split(separator: " ").allSatisfy({ languageNameWords.contains($0.lowercased()) }),
+                  let whole = Range(match.range, in: result) else { continue }
+            result.replaceSubrange(whole, with: "")
+        }
+        return result.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    private nonisolated static let languageLabel = try! NSRegularExpression(
+        pattern: #"(?:(?:^|(?<=[.!?…]\s))In ((?:[A-Z][a-z]+ ){0,2}[A-Z][a-z]+):|(?:^|(?<=\s))[\[(]\s*[Ii]n ((?:[A-Z][a-z]+ ){0,2}[A-Z][a-z]+)\s*[\])]:?)(?=\s|$)"#
+    )
+
+    private nonisolated static let languageNameWords: Set<String> = {
+        let english = Locale(identifier: "en")
+        var words: Set<String> = ["mandarin", "patois", "sign"]
+        for code in Locale.LanguageCode.isoLanguageCodes {
+            guard let name = english.localizedString(forLanguageCode: code.identifier) else { continue }
+            for word in name.split(whereSeparator: { !$0.isLetter }) { words.insert(word.lowercased()) }
+        }
+        return words
+    }()
 
     /// The turn text: preceding words as context, the words to translate, and a word budget
     /// when speech is behind.
