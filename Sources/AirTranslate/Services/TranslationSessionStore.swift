@@ -2667,7 +2667,7 @@ final class TranslationSessionStore {
     }
 
     func pause() {
-        guard isRunning, !isPaused, !isFinishingHyMT, !isFinishingCohere, !isFinishingAzureMAI, !isFinishingNariSTT, !isFinishingGrokSTT, !isFinishingQwenTranslation, !isReconnectingQwenTranslation else { return }
+        guard captureControlState.canPause else { return }
 
         if isUsingQwenTranslation {
             pauseQwenCapture()
@@ -2696,7 +2696,7 @@ final class TranslationSessionStore {
     }
 
     func resume() {
-        guard isRunning, isPaused, !isFinishingHyMT, !isFinishingCohere, !isFinishingAzureMAI, !isFinishingNariSTT, !isReconnectingNariSTT, !isFinishingGrokSTT, !isReconnectingGrokSTT, !isFinishingQwenTranslation, !isReconnectingQwenTranslation else { return }
+        guard captureControlState.canResume else { return }
         if isUsingQwenTranslation {
             resumeQwenCapture()
             return

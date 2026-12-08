@@ -19,7 +19,6 @@ struct CaptureControlState: Equatable {
         )
     }
 
-    // TranslationSessionStore.pause()/resume()의 가드와 일치시킨다.
     var canPause: Bool {
         isRunning && !isPaused && !isFinishing && !isReconnectingQwen
     }
