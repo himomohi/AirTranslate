@@ -58,11 +58,7 @@ enum OpenRouterAPIKeyStore {
     }
 
     static func presenceQuery() -> [String: Any] {
-        var query = baseQuery()
-        query[kSecReturnAttributes as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUISkip
-        return query
+        APIKeyStoreCache.presenceQuery(baseQuery: baseQuery())
     }
 }
 

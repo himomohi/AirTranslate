@@ -1,6 +1,5 @@
 import Foundation
 import Security
-import LocalAuthentication
 
 enum JevAPIKeyStore {
     private static let service = "AirTranslate.Jev"
@@ -55,21 +54,11 @@ enum JevAPIKeyStore {
     }
 
     private static func readQuery() -> [String: Any] {
-        var query = baseQuery()
-        query[kSecReturnData as String] = true
-        let context = LAContext()
-        context.interactionNotAllowed = true
-        query[kSecUseAuthenticationContext as String] = context
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        return query
+        APIKeyStoreCache.nonInteractiveReadQuery(baseQuery: baseQuery())
     }
 
     static func presenceQuery() -> [String: Any] {
-        var query = baseQuery()
-        query[kSecReturnAttributes as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUISkip
-        return query
+        APIKeyStoreCache.presenceQuery(baseQuery: baseQuery())
     }
 }
 
