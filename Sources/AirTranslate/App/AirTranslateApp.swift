@@ -4,12 +4,10 @@ import SwiftUI
 @main
 struct AirTranslateApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var session = TranslationSessionStore()
     @State private var menuBarPanelController = MenuBarPanelController()
 
-    init() {
-        appDelegate.session = session
-    }
+    // 창과 앱 종료 처리가 같은 캡처 세션을 사용한다.
+    private var session: TranslationSessionStore { appDelegate.session }
 
     var body: some Scene {
         WindowGroup("AirTranslate", id: AirTranslateWindowID.main) {
@@ -67,8 +65,10 @@ private struct CaptureCommands: Commands {
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    var session: TranslationSessionStore?
+    let session = TranslationSessionStore()
+    private var isTerminating = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let appIcon = NSImage(named: "AppIcon") {
@@ -78,11 +78,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    func applicationWillTerminate(_ notification: Notification) {
-        session?.prepareForTermination()
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !isTerminating else { return .terminateLater }
+        isTerminating = true
+        Task { @MainActor in
+            await session.finishApplicationTermination()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
-        session?.resumeCapturePermissionSetupIfApproved()
+        if !isTerminating { session.resumeCapturePermissionSetupIfApproved() }
     }
 }

@@ -91,8 +91,11 @@ struct SettingsView: View {
                 ),
                 isExpanded: $showsAudioFileTools
             ) {
-                EmbeddingGemmaTranscriptionView(isCaptureActive: session.isRunning || session.isStarting)
-                    .padding(.top, AirTranslateDesign.Spacing.xs)
+                VStack(alignment: .leading, spacing: AirTranslateDesign.Spacing.md) {
+                    CohereFileTranscriptionToolView(session: session)
+                    EmbeddingGemmaTranscriptionView(isCaptureActive: session.isRunning || session.isStarting)
+                }
+                .padding(.top, AirTranslateDesign.Spacing.xs)
             }
             .padding(AirTranslateDesign.Spacing.md)
             .airRaisedSurface()
@@ -283,6 +286,9 @@ struct SettingsView: View {
             }
             if processingModeSelection.wrappedValue == .hyMT {
                 HyMTSettingsView(session: session)
+            }
+            if processingModeSelection.wrappedValue == .cohere {
+                CohereSettingsView(session: session)
             }
             if processingModeSelection.wrappedValue == .qwen {
                 qwenGeneralSettings
@@ -592,6 +598,9 @@ struct SettingsView: View {
         }
         if session.isUsingGPTTranscriptionMode {
             return AppText.gptTranscriptionModeDescription
+        }
+        if session.isUsingCohere && session.isTranscribeOnlyMode {
+            return CohereCopy.transcribeOnlyOutputDetail
         }
         return SettingsCopy.appleTranscribeSourceOnlyDetail
     }
@@ -940,6 +949,7 @@ struct SettingsView: View {
 
     private var selectedProcessingMode: SettingsProcessingMode {
         if session.isUsingHyMT { return .hyMT }
+        if session.isUsingCohere { return .cohere }
         if session.isUsingQwenTranslation { return .qwen }
         if session.isUsingGrokSTT { return .grok }
         if session.isUsingNariSTT { return .nari }
@@ -971,6 +981,7 @@ struct SettingsView: View {
     }
 
     private var autoDetectionDetail: String {
+        if session.isUsingCohere { return CohereCopy.autoDetectDetail }
         if session.isUsingQwenTranslation { return QwenCopy.detail(for: session.qwenTranslationModel) }
         if session.isUsingGrokSTT { return GrokCopy.autoDetectDetail }
         if session.isUsingNariSTT { return NariCopy.autoDetectDetail }
@@ -980,6 +991,9 @@ struct SettingsView: View {
     }
 
     private var autoDetectionStatus: String {
+        if session.isUsingCohere {
+            return session.isCohereSourceAutoDetectionEnabled ? SettingsCopy.enabled : SettingsCopy.disabled
+        }
         if session.isUsingQwenTranslation { return SettingsCopy.enabled }
         if session.isUsingGrokSTT { return session.isGrokSourceAutoDetectionEnabled ? SettingsCopy.enabled : SettingsCopy.disabled }
         if session.isUsingNariSTT {
@@ -1021,6 +1035,8 @@ struct SettingsView: View {
             switch mode {
             case .hyMT:
                 session.useHyMTMode()
+            case .cohere:
+                session.useCohereMode()
             case .apple:
                 session.useAppleDefaultMode()
             case .openAI:
@@ -1148,6 +1164,7 @@ struct SettingsView: View {
 
 private enum SettingsProcessingMode: String, CaseIterable, Identifiable {
     case hyMT
+    case cohere
     case apple
     case openAI
     case gemini
@@ -1163,6 +1180,8 @@ private enum SettingsProcessingMode: String, CaseIterable, Identifiable {
         switch self {
         case .hyMT:
             HyMTCopy.title
+        case .cohere:
+            CohereCopy.title
         case .apple:
             "Apple"
         case .openAI:
@@ -1320,10 +1339,10 @@ enum SettingsCopy {
     static let modeSettings = AppText.localized(english: "Mode Settings", korean: "모드 설정")
     static let processingEngine = AppText.localized(english: "Processing Mode", korean: "처리 방식")
     static let processingEngineDetail = AppText.localized(
-        english: "Choose exactly one active engine: local Apple mode, Hy-MT2, OpenAI Audio, Gemini Live, Meta Scribe, Azure MAI, Nari STT, Grok STT, or Qwen LiveTranslate.",
-        korean: "Apple 기본 모드, Hy-MT2, OpenAI 음성, Gemini Live, Meta 스크라이브, Azure MAI, Nari STT, Grok STT, Qwen LiveTranslate 중 하나만 활성화합니다.",
-        japanese: "Appleローカルモード、Hy-MT2、OpenAI音声、Gemini Live、Meta Scribe、Azure MAI、Nari STT、Grok STT、Qwen LiveTranslateから1つだけ有効にします。",
-        chineseSimplified: "仅启用一种处理方式：Apple 本地模式、Hy-MT2、OpenAI 语音、Gemini Live、Meta Scribe、Azure MAI、Nari STT、Grok STT 或 Qwen LiveTranslate。"
+        english: "Choose one processing mode for live captions.",
+        korean: "실시간 자막에 사용할 처리 방식 하나를 선택합니다.",
+        japanese: "リアルタイム字幕に使う処理モードを1つ選択します。",
+        chineseSimplified: "选择一种用于实时字幕的处理模式。"
     )
     static let enterOpenAIAPIKey = AppText.localized(
         english: "Enter OpenAI API key",
@@ -2070,7 +2089,7 @@ struct SettingsControlRow<Trailing: View>: View {
     }
 }
 
-private struct SettingsToggleRow: View {
+struct SettingsToggleRow: View {
     let title: String
     let detail: String
     let systemImage: String

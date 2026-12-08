@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.23.0 - 2026-12-08
+
+Build **1230** adds optional on-device Cohere Transcribe 2.0 with two downloadable Core ML models for live captions and local audio file transcription. Live captions can use Apple on-device translation. Cohere model checks continue across repeated settings views, and quitting preserves confirmed captions when transcript saving is enabled. Quitting after stopping a Hy-MT2 session now waits for audio capture and local model cleanup ([#24](https://github.com/himomohi/AirTranslate/issues/24)).
+
 ## 1.22.0 - 2026-12-03
 
 Build **1220** upgrades Gemini Live translation to `gemini-4-live-translate` with instant speaker voice replication by default, an optional preset voice selector in Settings > General, and automatic migration from saved `gemini-3.5-live-translate-preview` settings. It also adds Vietnamese source and target language support ([#22](https://github.com/himomohi/AirTranslate/pull/22) by @kwanLeeFrmVi), wraps Saved Transcripts header actions on narrower windows ([#23](https://github.com/himomohi/AirTranslate/pull/23) by @kwanLeeFrmVi), preserves first translations and original row/queue ordering for consecutive short Apple utterances and late corrections, speeds up long-caption tail rendering and revision matching, adds VoiceOver reading on caption cards, and strengthens saved transcript conflict detection, rollback, and temporary demo isolation.

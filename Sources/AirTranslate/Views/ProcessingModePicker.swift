@@ -20,7 +20,7 @@ struct ProcessingModePicker: View {
 
     private var currentEngine: ProcessingEngine { .current(for: session) }
 
-    private static let onDeviceEngines: [ProcessingEngine] = [.apple, .hyMT]
+    private static let onDeviceEngines: [ProcessingEngine] = [.apple, .hyMT, .cohere]
     private static let cloudRealtimeEngines: [ProcessingEngine] = [.openAI, .gemini, .qwen]
     private static let cloudTranscribeEngines: [ProcessingEngine] = [.azure, .grok, .nari, .meta]
 
@@ -208,6 +208,7 @@ struct ProcessingModePicker: View {
     private var currentModelTitle: String {
         switch currentEngine {
         case .hyMT: HyMTCopy.model
+        case .cohere: session.cohereTranscribeModel.shortTitle
         case .apple:
             session.isTranscribeOnlyMode ? IntelligenceModel.appleSpeechOnly.title : AppText.appleProcessingMode
         case .openAI:
@@ -234,6 +235,20 @@ struct ProcessingModePicker: View {
             case .hyMT:
                 Text(HyMTCopy.model).font(.caption)
                     .accessibilityIdentifier("mainProviderModelPicker.hyMT")
+            case .cohere:
+                Picker(ModePickerCopy.model, selection: Binding(
+                    get: { session.cohereTranscribeModel },
+                    set: { if !session.isRunning && !session.isStarting { session.cohereTranscribeModel = $0 } }
+                )) {
+                    ForEach(CohereTranscribeModel.allCases) { model in
+                        Text(model.shortTitle).tag(model)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .accessibilityLabel(ModePickerCopy.model)
+                .accessibilityValue(session.cohereTranscribeModel.shortTitle)
+                .accessibilityIdentifier("mainProviderModelPicker.cohere")
             case .apple:
                 Picker(ModePickerCopy.model, selection: appleModelSelection) {
                     Text(AppText.appleProcessingMode).tag(IntelligenceModel.appleSystem)

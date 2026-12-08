@@ -4,6 +4,18 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.23.0 - 2026-12-08
+
+### Added
+
+- Optional local Cohere Transcribe 2.0 for live captions and local audio files in 14 languages. Choose a downloadable Nano or Full model, automatic input-language detection, and Clean or Verbatim transcription. Live captions can also use Apple on-device translation.
+
+### Fixed
+
+- Cohere model checks stay consistent when multiple settings views open. Quitting preserves confirmed captions while discarding callbacks from the stopped session.
+- Quitting after a local Cohere or Hy-MT2 session no longer creates a second copy of a saved transcript.
+- When quitting after stopping a Hy-MT2 session, AirTranslate now waits for audio capture and local model cleanup to finish. ([#24](https://github.com/himomohi/AirTranslate/issues/24))
+
 ## 1.22.0 - 2026-12-03
 
 ### Added

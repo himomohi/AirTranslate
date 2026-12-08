@@ -1,0 +1,240 @@
+import AVFoundation
+import CoreMedia
+import Foundation
+import Testing
+@testable import AirTranslate
+
+@Suite("Cohere Transcribe 2.0 pipeline and live chunker")
+struct CohereTranscribePipelineTests {
+    @Test func promptSequenceMatchesUpstream20Contract() {
+        #expect(
+            CoherePromptBuilder.promptSequence(language: .english, mode: .clean)
+                == [13_764, 7, 4, 5, 222, 62]
+        )
+        #expect(
+            CoherePromptBuilder.promptSequence(language: .korean, mode: .verbatim)
+                == [13_764, 7, 4, 5, 221, 110]
+        )
+        #expect(
+            CoherePromptBuilder.promptSequence(language: nil, mode: .clean)
+                == [13_764, 7, 4, 5, 222, 21]
+        )
+
+        #expect(CohereLanguage.allCases.count == 14)
+        let expectedTokens: [(CohereLanguage, Int)] = [
+            (.arabic, 28), (.chinese, 50), (.dutch, 60), (.english, 62),
+            (.french, 69), (.german, 76), (.greek, 77), (.italian, 97),
+            (.japanese, 98), (.korean, 110), (.polish, 148), (.portuguese, 149),
+            (.spanish, 169), (.vietnamese, 194),
+        ]
+        for (language, tokenId) in expectedTokens {
+            #expect(language.tokenId == tokenId)
+        }
+        #expect(CohereLanguage.japanese.writesWithoutSpaces)
+        #expect(CohereLanguage.chinese.writesWithoutSpaces)
+        #expect(!CohereLanguage.korean.writesWithoutSpaces)
+        #expect(!CohereLanguage.english.writesWithoutSpaces)
+    }
+
+    @Test func encoderValidFramesComputesThreeStride2SubsamplingStages() {
+        #expect(CoherePromptBuilder.encoderValidFrames(featureLength: 3_500, encoderSeqLen: 438) == 438)
+        #expect(CoherePromptBuilder.encoderValidFrames(featureLength: 100, encoderSeqLen: 438) == 13)
+        #expect(CoherePromptBuilder.encoderValidFrames(featureLength: 1, encoderSeqLen: 438) == 1)
+        #expect(CoherePromptBuilder.encoderValidFrames(featureLength: 10_000, encoderSeqLen: 438) == 438)
+    }
+
+    @Test func melSpectrogramProducesFinite128x3500MatrixWithZeroTrailingPadding() {
+        let extractor = CohereMelSpectrogram()
+        let sampleRate = 16_000
+        let audio = (0..<sampleRate).map { i in
+            0.25 * sin(2.0 * Float.pi * 440.0 * Float(i) / Float(sampleRate))
+        }
+        let out = extractor.compute(audio: audio)
+        #expect(out.mel.count == 128)
+        #expect(out.validFrames == 100)
+        for row in out.mel {
+            let allFinite = row.allSatisfy(\.isFinite)
+            #expect(allFinite)
+            for frame in out.validFrames..<row.count {
+                #expect(row[frame] == 0)
+            }
+        }
+        let (padded, featLen) = CohereMelSpectrogram.padOrTruncate(mel: out.mel, validFrames: out.validFrames)
+        #expect(featLen == 100)
+        #expect(padded.count == 128)
+        #expect(padded[0].count == 3_500)
+    }
+
+    @Test func sentencePieceDetokenizerAssemblesUTF8ByteFallbackAndStripsSpecialTokens() {
+        // "안녕 hello" -> "<0xEC><0x95><0x88><0xEB><0x85><0x95>" + "▁hello"
+        let vocab: [Int: String] = [
+            0: "<unk>", 3: "<|endoftext|>", 4: "<|startoftranscript|>",
+            10: "<0xEC>", 11: "<0x95>", 12: "<0x88>",
+            13: "<0xEB>", 14: "<0x85>", 15: "<0x95>",
+            16: "\u{2581}hello", 17: "<|en|>", 18: "!",
+        ]
+        let decoded = CohereTranscribePipeline.convertTokensToText(
+            [4, 17, 10, 11, 12, 13, 14, 15, 16, 18, 3],
+            vocabulary: vocab
+        )
+        #expect(decoded == "안녕 hello!")
+    }
+
+    @Test func mergeTokenStreamsStitchesOverlapAndIgnoresFalseRepeat() {
+        let prefix = [10, 11, 12, 13, 14, 15, 16]
+        let suffix = [13, 14, 15, 16, 17, 18]
+        #expect(CohereTranscribePipeline.mergeTokenStreams(prefix: prefix, suffix: suffix) == [10, 11, 12, 13, 14, 15, 16, 17, 18])
+
+        // No 4-token overlap -> plain concatenation
+        #expect(CohereTranscribePipeline.mergeTokenStreams(prefix: [1, 2, 3], suffix: [4, 5, 6]) == [1, 2, 3, 4, 5, 6])
+    }
+
+    @Test func pauseAlignedChunksPreferQuietestBoundary() {
+        var audio = [Float](repeating: 0.4, count: 40_000)
+        // Put silence at 24_000..<27_200 inside the search window [16_000, 32_000)
+        for i in 24_000..<27_200 { audio[i] = 0.0 }
+        let chunks = CohereTranscribePipeline.pauseAlignedChunks(
+            audio,
+            maxChunkSamples: 32_000,
+            searchSamples: 16_000,
+            windowSamples: 1_600
+        )
+        #expect(chunks.count == 2)
+        #expect((24_000..<27_200).contains(chunks[0].upperBound))
+        #expect(chunks[1].upperBound == 40_000)
+    }
+
+    @Test func liveChunkerEmitsOnTrailingSilenceMaxDurationAndFlush() throws {
+        var chunker = CohereLiveChunker()
+        // Pure silence emits nothing
+        #expect(chunker.append([Float](repeating: 0, count: 32_000)).isEmpty)
+        #expect(chunker.flush() == nil)
+
+        // 1.2s of speech + 0.8s of silence -> emits one utterance
+        let speech = [Float](repeating: 0.1, count: 19_200)
+        let silence = [Float](repeating: 0, count: 12_800)
+        let emitted = chunker.append(speech + silence)
+        #expect(emitted.count == 1)
+        #expect(emitted[0].count >= CohereLiveChunker.minUtteranceSamples)
+
+        // Continuous speech >= 12s forces a cut and keeps remainder
+        let continuous = [Float](repeating: 0.1, count: CohereLiveChunker.maxChunkSamples + 8_000)
+        let forced = chunker.append(continuous)
+        #expect(forced.count == 1)
+        let tail = chunker.flush()
+        #expect(tail != nil)
+    }
+
+    @Test func sampleBufferExtractionSupportsFloat32AndInt16At16kHz() throws {
+        let floatBuf = try makeSampleBuffer(floatSamples: [0.25, -0.5, 2.0, .nan])
+        let extractedFloat = try #require(CohereLiveTranscriber.float32Samples(from: floatBuf))
+        #expect(extractedFloat == [0.25, -0.5, 1.0, 0.0])
+
+        let intBuf = try makeSampleBuffer(int16Samples: [16_384, -32_767])
+        let extractedInt = try #require(CohereLiveTranscriber.float32Samples(from: intBuf))
+        #expect(extractedInt.count == 2)
+        #expect(abs(extractedInt[0] - 0.5) < 0.001)
+        #expect(abs(extractedInt[1] + 1.0) < 0.001)
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["AIRTRANSLATE_COHERE_REAL_TEST"] == "1"))
+    func realCoreMLNanoInference() async throws {
+        let store = await CohereTranscribeModelStore.shared(for: .transcribe2Nano)
+        let modelDir = try await store.install()
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CohereRealAudio-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let enURL = tempDir.appendingPathComponent("en.wav")
+        let koURL = tempDir.appendingPathComponent("ko.wav")
+        let (enData, _) = try await URLSession.shared.data(
+            from: URL(string: "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano/resolve/5c711e69110b7a9759876fe2e1ad4d831ab7bdc8/tests/audio/en_us-1671__row_000110.wav")!
+        )
+        let (koData, _) = try await URLSession.shared.data(
+            from: URL(string: "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano/resolve/5c711e69110b7a9759876fe2e1ad4d831ab7bdc8/tests/audio/ko_kr-1670__row_000138.wav")!
+        )
+        try enData.write(to: enURL)
+        try koData.write(to: koURL)
+
+        let enClean = try await CohereTranscribePipeline.shared.transcribeFile(
+            fileURL: enURL, model: .transcribe2Nano, directory: modelDir, language: .english, transcriptMode: .clean
+        )
+        let enVerbatim = try await CohereTranscribePipeline.shared.transcribeFile(
+            fileURL: enURL, model: .transcribe2Nano, directory: modelDir, language: .english, transcriptMode: .verbatim
+        )
+        let koClean = try await CohereTranscribePipeline.shared.transcribeFile(
+            fileURL: koURL, model: .transcribe2Nano, directory: modelDir, language: .korean, transcriptMode: .clean
+        )
+        let koAuto = try await CohereTranscribePipeline.shared.transcribeFile(
+            fileURL: koURL, model: .transcribe2Nano, directory: modelDir, language: nil, transcriptMode: .clean
+        )
+        await CohereTranscribePipeline.shared.unload()
+
+        print("EN clean (\(String(format: "%.2f", enClean.processingSeconds))s): \(enClean.text)")
+        print("EN verbatim (\(String(format: "%.2f", enVerbatim.processingSeconds))s): \(enVerbatim.text)")
+        print("KO clean (\(String(format: "%.2f", koClean.processingSeconds))s): \(koClean.text)")
+        print("KO auto (\(String(format: "%.2f", koAuto.processingSeconds))s): \(koAuto.text)")
+
+        #expect(enClean.text.localizedCaseInsensitiveContains("congress"))
+        #expect(enClean.text.localizedCaseInsensitiveContains("fbi"))
+        #expect(!enVerbatim.text.isEmpty)
+        #expect(koClean.text.contains("미국"))
+        #expect(koClean.text.contains("동굴"))
+        #expect(koAuto.text.contains("미국"))
+        #expect(koAuto.text.contains("동굴"))
+    }
+
+    private func makeSampleBuffer(floatSamples: [Float]) throws -> CMSampleBuffer {
+        let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false))
+        return try makeBuffer(format: format) { ptr in
+            _ = floatSamples.withUnsafeBytes { raw in memcpy(ptr, raw.baseAddress!, raw.count) }
+        } byteCount: {
+            floatSamples.count * MemoryLayout<Float>.size
+        }
+    }
+
+    private func makeSampleBuffer(int16Samples: [Int16]) throws -> CMSampleBuffer {
+        let format = try #require(AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: false))
+        return try makeBuffer(format: format) { ptr in
+            let little = int16Samples.map(\.littleEndian)
+            _ = little.withUnsafeBytes { raw in memcpy(ptr, raw.baseAddress!, raw.count) }
+        } byteCount: {
+            int16Samples.count * MemoryLayout<Int16>.size
+        }
+    }
+
+    private func makeBuffer(
+        format: AVAudioFormat,
+        fill: (UnsafeMutableRawPointer) -> Void,
+        byteCount: () -> Int
+    ) throws -> CMSampleBuffer {
+        let bytes = byteCount()
+        var block: CMBlockBuffer?
+        let status1 = CMBlockBufferCreateWithMemoryBlock(
+            allocator: kCFAllocatorDefault, memoryBlock: nil, blockLength: bytes,
+            blockAllocator: kCFAllocatorDefault, customBlockSource: nil,
+            offsetToData: 0, dataLength: bytes, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block
+        )
+        #expect(status1 == kCMBlockBufferNoErr)
+        let blockBuffer = try #require(block)
+        var dataPtr: UnsafeMutablePointer<Int8>?
+        let status2 = CMBlockBufferGetDataPointer(blockBuffer, atOffset: 0, lengthAtOffsetOut: nil, totalLengthOut: nil, dataPointerOut: &dataPtr)
+        #expect(status2 == kCMBlockBufferNoErr)
+        fill(UnsafeMutableRawPointer(try #require(dataPtr)))
+
+        var sampleBuffer: CMSampleBuffer?
+        let status3 = CMAudioSampleBufferCreateReadyWithPacketDescriptions(
+            allocator: kCFAllocatorDefault,
+            dataBuffer: blockBuffer,
+            formatDescription: format.formatDescription,
+            sampleCount: CMItemCount(bytes / Int(format.streamDescription.pointee.mBytesPerFrame)),
+            presentationTimeStamp: .zero,
+            packetDescriptions: nil,
+            sampleBufferOut: &sampleBuffer
+        )
+        #expect(status3 == noErr)
+        return try #require(sampleBuffer)
+    }
+}

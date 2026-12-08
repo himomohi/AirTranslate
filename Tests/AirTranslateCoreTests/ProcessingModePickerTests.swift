@@ -34,7 +34,7 @@ struct ProcessingModePickerTests {
 
     @Test func keyPresenceEnablesOnlyItsProvider() throws {
         try withSession { session in
-            #expect(ProcessingEngine.allCases.filter { $0.canSelect(in: session) } == [.apple, .hyMT])
+            #expect(ProcessingEngine.allCases.filter { $0.canSelect(in: session) } == [.apple, .hyMT, .cohere])
             let providers: [(CredentialProvider, ReferenceWritableKeyPath<TranslationSessionStore, Bool>)] = [
                 (.openAI, \.hasOpenAIAPIKey), (.gemini, \.hasGeminiAPIKey),
                 (.meta, \.hasMetaAPIKey), (.azure, \.hasAzureSpeechAPIKey),

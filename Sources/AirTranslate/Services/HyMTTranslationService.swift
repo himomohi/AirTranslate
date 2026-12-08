@@ -85,7 +85,9 @@ actor HyMTTranslationService {
     private var isTranslating = false
     private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
     private var isLoading = false
+    private var isShuttingDown = false
     private var loadGeneration: UInt64 = 0
+    private var loadTasks: [UInt64: Task<Void, Never>] = [:]
     private var loadWaiters: [(id: UUID, continuation: CheckedContinuation<Resources, Error>)] = []
     private static let backend: Void = {
         // 모델 경로·입력 문장이 native 로그에 남지 않도록 한다.
@@ -107,6 +109,20 @@ actor HyMTTranslationService {
             // llama_free / llama_model_free가 직렬 큐의 작업과 겹치지 않도록 큐에서 마지막 참조를 해제한다.
             Self.llamaQueue.async {
                 withExtendedLifetime(currentResources) {}
+            }
+        }
+    }
+
+    func shutdown() async {
+        isShuttingDown = true
+        unload()
+        let loads = loadTasks.values
+        for task in loads { task.cancel() }
+        for task in loads { await task.value }
+        // 모델 로드·추론 뒤 예약된 llama_free까지 끝나는 시점에 종료를 허용한다.
+        await withCheckedContinuation { continuation in
+            Self.llamaQueue.async {
+                continuation.resume()
             }
         }
     }
@@ -223,12 +239,13 @@ actor HyMTTranslationService {
 
     private func ensureLoaded() async throws -> Resources {
         try Task.checkCancellation()
+        guard !isShuttingDown else { throw CancellationError() }
         if let resources { return resources }
 
         if !isLoading {
             isLoading = true
             let currentGeneration = loadGeneration
-            Task {
+            loadTasks[currentGeneration] = Task {
                 await self.performLoad(generation: currentGeneration)
             }
         }
@@ -262,10 +279,12 @@ actor HyMTTranslationService {
     }
 
     private func performLoad(generation: UInt64) async {
+        defer { loadTasks[generation] = nil }
         do {
             guard let url = try await HyMTModelStore.shared.installedModel() else {
                 throw HyMTTranslationError.modelMissing
             }
+            try Task.checkCancellation()
             let loaded = try await Self.loadResources(from: url)
             guard loadGeneration == generation else {
                 Self.llamaQueue.async { withExtendedLifetime(loaded) {} }

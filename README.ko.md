@@ -25,12 +25,12 @@ AirTranslate는 Mac에서 재생되는 소리를 캡처해 실시간으로 전�
 
 ## 다운로드
 
-현재 공개 최신 릴리즈: **v1.22.0**.
+현재 공개 최신 릴리즈: **v1.23.0**.
 
 - [AirTranslate.dmg 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.22.0.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.22.0/AirTranslate-1.22.0.zip)
+- [AirTranslate-1.23.0.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.23.0/AirTranslate-1.23.0.zip)
 - [AirTranslate.dmg.sha256 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.22.0 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.22.0)
+- [AirTranslate 1.23.0 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.23.0)
 - [버전 이력 보기](Release/VERSION-HISTORY.md)
 
 오픈소스 DMG와 ZIP은 ad-hoc 서명 빌드이며 Apple 공증을 받지 않았습니다. 첫 실행이 차단되면 [설치 안내](docs/GETTING-STARTED.md)를 확인하세요. DMG 해시는 다음처럼 확인합니다.
@@ -77,6 +77,7 @@ API 기반 엔진은 **설정 > API 키**에서 키를 설정한 뒤 사용할 �
 | 엔진 | 역할 | 필요 항목 |
 | --- | --- | --- |
 | Apple 기본 모드 | 기본 로컬 우선 전사와 번역(**품질 우선 / 빠른 자막** 선택 지원)입니다. | 없음 |
+| Cohere Transcribe 2.0 (로컬) | 실시간 오디오와 로컬 파일을 14개 언어로 전사하고 실시간 자막에 Apple 온디바이스 번역을 선택할 수 있습니다. | 설정 > 일반에서 모델 다운로드 (API 키 불필요). [모델 및 파일 전사 안내](docs/cohere-transcribe-2.md) |
 | Hy-MT2 (로컬) | 번들된 `llama.cpp` 런타임으로 Apple Speech 자막을 기기에서 번역합니다. | 설정 > 일반에서 모델 다운로드 (API 키 불필요) |
 | OpenAI 음성 | 하나의 제공자 안에서 번역 또는 원문 전사를 선택합니다. 출력 아이콘으로 `gpt-realtime-translate`·`gpt-live-transcribe`를 전환하고 툴팁에서 모델과 요금을 확인합니다. | OpenAI |
 | Gemini Live | Gemini 4 Live Translate 실시간 음성 번역(기본 실시간 화자 음성 복제, 설정에서 프리셋 음성 선택 가능) 또는 자동 음성 언어 감지를 지원하는 원문 전사 모델을 선택합니다. | Gemini |
@@ -120,6 +121,7 @@ Gemini 키는 Gemini Live와 선택형 Gemini 번역 음성 출력에서 함께 
 
 ## 개인정보
 
+- Cohere 모델은 요청할 때만 다운로드하며, 오디오와 전사 텍스트는 Mac에서 처리합니다.
 - EmbeddingGemma 2 파일 전사는 요청 시에만 모델을 다운로드하고 음원·전사 결과를 업로드하지 않은 채 기기에서 처리합니다.
 - Apple 기본 모드는 macOS 프레임워크와 Apple 언어 자산을 사용합니다.
 - GPT, Gemini, Meta, Azure, Nari, Grok, Qwen 모드는 선택한 기능에 필요한 오디오나 텍스트만 사용자의 키로 해당 제공자에게 직접 보냅니다. Gemini TTS는 사용자가 Gemini 음성 모델을 선택한 뒤 안정된 번역 텍스트만 전송합니다.

@@ -3,6 +3,7 @@ import AppKit
 import AirTranslateCore
 import CryptoKit
 import Foundation
+import NaturalLanguage
 import Observation
 import SwiftUI
 
@@ -62,7 +63,7 @@ enum CaptureStartRecoveryAction: Equatable {
         switch readiness.issue {
         case .openAIAPIKeyMissing, .geminiAPIKeyMissing, .metaAPIKeyMissing, .azureConfigurationMissing, .nariAPIKeyMissing, .grokAPIKeyMissing, .qwenConfigurationMissing:
             .apiKeys
-        case .nariLegacyFreeModelSelected, .hyMTModelMissing:
+        case .nariLegacyFreeModelSelected, .hyMTModelMissing, .cohereModelMissing:
             .generalSettings
         case .localAssetsChecking, .localAssetsUnavailable, .nariLanguageUnsupported, .grokLanguageUnsupported:
             .retry
@@ -116,6 +117,10 @@ private enum SettingsKey {
     static let audioInputSource = "audioInputSource"
     static let selectedMicrophoneInputDeviceID = "selectedMicrophoneInputDeviceID"
     static let isAppleSourceAutoDetectionEnabled = "isAppleSourceAutoDetectionEnabled"
+    static let cohereEnabled = "cohereEnabled"
+    static let cohereTranscribeModel = "cohereTranscribeModel"
+    static let cohereTranscriptMode = "cohereTranscriptMode"
+    static let cohereSourceAutoDetectionEnabled = "cohereSourceAutoDetectionEnabled"
 }
 
 private struct TranslationRequest {
@@ -199,6 +204,10 @@ struct StartConfiguration: Equatable {
     let appleTranslationOptions: AppleTranslationOptions
     let hyMTEnabled: Bool
     let hyMTTerminologyText: String
+    let cohereEnabled: Bool
+    let cohereTranscribeModel: CohereTranscribeModel
+    let cohereTranscriptMode: CohereTranscriptMode
+    let usesCohereSourceAutoDetection: Bool
 
     init(
         audioInputSource: AudioInputSource,
@@ -229,7 +238,11 @@ struct StartConfiguration: Equatable {
         usesAppleFastCaptions: Bool = false,
         appleTranslationOptions: AppleTranslationOptions = .init(),
         hyMTEnabled: Bool = false,
-        hyMTTerminologyText: String = ""
+        hyMTTerminologyText: String = "",
+        cohereEnabled: Bool = false,
+        cohereTranscribeModel: CohereTranscribeModel = .transcribe2Nano,
+        cohereTranscriptMode: CohereTranscriptMode = .clean,
+        usesCohereSourceAutoDetection: Bool = false
     ) {
         self.audioInputSource = audioInputSource
         self.microphoneDeviceUniqueID = microphoneDeviceUniqueID
@@ -260,6 +273,10 @@ struct StartConfiguration: Equatable {
         self.appleTranslationOptions = appleTranslationOptions
         self.hyMTEnabled = hyMTEnabled
         self.hyMTTerminologyText = hyMTTerminologyText
+        self.cohereEnabled = cohereEnabled
+        self.cohereTranscribeModel = cohereTranscribeModel
+        self.cohereTranscriptMode = cohereTranscriptMode
+        self.usesCohereSourceAutoDetection = usesCohereSourceAutoDetection
     }
 
     var isUsingGPTTranscriptionMode: Bool {
@@ -404,6 +421,7 @@ private final class AudioSamplePipelineRegistry: @unchecked Sendable {
         let grokTranscriber: GrokRealtimeTranscriber
         let nariTranscriber: NariRealtimeTranscriber
         let qwenTranslator: QwenRealtimeTranslationService
+        let cohereTranscriber: CohereLiveTranscriber
     }
 
     private let lock = NSLock()
@@ -418,7 +436,8 @@ private final class AudioSamplePipelineRegistry: @unchecked Sendable {
         azureMAITranscriber: AzureMAITranscriber,
         grokTranscriber: GrokRealtimeTranscriber,
         nariTranscriber: NariRealtimeTranscriber,
-        qwenTranslator: QwenRealtimeTranslationService
+        qwenTranslator: QwenRealtimeTranslationService,
+        cohereTranscriber: CohereLiveTranscriber
     ) {
         lock.lock()
         pipeline = Pipeline(
@@ -430,7 +449,8 @@ private final class AudioSamplePipelineRegistry: @unchecked Sendable {
             metaVoiceTranscriber: metaVoiceTranscriber,
             grokTranscriber: grokTranscriber,
             nariTranscriber: nariTranscriber,
-            qwenTranslator: qwenTranslator
+            qwenTranslator: qwenTranslator,
+            cohereTranscriber: cohereTranscriber
         )
         lock.unlock()
     }
@@ -456,6 +476,7 @@ private final class AudioSamplePipelineRegistry: @unchecked Sendable {
         pipeline.grokTranscriber.append(sampleBuffer)
         pipeline.nariTranscriber.append(sampleBuffer)
         pipeline.qwenTranslator.append(sampleBuffer)
+        pipeline.cohereTranscriber.append(sampleBuffer)
     }
 }
 
@@ -622,6 +643,8 @@ final class TranslationSessionStore {
             guard !isRunning, !isStarting, newValue != hyMTEnabled else { return }
             hyMTEnabled = newValue
             if newValue {
+                cohereEnabled = false
+                Task { await CohereTranscribePipeline.shared.unload() }
                 qwenTranslationModel = .off
                 grokTranscriptionModel = .off
                 nariTranscriptionModel = .off
@@ -630,9 +653,11 @@ final class TranslationSessionStore {
                 openAITranslationModel = .off
                 geminiTranslationModel = .off
                 metaTranscriptionModel = .off
-                selectedModel = .appleSystem
+                if !isRestoringSelectedSettings {
+                    selectedModel = .appleSystem
+                    restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+                }
                 isTranscriptLintEnabled = false
-                restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
             } else {
                 Task { await hyMTTranslator.unload() }
             }
@@ -745,6 +770,188 @@ final class TranslationSessionStore {
         }
     }
 
+    private var cohereEnabled = false
+    var isUsingCohere: Bool {
+        get { cohereEnabled }
+        set {
+            guard !isRunning, !isStarting, newValue != cohereEnabled else { return }
+            cohereEnabled = newValue
+            if newValue {
+                hyMTEnabled = false
+                Task { await hyMTTranslator.unload() }
+                qwenTranslationModel = .off
+                grokTranscriptionModel = .off
+                nariTranscriptionModel = .off
+                isUsingAzureMAI = false
+                openAITranscriptionModel = .off
+                openAITranslationModel = .off
+                geminiTranslationModel = .off
+                metaTranscriptionModel = .off
+                if !isRestoringSelectedSettings {
+                    selectedModel = .appleSystem
+                    restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+                }
+                isTranscriptLintEnabled = false
+            } else {
+                Task { await CohereTranscribePipeline.shared.unload() }
+            }
+            persistSelectedSettings()
+            resetTranslationCache()
+            resetDubbingProgress()
+            refreshModelAvailability()
+        }
+    }
+    private var storedCohereTranscribeModel = CohereTranscribeModel.transcribe2Nano
+    var cohereTranscribeModel: CohereTranscribeModel {
+        get { storedCohereTranscribeModel }
+        set {
+            guard !isRunning, !isStarting, !isCohereModelChecking, !isCohereModelDownloading,
+                  newValue != storedCohereTranscribeModel else { return }
+            storedCohereTranscribeModel = newValue
+            isCohereModelInstalled = false
+            cohereModelMessage = nil
+            persistSelectedSettings()
+            refreshCohereModel()
+        }
+    }
+    private var storedCohereTranscriptMode = CohereTranscriptMode.clean
+    var cohereTranscriptMode: CohereTranscriptMode {
+        get { storedCohereTranscriptMode }
+        set {
+            guard !isRunning, !isStarting, newValue != storedCohereTranscriptMode else { return }
+            storedCohereTranscriptMode = newValue
+            persistSelectedSettings()
+        }
+    }
+    private var storedCohereSourceAutoDetectionEnabled = false
+    var isCohereSourceAutoDetectionEnabled: Bool {
+        get { storedCohereSourceAutoDetectionEnabled }
+        set {
+            guard !isRunning, !isStarting, newValue != storedCohereSourceAutoDetectionEnabled else { return }
+            storedCohereSourceAutoDetectionEnabled = newValue
+            persistSelectedSettings()
+        }
+    }
+    private(set) var isCohereModelInstalled = false
+    private(set) var isCohereModelChecking = false
+    private(set) var isCohereModelDownloading = false
+    private(set) var cohereDownloadProgress = 0.0
+    private(set) var cohereModelMessage: String?
+    @ObservationIgnored private var cohereModelTask: Task<Void, Never>?
+    var isFinishingCohere = false
+    @ObservationIgnored private var cohereFinishTask: Task<Void, Never>?
+    @ObservationIgnored private var cohereTranscriber = CohereLiveTranscriber()
+    private var cohereSavedTranscriptText = ""
+#if DEBUG
+    var cohereTranslationForTesting: (@MainActor (String) async throws -> String)?
+    var cohereTranscribeChunkForTesting: CohereLiveTranscriber.ChunkTranscriber?
+    var cohereModelAvailabilityForTesting: (@MainActor (CohereTranscribeModel) async -> Bool)?
+#endif
+
+    func useCohereMode() {
+        guard !isRunning, !isStarting else { return }
+        clearTranscribeOnlyNotice(resetActivation: true)
+        isUsingCohere = true
+        applyAppleVoiceOutputDefault()
+        if !isCohereSourceAutoDetectionEnabled, sourceLanguage == targetLanguage {
+            targetLanguage = fallbackTargetLanguage(excluding: sourceLanguage, preferred: .korean)
+        }
+        refreshCohereModel()
+    }
+
+    func refreshCohereModel() {
+        guard !isPreparingApplicationTermination, !isCohereModelChecking, !isCohereModelDownloading else { return }
+        isCohereModelChecking = true
+        let targetModel = cohereTranscribeModel
+        cohereModelTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                self.isCohereModelChecking = false
+                self.cohereModelTask = nil
+            }
+            do {
+                let installed = try await self.isCohereModelAvailable(targetModel)
+                guard !Task.isCancelled else { return }
+                self.isCohereModelInstalled = installed
+            } catch {
+                if !Task.isCancelled {
+                    self.cohereModelMessage = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func isCohereModelAvailable(_ model: CohereTranscribeModel) async throws -> Bool {
+#if DEBUG
+        if let cohereModelAvailabilityForTesting {
+            return await cohereModelAvailabilityForTesting(model)
+        }
+#endif
+        let store = await CohereTranscribeModelStore.shared(for: model)
+        return try await store.installedDirectory() != nil
+    }
+
+    func downloadCohereModel() {
+        guard !isRunning, !isStarting, !isCohereModelDownloading, !isCohereModelChecking else { return }
+        isCohereModelDownloading = true
+        cohereDownloadProgress = 0
+        cohereModelMessage = nil
+        let targetModel = cohereTranscribeModel
+        cohereModelTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                self.isCohereModelDownloading = false
+                self.cohereModelTask = nil
+            }
+            do {
+                let store = await CohereTranscribeModelStore.shared(for: targetModel)
+                _ = try await store.install { [weak self] value in
+                    Task { @MainActor in
+                        guard let self, self.isCohereModelDownloading else { return }
+                        self.cohereDownloadProgress = value
+                    }
+                }
+                guard !Task.isCancelled else { return }
+                if self.cohereTranscribeModel == targetModel {
+                    self.isCohereModelInstalled = true
+                }
+                self.cohereDownloadProgress = 1
+            } catch {
+                if !Task.isCancelled {
+                    self.cohereModelMessage = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func cancelCohereModelDownload() {
+        guard isCohereModelDownloading else { return }
+        cohereModelTask?.cancel()
+    }
+
+    func removeCohereModel() {
+        guard !isRunning, !isStarting, !isCohereModelDownloading, !isCohereModelChecking else { return }
+        isCohereModelChecking = true
+        let targetModel = cohereTranscribeModel
+        cohereModelTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            defer {
+                self.isCohereModelChecking = false
+                self.cohereModelTask = nil
+            }
+            do {
+                await CohereTranscribePipeline.shared.unload()
+                let store = await CohereTranscribeModelStore.shared(for: targetModel)
+                try await store.remove()
+                guard self.cohereTranscribeModel == targetModel else { return }
+                self.isCohereModelInstalled = false
+                self.cohereModelMessage = nil
+            } catch {
+                self.cohereModelMessage = error.localizedDescription
+            }
+        }
+    }
+
     var hasOpenAIAPIKey = OpenAIAPIKeyStore.hasAPIKey()
     var hasGeminiAPIKey = GeminiAPIKeyStore.hasAPIKey()
     var hasAzureSpeechAPIKey = AzureSpeechAPIKeyStore.hasAPIKey()
@@ -759,6 +966,7 @@ final class TranslationSessionStore {
         didSet {
             if nariTranscriptionModel.isEnabled {
                 isUsingHyMT = false
+                isUsingCohere = false
                 qwenTranslationModel = .off
                 grokTranscriptionModel = .off
                 isUsingAzureMAI = false
@@ -802,6 +1010,7 @@ final class TranslationSessionStore {
         didSet {
             if qwenTranslationModel.isEnabled {
                 isUsingHyMT = false
+                isUsingCohere = false
                 preferredQwenModel = qwenTranslationModel
                 grokTranscriptionModel = .off
                 nariTranscriptionModel = .off
@@ -810,9 +1019,11 @@ final class TranslationSessionStore {
                 openAITranslationModel = .off
                 geminiTranslationModel = .off
                 metaTranscriptionModel = .off
-                selectedModel = .appleSystem
+                if !isRestoringSelectedSettings {
+                    selectedModel = .appleSystem
+                    restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+                }
                 isTranscriptLintEnabled = false
-                restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
             }
             persistSelectedSettings()
             resetTranslationCache()
@@ -852,6 +1063,7 @@ final class TranslationSessionStore {
         didSet {
             if grokTranscriptionModel.isEnabled {
                 isUsingHyMT = false
+                isUsingCohere = false
                 qwenTranslationModel = .off
                 nariTranscriptionModel = .off
                 isUsingAzureMAI = false
@@ -935,6 +1147,7 @@ final class TranslationSessionStore {
         didSet {
             if isUsingAzureMAI {
                 isUsingHyMT = false
+                isUsingCohere = false
                 qwenTranslationModel = .off
                 grokTranscriptionModel = .off
                 nariTranscriptionModel = .off
@@ -972,6 +1185,7 @@ final class TranslationSessionStore {
         didSet {
             if openAITranscriptionModel.isEnabled {
                 isUsingHyMT = false
+                isUsingCohere = false
                 qwenTranslationModel = .off
                 grokTranscriptionModel = .off
                 nariTranscriptionModel = .off
@@ -989,6 +1203,7 @@ final class TranslationSessionStore {
         didSet {
             if openAITranslationModel.isEnabled {
                 isUsingHyMT = false
+                isUsingCohere = false
                 qwenTranslationModel = .off
                 grokTranscriptionModel = .off
                 nariTranscriptionModel = .off
@@ -1011,6 +1226,7 @@ final class TranslationSessionStore {
         didSet {
             if geminiTranslationModel.isEnabled {
                 isUsingHyMT = false
+                isUsingCohere = false
                 qwenTranslationModel = .off
                 grokTranscriptionModel = .off
                 nariTranscriptionModel = .off
@@ -1044,6 +1260,7 @@ final class TranslationSessionStore {
         didSet {
             if metaTranscriptionModel.isEnabled {
                 isUsingHyMT = false
+                isUsingCohere = false
                 qwenTranslationModel = .off
                 grokTranscriptionModel = .off
                 nariTranscriptionModel = .off
@@ -1484,6 +1701,7 @@ final class TranslationSessionStore {
     private var permissionSuspendedStartContinuations: [UInt64: CheckedContinuation<Void, Never>] = [:]
 #endif
     private var captureStopTask: Task<Void, Never>?
+    @ObservationIgnored private var isPreparingApplicationTermination = false
     private var pipelineLifecycle = PipelineLifecycleState()
     private var activeCaptionerGeneration: UInt64?
     private var dubbingSpeechProgress = DubbingSpeechProgress()
@@ -1553,6 +1771,7 @@ final class TranslationSessionStore {
             && !isUsingNariSTT
             && !isUsingGrokSTT
             && !isUsingQwenTranslation
+            && !isUsingCohere
     }
 
     var isUsingProviderTranscriptionMode: Bool {
@@ -1628,6 +1847,7 @@ final class TranslationSessionStore {
         if screenshotDemoEnabled { loadProductHuntScreenshotDemo() }
         refreshModelAvailability()
         if isUsingHyMT { refreshHyMTModel() }
+        if isUsingCohere { refreshCohereModel() }
     }
 
     private func loadProductHuntScreenshotDemo() {
@@ -1668,6 +1888,7 @@ final class TranslationSessionStore {
     }
 
     func start() {
+        guard !isPreparingApplicationTermination else { return }
         isPreviewingFloatingCaptions = false
         guard !isRunning, !isStarting, !capturePermissionSetup.isRequesting else { return }
         capturePermissionSetup.dismissPendingSetup()
@@ -1718,6 +1939,8 @@ final class TranslationSessionStore {
                     statusMessage = AppText.connectingGPTTranscription
                 } else if configuration.geminiTranslationModel.isEnabled {
                     statusMessage = AppText.connectingGeminiLiveTranslation
+                } else if configuration.cohereEnabled {
+                    statusMessage = CohereCopy.loadingModel
                 } else if configuration.metaTranscriptionModel.isEnabled {
                     statusMessage = AppText.connectingMetaScribe
                 } else if configuration.qwenTranslationModel.isEnabled {
@@ -1772,7 +1995,8 @@ final class TranslationSessionStore {
                                 azureMAITranscriber: azureMAITranscriber,
                                 grokTranscriber: grokTranscriber,
                                 nariTranscriber: nariTranscriber,
-                                qwenTranslator: qwenTranslator
+                                qwenTranslator: qwenTranslator,
+                                cohereTranscriber: cohereTranscriber
                             )
                             statusMessage = AppText.startingCapture(for: configuration.audioInputSource)
                         }
@@ -1879,6 +2103,10 @@ final class TranslationSessionStore {
                 finishPipeline(statusOverride: translated ? nil : AzureMAICopy.translationFinishTimedOut)
                 azureFinishTask = nil
             }
+            return
+        }
+        if isUsingCohere, isRunning {
+            finishCohereCapture()
             return
         }
         pipelineLifecycle.stop()
@@ -1999,11 +2227,40 @@ final class TranslationSessionStore {
         return translationTask == nil
     }
 
+    private func finishCohereCapture() {
+        guard isRunning, !isFinishingCohere else { return }
+        isFinishingCohere = true
+        statusMessage = CohereCopy.finishing
+        audioSamplePipelineRegistry.clear()
+        let service = cohereTranscriber
+        cohereFinishTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await stopCapture()
+            await service.finish()
+            guard !Task.isCancelled, service === cohereTranscriber, isRunning else { return }
+            let translated: Bool
+            do { translated = try await drainCohereTranslations() }
+            catch { return }
+            guard !Task.isCancelled, service === cohereTranscriber, isRunning else { return }
+            isFinishingCohere = false
+            pipelineLifecycle.stop()
+            finishPipeline(statusOverride: translated ? nil : CohereCopy.translationFinishTimedOut)
+            cohereFinishTask = nil
+        }
+    }
+
+    private func drainCohereTranslations() async throws -> Bool {
+        try await drainAzureTranslations()
+    }
+
     private func finishPipeline(statusOverride: String?) {
         let captureAlreadyStoppingForHyMT = isFinishingHyMT
         hyMTFinishTask?.cancel()
         hyMTFinishTask = nil
         isFinishingHyMT = false
+        cohereFinishTask?.cancel()
+        cohereFinishTask = nil
+        isFinishingCohere = false
         isFinishingQwenTranslation = false
         isReconnectingQwenTranslation = false
         isFinishingGrokSTT = false
@@ -2154,7 +2411,11 @@ final class TranslationSessionStore {
             usesAppleFastCaptions: isUsingAppleFastCaptions,
             appleTranslationOptions: appleTranslationOptions,
             hyMTEnabled: isUsingHyMT,
-            hyMTTerminologyText: hyMTTerminologyText
+            hyMTTerminologyText: hyMTTerminologyText,
+            cohereEnabled: isUsingCohere,
+            cohereTranscribeModel: cohereTranscribeModel,
+            cohereTranscriptMode: cohereTranscriptMode,
+            usesCohereSourceAutoDetection: isCohereSourceAutoDetectionEnabled
         )
     }
 
@@ -2217,6 +2478,10 @@ final class TranslationSessionStore {
             stop()
             return
         }
+        if isUsingCohere, isRunning, pipelineLifecycle.acceptsSample(generation: generation) {
+            finishCohereCapture()
+            return
+        }
         guard pipelineLifecycle.fail(generation: generation),
               isRunning || isStarting
         else {
@@ -2258,6 +2523,9 @@ final class TranslationSessionStore {
         if isUsingHyMT, !isHyMTModelInstalled || isHyMTModelChecking || isHyMTModelDownloading {
             return .init(issue: .hyMTModelMissing)
         }
+        if isUsingCohere, !isCohereModelInstalled || isCohereModelChecking || isCohereModelDownloading {
+            return .init(issue: .cohereModelMissing)
+        }
         if isUsingQwenTranslation, !hasQwenConfiguration {
             return .init(issue: .qwenConfigurationMissing)
         }
@@ -2295,6 +2563,7 @@ final class TranslationSessionStore {
 
     private var requiredLocalModelForStart: IntelligenceModel? {
         if isUsingHyMT { return .appleSpeechOnly }
+        if isUsingCohere { return isTranscribeOnlyMode ? nil : .appleOnDevice }
         if isUsingQwenTranslation { return nil }
         if isUsingNariSTT || isUsingGrokSTT {
             return isTranscribeOnlyMode ? nil : .appleOnDevice
@@ -2338,6 +2607,8 @@ final class TranslationSessionStore {
             return NariCopy.languageUnsupported
         case .hyMTModelMissing:
             return HyMTCopy.required
+        case .cohereModelMissing:
+            return CohereCopy.required
         case .nariLegacyFreeModelSelected:
             return NariCopy.legacyFreeModelEnded
         case .localAssetsChecking:
@@ -2368,7 +2639,7 @@ final class TranslationSessionStore {
     }
 
     func pause() {
-        guard isRunning, !isPaused, !isFinishingHyMT, !isFinishingAzureMAI, !isFinishingNariSTT, !isFinishingGrokSTT, !isFinishingQwenTranslation, !isReconnectingQwenTranslation else { return }
+        guard isRunning, !isPaused, !isFinishingHyMT, !isFinishingCohere, !isFinishingAzureMAI, !isFinishingNariSTT, !isFinishingGrokSTT, !isFinishingQwenTranslation, !isReconnectingQwenTranslation else { return }
 
         if isUsingQwenTranslation {
             pauseQwenCapture()
@@ -2397,7 +2668,7 @@ final class TranslationSessionStore {
     }
 
     func resume() {
-        guard isRunning, isPaused, !isFinishingHyMT, !isFinishingAzureMAI, !isFinishingNariSTT, !isReconnectingNariSTT, !isFinishingGrokSTT, !isReconnectingGrokSTT, !isFinishingQwenTranslation, !isReconnectingQwenTranslation else { return }
+        guard isRunning, isPaused, !isFinishingHyMT, !isFinishingCohere, !isFinishingAzureMAI, !isFinishingNariSTT, !isReconnectingNariSTT, !isFinishingGrokSTT, !isReconnectingGrokSTT, !isFinishingQwenTranslation, !isReconnectingQwenTranslation else { return }
         if isUsingQwenTranslation {
             resumeQwenCapture()
             return
@@ -2463,23 +2734,47 @@ final class TranslationSessionStore {
         showToast(AppText.appleAutoLanguageModeUnavailableToast)
     }
 
+    func finishApplicationTermination() async {
+        isPreparingApplicationTermination = true
+        let captureStart = (isUsingHyMT || isUsingCohere) ? captureStartTask : nil
+        let hyMTTranslation = isUsingHyMT ? translationTask : nil
+        let hyMTWarmup = isUsingHyMT ? translationSessionWarmupTask : nil
+        prepareForTermination()
+        // 이미 시작한 정지와 취소된 추론이 자원을 놓은 뒤 앱을 종료한다.
+        await captureStopTask?.value
+        if let hyMTTranslation { await hyMTTranslation.value }
+        if let hyMTWarmup { await hyMTWarmup.value }
+        await captureStart?.value
+        await hyMTTranslator.shutdown()
+        await CohereTranscribePipeline.shared.unload()
+    }
+
     func prepareForTermination() {
-        if isUsingHyMT, isRunning {
-            freezeHyMTRecognition()
-            flushPendingRecognizedCaption()
-            flushPendingCaptionPresentation()
+        if (isUsingHyMT || isUsingCohere), isRunning || isStarting {
+            if isUsingHyMT {
+                freezeHyMTRecognition()
+                flushPendingRecognizedCaption()
+                flushPendingCaptionPresentation()
+            }
             pipelineLifecycle.stop()
             finishPipeline(statusOverride: AppText.translationCancelled)
         }
         hyMTModelTask?.cancel()
-        Task { await hyMTTranslator.unload() }
+        cohereModelTask?.cancel()
+        cohereFinishTask?.cancel()
+        cohereTranscriber.stop()
         cancelModelAssetDownload()
         cancelTranslationSessionWarmup()
         transcriptCheckpointTask?.cancel()
         transcriptCheckpointTask = nil
         flushPendingRecognizedCaption()
         flushPendingCaptionPresentation()
-        _ = flushPendingTranscriptSave()
+        if isUsingHyMT || isUsingCohere {
+            // 정지 시 저장한 자막을 다시 만들지 않고, 쓰기 실패로 남은 내용만 재시도한다.
+            _ = persistStagedTranscriptSave(clearsStagedText: true, reloadsLibrary: true)
+        } else {
+            _ = flushPendingTranscriptSave()
+        }
     }
 
     var capturePermissionSteps: [PrivacySettingsPane] {
@@ -2699,6 +2994,7 @@ final class TranslationSessionStore {
 
     func useAppleDefaultMode() {
         isUsingHyMT = false
+        isUsingCohere = false
         qwenTranslationModel = .off
         grokTranscriptionModel = .off
         nariTranscriptionModel = .off
@@ -2947,7 +3243,7 @@ final class TranslationSessionStore {
         if isTranscribeOnlyMode {
             selectedModel = .appleSystem
         }
-        if (isUsingNariSTT || isUsingGrokSTT), sourceLanguage == targetLanguage {
+        if (isUsingNariSTT || isUsingGrokSTT || (isUsingCohere && !isCohereSourceAutoDetectionEnabled)), sourceLanguage == targetLanguage {
             updateLanguagePair(source: sourceLanguage, target: fallbackTargetLanguage(excluding: sourceLanguage, preferred: .korean))
         }
         if openAITranscriptionModel.isEnabled || openAITranslationModel.isEnabled {
@@ -2998,7 +3294,7 @@ final class TranslationSessionStore {
             return
         }
 
-        guard !isUsingProviderRealtimeTranslation else { return }
+        guard !isUsingProviderRealtimeTranslation, !(isUsingCohere && isCohereSourceAutoDetectionEnabled) else { return }
 
         if sourceLanguage == targetLanguage {
             useTranscribeOnlyMode()
@@ -3811,6 +4107,42 @@ final class TranslationSessionStore {
                 try service.start(endpoint: configuration.azureSpeechEndpoint, key: key,
                                   language: language, handler: handler)
             }
+        } else if configuration.cohereEnabled {
+            statusMessage = CohereCopy.loadingModel
+            let directory: URL
+#if DEBUG
+            if cohereTranscribeChunkForTesting != nil {
+                directory = CohereTranscribeModelStore.defaultDirectory(for: configuration.cohereTranscribeModel)
+            } else {
+                let store = await CohereTranscribeModelStore.shared(for: configuration.cohereTranscribeModel)
+                guard let installed = try await store.installedDirectory() else {
+                    throw CohereLiveError.modelUnavailable
+                }
+                directory = installed
+            }
+            let testingChunk = cohereTranscribeChunkForTesting
+#else
+            let store = await CohereTranscribeModelStore.shared(for: configuration.cohereTranscribeModel)
+            guard let installed = try await store.installedDirectory() else {
+                throw CohereLiveError.modelUnavailable
+            }
+            directory = installed
+            let testingChunk: CohereLiveTranscriber.ChunkTranscriber? = nil
+#endif
+            cohereTranscriber = CohereLiveTranscriber()
+            let service = cohereTranscriber
+            let language = configuration.usesCohereSourceAutoDetection
+                ? nil
+                : CohereLanguage(languageOption: configuration.sourceLanguage)
+            try await service.start(
+                model: configuration.cohereTranscribeModel,
+                directory: directory,
+                language: language,
+                transcriptMode: configuration.cohereTranscriptMode,
+                transcribeChunk: testingChunk
+            ) { [weak self, weak service] result in
+                await self?.receiveCohere(result, service: service, generation: generation)
+            }
         } else if configuration.metaTranscriptionModel.isEnabled {
             try await metaVoiceTranscriber.start(
                 model: configuration.metaTranscriptionModel,
@@ -3847,6 +4179,7 @@ final class TranslationSessionStore {
             && !configuration.qwenTranslationModel.isEnabled
             && !configuration.grokTranscriptionModel.isEnabled
             && !configuration.azureMAIEnabled
+            && !configuration.cohereEnabled
             && !configuration.openAITranslationModel.usesRealtimeAudioTranslation
     }
 
@@ -3952,6 +4285,7 @@ final class TranslationSessionStore {
         nariTranscriber.onTranscript = nil
         nariTranscriber.onError = nil
         nariTranscriber.stop()
+        cohereTranscriber.stop()
     }
 
     private func scheduleGeminiSessionRefresh(
@@ -4158,6 +4492,7 @@ final class TranslationSessionStore {
         grokTranscriber.setPaused(isPaused)
         nariTranscriber.setPaused(isPaused)
         qwenTranslator.setPaused(isPaused)
+        cohereTranscriber.setPaused(isPaused)
     }
 
     private func configureNariCallbacks(service: NariRealtimeTranscriber, generation: UInt64) {
@@ -4226,7 +4561,8 @@ final class TranslationSessionStore {
                     metaVoiceTranscriber: metaVoiceTranscriber, azureMAITranscriber: azureMAITranscriber,
                     grokTranscriber: grokTranscriber,
                     nariTranscriber: service,
-                    qwenTranslator: qwenTranslator
+                    qwenTranslator: qwenTranslator,
+                    cohereTranscriber: cohereTranscriber
                 )
                 isReconnectingNariSTT = false
                 isPaused = false
@@ -4425,7 +4761,8 @@ final class TranslationSessionStore {
                     metaVoiceTranscriber: metaVoiceTranscriber, azureMAITranscriber: azureMAITranscriber,
                     grokTranscriber: grokTranscriber,
                     nariTranscriber: nariTranscriber,
-                    qwenTranslator: service
+                    qwenTranslator: service,
+                    cohereTranscriber: cohereTranscriber
                 )
                 isReconnectingQwenTranslation = false
                 isPaused = false
@@ -4528,7 +4865,8 @@ final class TranslationSessionStore {
                     metaVoiceTranscriber: metaVoiceTranscriber, azureMAITranscriber: azureMAITranscriber,
                     grokTranscriber: service,
                     nariTranscriber: nariTranscriber,
-                    qwenTranslator: qwenTranslator
+                    qwenTranslator: qwenTranslator,
+                    cohereTranscriber: cohereTranscriber
                 )
                 isReconnectingGrokSTT = false
                 isPaused = false
@@ -4604,6 +4942,7 @@ final class TranslationSessionStore {
         nariItemOrder.removeAll()
         if clearsVisibleLines { nariSavedTranscriptText = "" }
         if clearsVisibleLines { azureSavedTranscriptText = "" }
+        if clearsVisibleLines { cohereSavedTranscriptText = "" }
         if clearsVisibleLines {
             diagnosticsSessionID = UUID()
         }
@@ -4978,6 +5317,12 @@ final class TranslationSessionStore {
         maiStreamingDeployment = defaults.string(forKey: "maiStreamingDeployment") ?? ""
         maiVoiceName = defaults.string(forKey: "maiVoiceName") ?? ""
         let restoredHyMTMode = defaults.bool(forKey: "hyMTEnabled")
+        let restoredCohereMode = defaults.bool(forKey: SettingsKey.cohereEnabled)
+        cohereTranscribeModel = defaults.string(forKey: SettingsKey.cohereTranscribeModel)
+            .flatMap(CohereTranscribeModel.init(rawValue:)) ?? .transcribe2Nano
+        cohereTranscriptMode = defaults.string(forKey: SettingsKey.cohereTranscriptMode)
+            .flatMap(CohereTranscriptMode.init(rawValue:)) ?? .clean
+        isCohereSourceAutoDetectionEnabled = defaults.bool(forKey: SettingsKey.cohereSourceAutoDetectionEnabled)
         let restoredAzureMode = defaults.bool(forKey: "azureMAIEnabled")
         let restoredGPTTranscriptionMode =
             defaults.string(forKey: SettingsKey.openAITranscriptionModelID)
@@ -5003,6 +5348,9 @@ final class TranslationSessionStore {
         }
         if restoredHyMTMode {
             isUsingHyMT = true
+        } else if restoredCohereMode {
+            isUsingCohere = true
+            if selectedModel == .appleSpeechOnly { prepareTranscribeOnlyPresentation() }
         } else if restoredQwenModel.isEnabled {
             qwenTranslationModel = restoredQwenModel
         } else if restoredGrokModel.isEnabled {
@@ -5053,7 +5401,7 @@ final class TranslationSessionStore {
         }
         if isUsingQwenTranslation {
             applyVoiceOutputDefault(qwenVoiceOutputEnabled)
-        } else if ((restoredNariModel.isEnabled || restoredGrokModel.isEnabled) && isTranscribeOnlyMode) || restoredGPTTranscriptionMode || restoredGeminiTranscriptionMode {
+        } else if ((restoredNariModel.isEnabled || restoredGrokModel.isEnabled || restoredCohereMode) && isTranscribeOnlyMode) || restoredGPTTranscriptionMode || restoredGeminiTranscriptionMode {
             applyVoiceOutputDefault(false)
         } else {
             applyRestoredVoiceOutputPreference()
@@ -5081,6 +5429,10 @@ final class TranslationSessionStore {
         defaults.set(geminiLiveVoiceName, forKey: SettingsKey.geminiLiveVoiceName)
         defaults.set(isUsingHyMT, forKey: "hyMTEnabled")
         defaults.set(hyMTTerminologyText, forKey: "hyMTTerminologyText")
+        defaults.set(isUsingCohere, forKey: SettingsKey.cohereEnabled)
+        defaults.set(cohereTranscribeModel.rawValue, forKey: SettingsKey.cohereTranscribeModel)
+        defaults.set(cohereTranscriptMode.rawValue, forKey: SettingsKey.cohereTranscriptMode)
+        defaults.set(isCohereSourceAutoDetectionEnabled, forKey: SettingsKey.cohereSourceAutoDetectionEnabled)
         defaults.set(isUsingAzureMAI, forKey: "azureMAIEnabled")
         defaults.set(azureSpeechEndpoint, forKey: "azureSpeechEndpoint")
         defaults.set(azureTranscriptionModel.rawValue, forKey: "azureTranscriptionModel")
@@ -5373,9 +5725,9 @@ final class TranslationSessionStore {
                 activeAutosaveTranslatedText = translatedText
             }
         }
-        if isUsingGrokSTT || isUsingNariSTT || isUsingAzureMAI {
+        if isUsingGrokSTT || isUsingNariSTT || isUsingAzureMAI || isUsingCohere {
             activeAutosaveSourceText = isUsingGrokSTT ? grokSavedTranscriptText
-                : (isUsingNariSTT ? nariSavedTranscriptText : azureSavedTranscriptText)
+                : (isUsingNariSTT ? nariSavedTranscriptText : (isUsingAzureMAI ? azureSavedTranscriptText : cohereSavedTranscriptText))
             activeAutosaveTranslatedText = lines.filter {
                 $0.isFinal && $0.translatedSourceText == $0.sourceText
                     && !$0.translatedText.isEmpty && $0.translatedText != AppText.translating
@@ -5399,6 +5751,11 @@ final class TranslationSessionStore {
             activeAutosaveTranslatedText = qwenTranslationTranscript.completed
         }
 
+        return persistStagedTranscriptSave(clearsStagedText: clearsStagedText, reloadsLibrary: reloadsLibrary)
+    }
+
+    private func persistStagedTranscriptSave(clearsStagedText: Bool, reloadsLibrary: Bool) -> Bool {
+        guard isTranscriptPersistenceEnabled else { return false }
         let sourceText = activeAutosaveSourceText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !sourceText.isEmpty else { return false }
 
@@ -7102,6 +7459,9 @@ final class TranslationSessionStore {
         if isUsingNariSTT, let nariTranslationForTesting {
             return try await nariTranslationForTesting(text)
         }
+        if isUsingCohere, let cohereTranslationForTesting {
+            return try await cohereTranslationForTesting(text)
+        }
 #endif
         let translationOptions = appleTranslationOptions
         let hyMTOptions = hyMTTranslationOptions(source: source, target: target, currentText: text)
@@ -7709,6 +8069,51 @@ final class TranslationSessionStore {
         }
     }
 
+    private func receiveCohere(_ result: Result<String, CohereLiveError>, service: CohereLiveTranscriber?, generation: UInt64) {
+        guard let service, service === cohereTranscriber,
+              pipelineLifecycle.acceptsSample(generation: generation), isRunning, isUsingCohere else { return }
+        switch result {
+        case .failure(let error):
+            cohereFinishTask?.cancel()
+            isFinishingCohere = false
+            pipelineLifecycle.stop()
+            finishPipeline(statusOverride: error.localizedDescription)
+        case .success(let text):
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            let detectedLanguage = isCohereSourceAutoDetectionEnabled ? Self.detectLanguageOption(for: trimmed) : nil
+            let resolvedSource = isCohereSourceAutoDetectionEnabled ? detectedLanguage : sourceLanguage
+            let unknownDetectedLanguage = isCohereSourceAutoDetectionEnabled && resolvedSource == nil
+            let line = CaptionLine(
+                sourceText: trimmed,
+                translatedText: isTranscribeOnlyMode ? "" : (unknownDetectedLanguage ? CohereCopy.translationLanguageUnavailable : AppText.translating),
+                createdAt: Date(),
+                isFinal: true,
+                revision: 1,
+                usesLongSessionDisplay: usesLongSessionMode
+            )
+            appendLine(line)
+            sourceLanguageByLineID[line.id] = resolvedSource
+            lastRecognizedText = trimmed
+            lastRecognizedWasFinal = true
+            lastRecognitionAt = Date()
+            presentFloatingSourceText(trimmed, identity: floatingIdentity(for: line.id), lineID: line.id)
+            cohereSavedTranscriptText = cohereSavedTranscriptText.isEmpty ? trimmed : cohereSavedTranscriptText + "\n" + trimmed
+            stageTranscriptForSave(cohereSavedTranscriptText)
+            if !isTranscribeOnlyMode, let resolvedSource {
+                requestTranslation(for: line, source: resolvedSource, target: targetLanguage, preservesOrdering: true)
+            }
+        }
+    }
+
+    nonisolated static func detectLanguageOption(for text: String) -> LanguageOption? {
+        guard let language = NLLanguageRecognizer.dominantLanguage(for: text) else { return nil }
+        let code = language.rawValue.lowercased().split(separator: "-").first.map(String.init) ?? language.rawValue.lowercased()
+        return LanguageOption.supported.first { option in
+            option.id.lowercased().split(separator: "-").first.map(String.init) == code
+        }
+    }
+
     private func completeMetaTurn(_ turnId: Int32, transcript: String) {
         guard isRunning, !isPaused, isUsingMetaScribe else { return }
         let sourceText = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -8051,7 +8456,7 @@ final class TranslationSessionStore {
         let replacesActiveFallback = appleIdentity != nil && active?.isAppleSilenceFallback == true && active?.line.id == line.id
         let replacementIndex = replacesActiveFallback ? 0 : queuedFallbackIndex
         let preservesOrdering = replacementIndex != nil
-            || (preservesOrdering ?? (isUsingMetaScribe || isUsingAzureMAI || isUsingNariSTT || isUsingGrokSTT))
+            || (preservesOrdering ?? (isUsingMetaScribe || isUsingAzureMAI || isUsingNariSTT || isUsingGrokSTT || isUsingCohere))
         if let index = queuedFallbackIndex {
             let previous = orderedTranslationRequests.remove(at: index)
             recordTranslationEvent("translation.superseded", request: previous)
@@ -8532,6 +8937,7 @@ final class TranslationSessionStore {
             || (isUsingAzureMAI && azureTranslationForTesting != nil)
             || (isUsingGrokSTT && grokTranslationForTesting != nil)
             || (isUsingNariSTT && nariTranslationForTesting != nil)
+            || (isUsingCohere && cohereTranslationForTesting != nil)
         if hasTestingOverride {
             let prepared = try await preparedTranslationSourceText(sourceText, language: language)
             return (prepared, nil)
@@ -8653,7 +9059,7 @@ final class TranslationSessionStore {
             return
         }
         stageTranscriptForSave(
-            isUsingGrokSTT ? grokSavedTranscriptText : isUsingNariSTT ? nariSavedTranscriptText : (isUsingAzureMAI ? azureSavedTranscriptText : (isUsingMetaScribe ? metaSavedTranscriptText : currentSourceText)),
+            isUsingGrokSTT ? grokSavedTranscriptText : isUsingNariSTT ? nariSavedTranscriptText : (isUsingAzureMAI ? azureSavedTranscriptText : (isUsingCohere ? cohereSavedTranscriptText : (isUsingMetaScribe ? metaSavedTranscriptText : currentSourceText))),
             translatedText: organizedTranslatedText
         )
 
@@ -8991,7 +9397,7 @@ final class TranslationSessionStore {
 
     private func speakTranslatedDeltaIfNeeded(_ translatedText: String, isFinal: Bool = false, appleLineID: UUID? = nil) {
         guard isRunning, !isPaused, isDubbingEnabled else { return }
-        guard !isUsingProviderRealtimeTranslation else { return }
+        guard !isUsingProviderRealtimeTranslation, !(isUsingCohere && isCohereSourceAutoDetectionEnabled) else { return }
         guard translatedText != AppText.translating else { return }
 
         if let text = unspokenTranslatedText(translatedText, isFinal: isFinal, appleLineID: appleLineID) {
@@ -9211,6 +9617,22 @@ final class TranslationSessionStore {
         azureFinishTask = nil
         pipelineLifecycle.stop()
         finishPipeline(statusOverride: nil)
+    }
+
+    func deliverCohereTranscriptForTesting(_ text: String, generation: UInt64) {
+        receiveCohere(.success(text), service: cohereTranscriber, generation: generation)
+    }
+
+    func finishCoherePipelineForTesting() {
+        cohereFinishTask?.cancel()
+        cohereFinishTask = nil
+        isFinishingCohere = false
+        pipelineLifecycle.stop()
+        finishPipeline(statusOverride: nil)
+    }
+
+    func stopCohereFromSystemMenuForTesting(generation: UInt64) {
+        handleSystemAudioCaptureStoppedByUser(generation: generation)
     }
 
     func deliverNariTranscriptForTesting(_ update: NariTranscriptUpdate, generation: UInt64) {

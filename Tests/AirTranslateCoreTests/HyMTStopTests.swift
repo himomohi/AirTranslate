@@ -212,6 +212,38 @@ struct HyMTStopTests {
         #expect(try fixture.savedOriginal() == "Terminate while translation is pending.")
     }
 
+    @Test func quittingAfterStopWaitsForCaptureAndTranslationCleanup() async throws {
+        let fixture = try HyMTStopFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        let capture = HyMTSlowCaptureStop()
+        session.hyMTCaptureStopForTesting = { await capture.stop() }
+        _ = session.activateLiveCallbackPipelineForTesting()
+        fixture.receive("This local translation is still running.", isFinal: true)
+        #expect(await waitUntil { fixture.translator.count == 1 })
+        session.stop()
+        #expect(await waitUntil { capture.didStart })
+        defer { capture.release() }
+
+        var finished = false
+        let quit = Task {
+            await session.finishApplicationTermination()
+            finished = true
+        }
+        #expect(await waitUntil { !session.isRunning })
+        #expect(!finished)
+        capture.release()
+        #expect(await waitUntil { capture.didFinish })
+        #expect(!finished)
+        fixture.translator.complete(0, text: "종료 처리 뒤 도착한 번역.")
+        #expect(await waitUntil { finished })
+        await quit.value
+        #expect(try fixture.savedOriginal() == "This local translation is still running.")
+        #expect(try fixture.savedTranslation() == nil)
+        let files = try FileManager.default.contentsOfDirectory(at: fixture.directory, includingPropertiesForKeys: nil)
+        #expect(files.filter { $0.pathExtension == "txt" }.count == 1)
+    }
+
     @Test func pauseResumePreserveEngineAndStopFromPausedStillDrains() async throws {
         let fixture = try HyMTStopFixture()
         defer { fixture.cleanup() }

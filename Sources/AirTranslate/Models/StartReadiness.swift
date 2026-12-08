@@ -2,6 +2,7 @@ import Foundation
 
 enum StartReadinessIssue: Equatable {
     case hyMTModelMissing
+    case cohereModelMissing
     case openAIAPIKeyMissing
     case geminiAPIKeyMissing
     case azureConfigurationMissing

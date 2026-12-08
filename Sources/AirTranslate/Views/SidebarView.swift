@@ -30,6 +30,7 @@ enum SidebarSegmentedControlPresentation: Equatable {
 enum ProcessingEngine: String, CaseIterable, Identifiable {
     case apple
     case hyMT
+    case cohere
     case openAI
     case gemini
     case meta
@@ -43,6 +44,7 @@ enum ProcessingEngine: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .hyMT: HyMTCopy.title
+        case .cohere: CohereCopy.title
         case .apple: AppText.appleProcessingMode
         case .openAI: AppText.openAIAudio
         case .gemini: AppText.geminiModels
@@ -57,6 +59,7 @@ enum ProcessingEngine: String, CaseIterable, Identifiable {
     @MainActor
     static func current(for session: TranslationSessionStore) -> ProcessingEngine {
         if session.isUsingHyMT { return .hyMT }
+        if session.isUsingCohere { return .cohere }
         if session.isUsingQwenTranslation { return .qwen }
         if session.isUsingGrokSTT { return .grok }
         if session.isUsingNariSTT { return .nari }
@@ -162,6 +165,7 @@ struct StageHeaderView: View {
 
     private var usesAutomaticSource: Bool {
         let isOpenAIAuto = ProcessingEngine.current(for: session) == .openAI && session.isUsingOpenAIRealtimeTranslation
+        if session.isUsingCohere { return session.isCohereSourceAutoDetectionEnabled }
         if session.isUsingQwenTranslation { return true }
         if session.isUsingGrokSTT { return session.isGrokSourceAutoDetectionEnabled }
         if session.isUsingNariSTT { return session.isNariSourceAutoDetectionEnabled }
@@ -268,7 +272,7 @@ struct StageHeaderView: View {
 
     private var needsAPIKey: Bool {
         switch ProcessingEngine.current(for: session) {
-        case .hyMT: false
+        case .hyMT, .cohere: false
         case .openAI: !session.hasOpenAIAPIKey
         case .gemini: !session.hasGeminiAPIKey
         case .azure: !session.hasAzureSpeechAPIKey || !session.hasAzureConfiguration
@@ -283,6 +287,7 @@ struct StageHeaderView: View {
     private var missingAPIKeyTitle: String {
         switch ProcessingEngine.current(for: session) {
         case .hyMT: HyMTCopy.required
+        case .cohere: CohereCopy.required
         case .openAI: AppText.openAIAPIKeyNotConfigured
         case .gemini: AppText.geminiAPIKeyNotConfigured
         case .azure: AzureMAICopy.configurationRequired
@@ -776,6 +781,7 @@ struct ConsoleBarView: View {
     }
 
     private var usesAutomaticSource: Bool {
+        if session.isUsingCohere { return session.isCohereSourceAutoDetectionEnabled }
         if session.isUsingQwenTranslation { return true }
         if session.isUsingGrokSTT { return session.isGrokSourceAutoDetectionEnabled }
         if session.isUsingNariSTT { return session.isNariSourceAutoDetectionEnabled }
@@ -786,11 +792,11 @@ struct ConsoleBarView: View {
     }
 
     private var usesAPIModeOutputControl: Bool {
-        ![.apple, .hyMT].contains(ProcessingEngine.current(for: session))
+        ![.apple, .hyMT, .cohere].contains(ProcessingEngine.current(for: session))
     }
 
     private var sourceOnlyOutputTitle: String {
-        session.isUsingGeminiTranscriptionMode || session.isUsingNariSTT || session.isUsingGrokSTT ? AppText.originalOnly : AppText.gptTranscriptionSourceOnly
+        session.isUsingGeminiTranscriptionMode || session.isUsingNariSTT || session.isUsingGrokSTT || session.isUsingCohere ? AppText.originalOnly : AppText.gptTranscriptionSourceOnly
     }
 
     private var selectedMicrophoneName: String {

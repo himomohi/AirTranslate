@@ -64,7 +64,7 @@ struct CaptureControlStateTests {
         )
         session.isRunning = true
         let finishingFlags: [ReferenceWritableKeyPath<TranslationSessionStore, Bool>] = [
-            \.isFinishingAzureMAI, \.isFinishingNariSTT,
+            \.isFinishingAzureMAI, \.isFinishingCohere, \.isFinishingNariSTT,
             \.isFinishingGrokSTT, \.isFinishingQwenTranslation
         ]
         for flag in finishingFlags {

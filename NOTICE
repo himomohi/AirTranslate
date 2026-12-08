@@ -29,3 +29,20 @@ retained with the downloaded models. They contain Google's EmbeddingGemma 2
 audio encoder and the independently trained reader v2 by mlboydaisuke
 (john-rocky). EmbeddingGemma 2 deployments must adhere to the Gemma Prohibited
 Use Policy: https://ai.google.dev/gemma/prohibited_use_policy
+
+The optional on-device Cohere Transcribe 2.0 option includes Core ML
+preprocessing and decoding pipeline code adapted from FluidInference/FluidAudio,
+commit 5ce73147, licensed under the Apache License, Version 2.0:
+https://github.com/FluidInference/FluidAudio
+AirTranslate modifications include bounded local file decoding, pause-aware
+live audio chunking, cancellation, validated model installation, and integration
+with the AirTranslate settings and live captioning workflow.
+
+The optional Core ML model bundles are downloaded separately under the
+Apache License, Version 2.0 from:
+- FluidInference/cohere-transcribe-2.0-nano-coreml, revision
+  e662d2c9cf781c4a6303f023d99999e8acfcbe87 (derived from
+  CohereLabs/cohere-transcribe-2.0-nano)
+- FluidInference/cohere-transcribe-2.0-coreml, revision
+  3e9a4f2e3a86282173b26554533434beae79d29e (derived from
+  CohereLabs/cohere-transcribe-2.0)

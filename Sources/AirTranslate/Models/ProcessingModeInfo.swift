@@ -21,6 +21,7 @@ struct ProcessingModeInfo {
 
     static func information(
         for engine: ProcessingEngine,
+        cohereModel: CohereTranscribeModel = .transcribe2Nano,
         openAIOutputMode: LiveOutputMode = .translation,
         geminiModel: GeminiTranslationModel = .gemini4LiveTranslate,
         nariModel: NariTranscriptionModel = .qwen3ASRFast,
@@ -30,6 +31,8 @@ struct ProcessingModeInfo {
         switch engine {
         case .hyMT:
             return Self(modelID: "Hy-MT2-1.8B-Q4_K_M", summary: HyMTCopy.detail, price: HyMTCopy.price)
+        case .cohere:
+            return Self(modelID: cohereModel.rawValue, summary: CohereCopy.modeSummary(for: cohereModel), price: CohereCopy.price)
         case .qwen:
             return Self(modelID: qwenModel.rawValue, summary: QwenCopy.detail(for: qwenModel), price: QwenCopy.price(for: qwenModel))
         case .apple:
@@ -112,6 +115,7 @@ extension ProcessingEngine {
     func information(in session: TranslationSessionStore) -> ProcessingModeInfo {
         ProcessingModeInfo.information(
             for: self,
+            cohereModel: session.cohereTranscribeModel,
             openAIOutputMode: session.openAIOutputMode,
             geminiModel: session.geminiTranslationModel.isEnabled ? session.geminiTranslationModel : session.preferredGeminiModel,
             nariModel: session.nariTranscriptionModel.isEnabled ? session.nariTranscriptionModel : .qwen3ASRFast,

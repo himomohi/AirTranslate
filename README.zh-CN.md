@@ -25,12 +25,12 @@ AirTranslate 会捕获 Mac 正在播放的音频，实时转写；当你选择�
 
 ## 下载
 
-当前公开最新版：**v1.22.0**。
+当前公开最新版：**v1.23.0**。
 
 - [下载 AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [下载 AirTranslate-1.22.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.22.0/AirTranslate-1.22.0.zip)
+- [下载 AirTranslate-1.23.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.23.0/AirTranslate-1.23.0.zip)
 - [下载 AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.22.0 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.22.0)
+- [AirTranslate 1.23.0 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.23.0)
 - [查看版本历史](Release/VERSION-HISTORY.md)
 
 开源 DMG 和 ZIP 使用 ad-hoc 签名，尚未经过 Apple 公证。若首次启动被阻止，请参阅[安装指南](docs/GETTING-STARTED.md)。可用以下命令检查 DMG 哈希：
@@ -77,6 +77,7 @@ API 驱动的引擎在 **Settings > API Keys** 中配置密钥后即可使用。
 | 引擎 | 作用 | 需要 |
 | --- | --- | --- |
 | Apple Mode | 默认本地优先转写与翻译（支持**质量优先 / 快速字幕**切换）。 | 无 |
+| Cohere Transcribe 2.0（本地） | 支持 14 种语言的实时音频和本地文件转写，实时字幕可使用 Apple 设备端翻译。 | 在设置 > 通用中下载模型（无需 API 密钥）。[模型与文件转写指南](docs/cohere-transcribe-2.md) |
 | Hy-MT2（本地） | 通过内置 `llama.cpp` 运行时在本地翻译 Apple Speech 字幕。 | 在设置 > 通用中下载模型（无需 API 密钥） |
 | OpenAI 语音 | 在同一提供方内选择翻译或原文转写。通过输出图标切换 `gpt-realtime-translate` 与 `gpt-live-transcribe`，并在提示中查看模型和费用。 | OpenAI |
 | Gemini Live | 使用 Gemini 4 Live Translate 进行实时语音翻译（默认实时说话人声音复刻，可在设置中选择预设语音），或选择支持自动语音语言检测的原文转写模型。 | Gemini |
@@ -120,6 +121,7 @@ Gemini 密钥由 Gemini Live 和可选的 Gemini 译文语音输出共用。选�
 
 ## 隐私
 
+- Cohere 仅在用户请求时下载模型，音频与转写文本留在 Mac 本机。
 - EmbeddingGemma 2 文件转写仅在请求时下载模型，音频和结果在本机处理且不上传。
 - Apple Mode 使用 macOS 框架和 Apple 管理的语言资源。
 - GPT、Gemini、Meta、Azure、Nari、Grok 和 Qwen 模式只会把所选功能需要的音频或文本，使用你的密钥直接发送给对应提供方。Gemini TTS 仅在你选择 Gemini 语音模型后发送稳定的译文文本。

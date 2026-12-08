@@ -11,7 +11,6 @@ let llamaTarget: Target = usesStaticLlama
         checksum: "db87353dcfed41f2bd6474dd146fbd26ef0630d2f48c4e07a4b269f4646f7ec0"
     )
 let staticLlamaLibraries: [LinkerSetting] = usesStaticLlama ? [
-    .linkedFramework("Accelerate"),
     .linkedFramework("Metal"),
     .linkedLibrary("c++")
 ] : []
@@ -32,8 +31,10 @@ let package = Package(
             dependencies: ["AirTranslateCore", "llama"],
             linkerSettings: [
                 .linkedFramework("AVFAudio"),
+                .linkedFramework("Accelerate"),
                 .linkedFramework("AudioToolbox"),
                 .linkedFramework("CoreAudio"),
+                .linkedFramework("CoreML"),
                 .linkedFramework("ScreenCaptureKit"),
                 .linkedFramework("Security"),
                 .linkedFramework("Speech"),
