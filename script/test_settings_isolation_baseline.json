@@ -1,0 +1,9 @@
+{
+  "Tests/AirTranslateCoreTests/AppleLifecycleP2Tests.swift": 4,
+  "Tests/AirTranslateCoreTests/FloatingPresentationPolicyTests.swift": 1,
+  "Tests/AirTranslateCoreTests/FloatingTranslationPresentationTests.swift": 1,
+  "Tests/AirTranslateCoreTests/GeminiSpeechOutputTests.swift": 3,
+  "Tests/AirTranslateCoreTests/OpenAITranslationModelRestoreTests.swift": 2,
+  "Tests/AirTranslateCoreTests/PipelineLifecycleTests.swift": 2,
+  "Tests/AirTranslateCoreTests/TranslationSessionStoreLanguageCandidateTests.swift": 26
+}
