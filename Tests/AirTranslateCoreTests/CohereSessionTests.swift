@@ -15,6 +15,7 @@ struct CohereSessionTests {
         #expect(!session.isCohereModelDownloading)
         #expect(session.cohereTranscribeModel == .transcribe2Nano)
         #expect(session.cohereTranscriptMode == .clean)
+        #expect(session.cohereCaptionPacing == .modelDefault)
         #expect(!session.isCohereSourceAutoDetectionEnabled)
         #expect(!fixture.defaults.bool(forKey: "cohereEnabled"))
     }
@@ -115,14 +116,52 @@ struct CohereSessionTests {
             session.isStarting = starting
             session.cohereTranscribeModel = .transcribe2
             session.cohereTranscriptMode = .verbatim
+            session.cohereCaptionPacing = .confirmed
             session.isCohereSourceAutoDetectionEnabled = true
             #expect(session.cohereTranscribeModel == .transcribe2Nano)
             #expect(session.cohereTranscriptMode == .clean)
+            #expect(session.cohereCaptionPacing == .modelDefault)
             #expect(!session.isCohereSourceAutoDetectionEnabled)
             for engine in ProcessingEngine.allCases {
                 #expect(!engine.select(in: session))
             }
         }
+    }
+
+    @Test func modelDefaultsAndManualLanguageStaySpecificToCohere() throws {
+        let fixture = try CohereSessionFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        let italian = try #require(CohereLanguage.languageOptions.first { $0.id == "it-IT" })
+        #expect(session.sourceLanguageChoices == LanguageOption.supported)
+        session.useCohereMode()
+        #expect(session.sourceLanguageChoices.count == CohereLanguage.allCases.count)
+        #expect(Set(session.sourceLanguageChoices.compactMap(CohereLanguage.init(languageOption:))) == Set(CohereLanguage.allCases))
+        #expect(CohereCaptionPacing.modelDefault.showsPreviews(for: .transcribe2Nano))
+        #expect(!CohereCaptionPacing.modelDefault.showsPreviews(for: .transcribe2))
+        #expect(CohereCaptionPacing.fast.showsPreviews(for: .transcribe2))
+        #expect(!CohereCaptionPacing.confirmed.showsPreviews(for: .transcribe2Nano))
+
+        session.cohereCaptionPacing = .confirmed
+        session.useCohereInputLanguage(italian)
+        #expect(!session.canSwapQuickLanguagePair)
+        #expect(session.sourceLanguage == italian)
+        session.useCohereInputLanguage(nil)
+        session.useQuickTargetLanguage(.korean)
+        #expect(session.isCohereSourceAutoDetectionEnabled)
+        session.useCohereInputLanguage(italian)
+
+        let restored = fixture.makeSession()
+        defer { restored.prepareForTermination() }
+        #expect(restored.isUsingCohere)
+        #expect(!restored.isCohereSourceAutoDetectionEnabled)
+        #expect(restored.sourceLanguage == italian)
+        #expect(restored.cohereCaptionPacing == .confirmed)
+        restored.useTranscribeOnlyMode()
+        #expect(restored.targetLanguage == .korean)
+        #expect(ProcessingEngine.apple.select(in: restored))
+        #expect(restored.sourceLanguage == .english)
+        #expect(restored.sourceLanguageChoices == LanguageOption.supported)
     }
 
     @Test func liveCallbackTranslatesSavesAndDrainsCleanly() async throws {
@@ -140,8 +179,22 @@ struct CohereSessionTests {
         }
 
         let (generation, _, _) = session.activateLiveCallbackPipelineForTesting()
+        session.deliverCohereTranscriptForTesting("Hello", isFinal: false, generation: generation)
+        let preview = try #require(session.lines.last)
+        #expect(!preview.isFinal)
+        #expect(preview.translatedText.isEmpty)
+
+        session.deliverCohereTranscriptForTesting("Hello world", isFinal: false, generation: generation)
+        #expect(session.lines.count == 1)
+        #expect(session.lines.last?.id == preview.id)
+        #expect(session.lines.last?.sourceText == "Hello world")
+        #expect(session.lines.last?.translatedText.isEmpty == true)
+
         session.deliverCohereTranscriptForTesting("Hello world.", generation: generation)
         #expect(await waitUntil { session.lines.last?.translatedText == "번역: Hello world." })
+        #expect(session.lines.count == 1)
+        #expect(session.lines.last?.id == preview.id)
+        #expect(session.lines.last?.isFinal == true)
         session.finishCoherePipelineForTesting()
         #expect(!session.isRunning)
         session.prepareForTermination()
@@ -154,9 +207,26 @@ struct CohereSessionTests {
         #expect(try String(contentsOf: translation, encoding: .utf8) == "번역: Hello world.")
     }
 
+    @Test func emptyFinalRemovesUnconfirmedPreview() throws {
+        let fixture = try CohereSessionFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        session.useCohereMode()
+        let (generation, _, _) = session.activateLiveCallbackPipelineForTesting()
+        session.deliverCohereTranscriptForTesting("Confirmed.", generation: generation)
+        session.deliverCohereTranscriptForTesting("Unconfirmed", isFinal: false, generation: generation)
+        #expect(session.lines.count == 2)
+
+        session.deliverCohereTranscriptForTesting("", generation: generation)
+        #expect(session.lines.map(\.sourceText) == ["Confirmed."])
+    }
+
     @Test func autoDetectIdentifiesLanguageForTranslation() {
         #expect(TranslationSessionStore.detectLanguageOption(for: "Hello, thank you for joining the meeting today.") == .english)
         #expect(TranslationSessionStore.detectLanguageOption(for: "안녕하세요. 오늘 회의에 참석해 주셔서 감사합니다.") == .korean)
+        let italian = "Buongiorno, grazie a tutti per aver partecipato alla riunione di oggi."
+        #expect(TranslationSessionStore.detectLanguageOption(for: italian) == nil)
+        #expect(TranslationSessionStore.detectLanguageOption(for: italian, candidates: CohereLanguage.languageOptions)?.id == "it-IT")
     }
 
     @Test func repeatedRefreshAndModelSelectionCannotInterruptAnActiveCheck() async throws {
@@ -194,12 +264,14 @@ struct CohereSessionTests {
         session.isTranscriptPersistenceEnabled = true
         let (generation, _, _) = session.activateLiveCallbackPipelineForTesting()
         session.deliverCohereTranscriptForTesting("Keep the confirmed words.", generation: generation)
+        session.deliverCohereTranscriptForTesting("Discard the preview", isFinal: false, generation: generation)
 
         session.prepareForTermination()
         session.deliverCohereTranscriptForTesting("Ignore a late callback.", generation: generation)
         session.prepareForTermination()
 
         #expect(!session.isRunning)
+        #expect(session.lines.count == 1)
         #expect(session.lines.last?.sourceText == "Keep the confirmed words.")
         let files = try FileManager.default.contentsOfDirectory(at: fixture.directory, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "txt" }

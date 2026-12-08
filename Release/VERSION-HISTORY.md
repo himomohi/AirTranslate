@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.24.0 - 2026-12-08
+
+Build **1240** adds Cohere live caption pacing, with fast previews recommended for Nano and final captions recommended for Full. Cohere live input now has its own automatic detection and 14 language choices, and local files have a separate Clean or Verbatim setting. A preview becomes the final caption in the same line, and only finalized text goes to Apple on-device translation and transcript saving.
+
 ## 1.23.0 - 2026-12-08
 
 Build **1230** adds optional on-device Cohere Transcribe 2.0 with two downloadable Core ML models for live captions and local audio file transcription. Live captions can use Apple on-device translation. Cohere model checks continue across repeated settings views, and quitting preserves confirmed captions when transcript saving is enabled. Quitting after stopping a Hy-MT2 session now waits for audio capture and local model cleanup ([#24](https://github.com/himomohi/AirTranslate/issues/24)).

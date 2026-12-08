@@ -217,6 +217,33 @@ enum CohereTranscribeModel: String, CaseIterable, Identifiable, Sendable {
     ]
 }
 
+enum CohereCaptionPacing: String, CaseIterable, Identifiable, Sendable {
+    case modelDefault
+    case fast
+    case confirmed
+
+    var id: String { rawValue }
+
+    func showsPreviews(for model: CohereTranscribeModel) -> Bool {
+        switch self {
+        case .modelDefault: model == .transcribe2Nano
+        case .fast: true
+        case .confirmed: false
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .modelDefault:
+            AppText.localized(english: "Model default", korean: "모델 권장", japanese: "モデル推奨", chineseSimplified: "模型推荐")
+        case .fast:
+            AppText.localized(english: "Fast captions", korean: "빠른 자막", japanese: "高速字幕", chineseSimplified: "快速字幕")
+        case .confirmed:
+            AppText.localized(english: "Confirmed only", korean: "확정 자막만", japanese: "確定字幕のみ", chineseSimplified: "仅显示已确认字幕")
+        }
+    }
+}
+
 enum CohereTranscriptMode: String, CaseIterable, Identifiable, Sendable {
     case clean
     case verbatim
@@ -314,6 +341,15 @@ enum CohereLanguage: String, CaseIterable, Identifiable, Sendable {
         let code = languageOption.id.lowercased().split(separator: "-").first.map(String.init) ?? ""
         self.init(rawValue: code)
     }
+
+    static let languageOptions = LanguageOption.supported + [
+        LanguageOption(id: "it-IT", title: "Italian", locale: Locale(identifier: "it-IT")),
+        LanguageOption(id: "pt-PT", title: "Portuguese", locale: Locale(identifier: "pt-PT")),
+        LanguageOption(id: "nl-NL", title: "Dutch", locale: Locale(identifier: "nl-NL")),
+        LanguageOption(id: "pl-PL", title: "Polish", locale: Locale(identifier: "pl-PL")),
+        LanguageOption(id: "el-GR", title: "Greek", locale: Locale(identifier: "el-GR")),
+        LanguageOption(id: "ar-SA", title: "Arabic", locale: Locale(identifier: "ar-SA")),
+    ]
 
     var localizedTitle: String {
         switch self {

@@ -29,12 +29,12 @@ AirTranslate captures audio playing on your Mac, transcribes it live, translates
 
 ## Download
 
-Latest public release: **v1.23.0**.
+Latest public release: **v1.24.0**.
 
 - [Download AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [Download AirTranslate-1.23.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.23.0/AirTranslate-1.23.0.zip)
+- [Download AirTranslate-1.24.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.24.0/AirTranslate-1.24.0.zip)
 - [Download AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.23.0 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.23.0)
+- [AirTranslate 1.24.0 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.24.0)
 - [View release history](Release/VERSION-HISTORY.md)
 
 The open-source DMG and ZIP are ad-hoc signed and not Apple-notarized. If macOS blocks the first launch, follow the [installation guide](docs/GETTING-STARTED.md). Check the DMG hash with:
@@ -81,7 +81,7 @@ API-backed engines become available after you configure their keys in **Settings
 | Engine | Role | Requires |
 | --- | --- | --- |
 | Apple Mode | Default local-first transcription and translation, with **Quality First** and **Fast Captions** modes. Apple basic-mode source-language auto-detect remains disabled while language-switch handling is improved. | None |
-| Cohere Transcribe 2.0 (Local) | Transcribes live audio and local files in 14 languages. Live captions can use Apple on-device translation. | Download a model in Settings > General (no API key). [Model and file guide](docs/cohere-transcribe-2.md) |
+| Cohere Transcribe 2.0 (Local) | Transcribes live audio and local files in 14 languages. Choose automatic live input detection or set the language manually. Choose Fast Captions or Final Captions Only and set Clean or Verbatim separately for files. Live captions can use Apple on-device translation. | Download a model in Settings > General (no API key). [Model and file guide](docs/cohere-transcribe-2.md) |
 | Hy-MT2 (Local) | Local on-device translation for Apple Speech captions via the bundled `llama.cpp` runtime. | Opt-in model download in Settings > General (no API key) |
 | OpenAI Audio | Choose translation or source transcription within one provider. The output icons select `gpt-realtime-translate` or `gpt-live-transcribe`; tooltips show the active model and rate. | OpenAI |
 | Gemini Live | Realtime speech translation with Gemini 4 Live Translate (instant voice replication by default or optional preset voice in Settings) or source-only transcription with automatic spoken-language detection. | Gemini |

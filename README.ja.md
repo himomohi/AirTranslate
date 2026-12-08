@@ -25,12 +25,12 @@ AirTranslateはMacで再生中の音声を取り込み、ライブで文字起�
 
 ## ダウンロード
 
-現在の公開最新版: **v1.23.0**。
+現在の公開最新版: **v1.24.0**。
 
 - [AirTranslate.dmgをダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.23.0.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.23.0/AirTranslate-1.23.0.zip)
+- [AirTranslate-1.24.0.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.24.0/AirTranslate-1.24.0.zip)
 - [AirTranslate.dmg.sha256をダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.23.0 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.23.0)
+- [AirTranslate 1.24.0 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.24.0)
 - [バージョン履歴を見る](Release/VERSION-HISTORY.md)
 
 オープンソースのDMGとZIPはad-hoc署名で、Appleの公証を受けていません。初回起動がブロックされた場合は[インストールガイド](docs/GETTING-STARTED.md)を確認してください。DMGのハッシュは次のように確認できます。
@@ -77,7 +77,7 @@ API連携エンジンは、**Settings > API Keys**でキーを設定すると利
 | エンジン | 役割 | 必要なもの |
 | --- | --- | --- |
 | Apple Mode | 標準のローカル優先文字起こしと翻訳（**品質優先 / 高速字幕**の切り替え対応）です。 | なし |
-| Cohere Transcribe 2.0 (ローカル) | ライブ音声とローカルファイルを14言語で文字起こしし、ライブ字幕にはAppleのオンデバイス翻訳を選べます。 | 設定 > 一般でモデルをダウンロード（APIキー不要）。[モデルとファイルのガイド](docs/cohere-transcribe-2.md) |
+| Cohere Transcribe 2.0 (ローカル) | ライブ音声とローカルファイルを14言語で文字起こしします。ライブ入力言語は自動検出または手動で指定できます。高速字幕と確定字幕のみを選べ、ファイルのClean・Verbatimは個別に設定できます。ライブ字幕はAppleのオンデバイス翻訳に対応します。 | 設定 > 一般でモデルをダウンロード（APIキー不要）。[モデルとファイルのガイド](docs/cohere-transcribe-2.md) |
 | Hy-MT2 (ローカル) | 同梱の`llama.cpp`ランタイムでApple Speech字幕を端末内で翻訳します。 | 設定 > 一般でのモデルダウンロード（APIキー不要） |
 | OpenAI 音声 | 1つのプロバイダー内で翻訳または原文文字起こしを選びます。出力アイコンで `gpt-realtime-translate`・`gpt-live-transcribe` を切り替え、ツールチップでモデルと料金を確認できます。 | OpenAI |
 | Gemini Live | Gemini 4 Live Translate によるリアルタイム音声翻訳（標準でリアルタイム話者音声複製、設定でプリセット音声を選択可能）、または音声言語を自動検出する原文文字起こしモデルを選択できます。 | Gemini |

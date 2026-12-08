@@ -125,6 +125,59 @@ struct CohereTranscribePipelineTests {
         #expect(tail != nil)
     }
 
+    @Test func livePreviewsKeepAllAudioForTheFinalAndRespectLanguageContext() throws {
+        var chunker = CohereLiveChunker()
+        let speech = [Float](repeating: 0.1, count: CohereLiveChunker.firstPreviewSamples)
+        #expect(chunker.append(speech).isEmpty)
+        #expect(chunker.previewIfReady(language: nil) == nil)
+        #expect(chunker.previewIfReady(language: .english) == speech)
+        #expect(chunker.previewIfReady(language: .english) == nil)
+
+        let continued = [Float](repeating: 0.1, count: CohereLiveChunker.previewIntervalSamples)
+        #expect(chunker.append(continued).isEmpty)
+        #expect(chunker.previewIfReady(language: .english) == speech + continued)
+        let silence = [Float](repeating: 0, count: CohereLiveChunker.trailingSilenceSamples)
+        #expect(chunker.append(silence) == [speech + continued + silence])
+        #expect(chunker.previewIfReady(language: .english) == nil)
+
+        let autoSpeech = [Float](repeating: 0.1, count: CohereLiveChunker.autoDetectionPreviewSamples)
+        #expect(chunker.append(autoSpeech).isEmpty)
+        #expect(chunker.previewIfReady(language: nil) == autoSpeech)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func finalCancelsSlowPreviewWithoutPublishingStaleText() async throws {
+        let (started, startedSignal) = AsyncStream<Void>.makeStream()
+        let events = CohereTestTranscript()
+        let service = CohereLiveTranscriber()
+        defer { service.stop() }
+        try await service.start(
+            model: .transcribe2Nano,
+            directory: URL(fileURLWithPath: "/"),
+            language: .english,
+            transcriptMode: .clean,
+            transcribeChunk: { samples, _, _, _, _ in
+                if samples.count == CohereLiveChunker.firstPreviewSamples {
+                    startedSignal.yield(())
+                    try await Task.sleep(for: .seconds(30))
+                    return "late preview"
+                }
+                return "confirmed text"
+            },
+            previewHandler: { await events.recordPreview($0) }
+        ) { await events.recordFinal($0) }
+        service.appendSamples([Float](repeating: 0.1, count: CohereLiveChunker.firstPreviewSamples))
+        var iterator = started.makeAsyncIterator()
+        _ = await iterator.next()
+        service.appendSamples([Float](repeating: 0, count: CohereLiveChunker.trailingSilenceSamples))
+        await service.finish()
+        startedSignal.finish()
+
+        #expect(await events.previews.isEmpty)
+        #expect(await events.finals.map(\.text) == ["confirmed text"])
+        #expect(await events.failure == nil)
+    }
+
     @Test func sampleBufferExtractionSupportsFloat32AndInt16At16kHz() throws {
         let floatBuf = try makeSampleBuffer(floatSamples: [0.25, -0.5, 2.0, .nan])
         let extractedFloat = try #require(CohereLiveTranscriber.float32Samples(from: floatBuf))
@@ -186,6 +239,65 @@ struct CohereTranscribePipelineTests {
         #expect(koAuto.text.contains("동굴"))
     }
 
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["AIRTRANSLATE_COHERE_LIVE_FIXTURE"] != nil))
+    func realDevDayReplayShowsEarlierTextWithoutChangingFinals() async throws {
+        let fixturePath = try #require(ProcessInfo.processInfo.environment["AIRTRANSLATE_COHERE_LIVE_FIXTURE"])
+        let file = try AVAudioFile(forReading: URL(fileURLWithPath: fixturePath))
+        let format = file.processingFormat
+        try #require(format.sampleRate == 16_000 && format.channelCount == 1 && file.length <= 60 * 16_000)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        let channel = try #require(buffer.floatChannelData?[0])
+        let samples = Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
+        let store = await CohereTranscribeModelStore.shared(for: .transcribe2Nano)
+        let modelDir = try #require(try await store.installedDirectory())
+
+        // 동일 모델을 먼저 실행해 양쪽 모두 따뜻한 상태에서 같은 오디오를 100ms씩 재생한다.
+        _ = try await CohereTranscribePipeline.shared.transcribeChunk(
+            audio: Array(samples.prefix(48_000)), model: .transcribe2Nano, directory: modelDir,
+            language: .english, transcriptMode: .clean
+        )
+        let baseline = try await replay(samples, modelDir: modelDir, showsPreviews: false)
+        let preview = try await replay(samples, modelDir: modelDir, showsPreviews: true)
+        #expect(preview.finals.map(\.text) == baseline.finals.map(\.text))
+        let baselineFirst = try #require(baseline.finals.first).elapsed
+        let previewFirst = try #require(preview.previews.first).elapsed
+        let previewFinal = try #require(preview.finals.first).elapsed
+        print("DevDay Cohere Nano first text before=\(baselineFirst), after=\(previewFirst), after first final=\(previewFinal); matching finals=\(preview.finals.count)")
+        #expect(previewFirst + .milliseconds(750) < baselineFirst)
+    }
+
+    private func replay(
+        _ samples: [Float],
+        modelDir: URL,
+        showsPreviews: Bool
+    ) async throws -> (previews: [CohereTestTranscript.Event], finals: [CohereTestTranscript.Event]) {
+        let service = CohereLiveTranscriber()
+        defer { service.stop() }
+        let events = CohereTestTranscript()
+        let previewHandler: (@Sendable (String) async -> Void)?
+        if showsPreviews {
+            previewHandler = { await events.recordPreview($0) }
+        } else {
+            previewHandler = nil
+        }
+        try await service.start(
+            model: .transcribe2Nano, directory: modelDir, language: .english,
+            transcriptMode: .clean, previewHandler: previewHandler
+        ) { await events.recordFinal($0) }
+        let clock = ContinuousClock()
+        let start = clock.now
+        await events.markStart(start)
+        for offset in stride(from: 0, to: samples.count, by: 1_600) {
+            let end = min(offset + 1_600, samples.count)
+            try await clock.sleep(until: start.advanced(by: .milliseconds(end / 16)))
+            service.appendSamples(Array(samples[offset..<end]))
+        }
+        await service.finish()
+        #expect(await events.failure == nil)
+        return await (events.previews, events.finals)
+    }
+
     private func makeSampleBuffer(floatSamples: [Float]) throws -> CMSampleBuffer {
         let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false))
         return try makeBuffer(format: format) { ptr in
@@ -236,5 +348,32 @@ struct CohereTranscribePipelineTests {
         )
         #expect(status3 == noErr)
         return try #require(sampleBuffer)
+    }
+}
+
+private actor CohereTestTranscript {
+    struct Event {
+        let text: String
+        let elapsed: Duration
+    }
+
+    private var start = ContinuousClock.now
+    private(set) var previews: [Event] = []
+    private(set) var finals: [Event] = []
+    private(set) var failure: CohereLiveError?
+
+    func markStart(_ instant: ContinuousClock.Instant) { start = instant }
+
+    func recordPreview(_ text: String) {
+        previews.append(Event(text: text, elapsed: start.duration(to: .now)))
+    }
+
+    func recordFinal(_ result: Result<String, CohereLiveError>) {
+        switch result {
+        case .success(let text):
+            finals.append(Event(text: text, elapsed: start.duration(to: .now)))
+        case .failure(let error):
+            failure = error
+        }
     }
 }

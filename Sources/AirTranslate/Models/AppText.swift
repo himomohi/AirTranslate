@@ -1460,7 +1460,7 @@ enum AppText {
         case "vi-VN":
             localized(english: "Vietnamese", korean: "베트남어", japanese: "ベトナム語", chineseSimplified: "越南语")
         default:
-            fallback
+            id.split(separator: "-").first.flatMap { CohereLanguage(rawValue: String($0)) }?.localizedTitle ?? fallback
         }
     }
 }

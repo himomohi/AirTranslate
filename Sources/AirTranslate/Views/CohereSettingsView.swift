@@ -51,15 +51,38 @@ struct CohereSettingsView: View {
                 .accessibilityIdentifier("cohereTranscriptModePicker")
             }
 
-            SettingsToggleRow(
-                title: CohereCopy.autoDetectLabel,
+            SettingsControlRow(
+                title: CohereCopy.liveLanguageLabel,
                 detail: CohereCopy.autoDetectDetail,
-                systemImage: "globe",
-                detailLineLimit: nil,
-                isOn: autoDetectBinding
-            )
-            .disabled(session.isRunning || session.isStarting)
-            .accessibilityIdentifier("cohereAutoDetectToggle")
+                systemImage: "globe"
+            ) {
+                Picker(CohereCopy.liveLanguageLabel, selection: liveLanguageBinding) {
+                    Text(CohereCopy.autoLanguageOption).tag(nil as LanguageOption?)
+                    ForEach(CohereLanguage.languageOptions) { language in
+                        Text(language.localizedTitle).tag(language as LanguageOption?)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .disabled(session.isRunning || session.isStarting)
+                .accessibilityIdentifier("cohereLiveLanguagePicker")
+            }
+
+            SettingsControlRow(
+                title: CohereCopy.captionPacingLabel,
+                detail: CohereCopy.captionPacingDetail,
+                systemImage: "captions.bubble"
+            ) {
+                Picker(CohereCopy.captionPacingLabel, selection: $session.cohereCaptionPacing) {
+                    ForEach(CohereCaptionPacing.allCases) { pacing in
+                        Text(pacing.title).tag(pacing)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .disabled(session.isRunning || session.isStarting)
+                .accessibilityIdentifier("cohereCaptionPacingPicker")
+            }
 
             CohereModelManagementRow(session: session, confirmsRemoval: $confirmsRemoval)
 
@@ -96,12 +119,11 @@ struct CohereSettingsView: View {
         }
     }
 
-    private var autoDetectBinding: Binding<Bool> {
+    private var liveLanguageBinding: Binding<LanguageOption?> {
         Binding {
-            session.isCohereSourceAutoDetectionEnabled
+            session.isCohereSourceAutoDetectionEnabled ? nil : session.sourceLanguage
         } set: { value in
-            guard !session.isRunning, !session.isStarting else { return }
-            session.isCohereSourceAutoDetectionEnabled = value
+            session.useCohereInputLanguage(value)
         }
     }
 }
@@ -224,6 +246,7 @@ private struct CohereFileTranscriptionSection: View {
     let includesHeader: Bool
 
     @State private var selectedLanguage: CohereLanguage? = nil
+    @State private var selectedTranscriptMode: CohereTranscriptMode?
     @State private var audioURL: URL?
     @State private var result: CohereFileTranscriptionResult?
     @State private var errorMessage: String?
@@ -234,6 +257,12 @@ private struct CohereFileTranscriptionSection: View {
     @State private var operationTask: Task<Void, Never>?
 
     private var isCaptureActive: Bool { session.isRunning || session.isStarting }
+    private var fileTranscriptMode: Binding<CohereTranscriptMode> {
+        Binding(
+            get: { selectedTranscriptMode ?? session.cohereTranscriptMode },
+            set: { selectedTranscriptMode = $0 }
+        )
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AirTranslateDesign.Spacing.sm) {
@@ -266,6 +295,22 @@ private struct CohereFileTranscriptionSection: View {
                 .labelsHidden()
                 .disabled(isCaptureActive || isWorking)
                 .accessibilityIdentifier("cohereFileLanguagePicker")
+            }
+
+            HStack(spacing: 8) {
+                Text(CohereCopy.transcriptModeLabel)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Picker(CohereCopy.transcriptModeLabel, selection: fileTranscriptMode) {
+                    ForEach(CohereTranscriptMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .disabled(isCaptureActive || isWorking)
+                .accessibilityIdentifier("cohereFileTranscriptModePicker")
             }
 
             ViewThatFits(in: .horizontal) {
@@ -371,7 +416,7 @@ private struct CohereFileTranscriptionSection: View {
         result = nil
         errorMessage = nil
         let targetModel = session.cohereTranscribeModel
-        let mode = session.cohereTranscriptMode
+        let mode = fileTranscriptMode.wrappedValue
         let language = selectedLanguage
 
         operationTask = Task {

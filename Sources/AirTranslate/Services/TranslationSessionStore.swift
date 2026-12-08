@@ -120,6 +120,8 @@ private enum SettingsKey {
     static let cohereEnabled = "cohereEnabled"
     static let cohereTranscribeModel = "cohereTranscribeModel"
     static let cohereTranscriptMode = "cohereTranscriptMode"
+    static let cohereCaptionPacing = "cohereCaptionPacing"
+    static let cohereSourceLanguageID = "cohereSourceLanguageID"
     static let cohereSourceAutoDetectionEnabled = "cohereSourceAutoDetectionEnabled"
 }
 
@@ -207,6 +209,7 @@ struct StartConfiguration: Equatable {
     let cohereEnabled: Bool
     let cohereTranscribeModel: CohereTranscribeModel
     let cohereTranscriptMode: CohereTranscriptMode
+    let cohereCaptionPacing: CohereCaptionPacing
     let usesCohereSourceAutoDetection: Bool
 
     init(
@@ -242,6 +245,7 @@ struct StartConfiguration: Equatable {
         cohereEnabled: Bool = false,
         cohereTranscribeModel: CohereTranscribeModel = .transcribe2Nano,
         cohereTranscriptMode: CohereTranscriptMode = .clean,
+        cohereCaptionPacing: CohereCaptionPacing = .modelDefault,
         usesCohereSourceAutoDetection: Bool = false
     ) {
         self.audioInputSource = audioInputSource
@@ -276,6 +280,7 @@ struct StartConfiguration: Equatable {
         self.cohereEnabled = cohereEnabled
         self.cohereTranscribeModel = cohereTranscribeModel
         self.cohereTranscriptMode = cohereTranscriptMode
+        self.cohereCaptionPacing = cohereCaptionPacing
         self.usesCohereSourceAutoDetection = usesCohereSourceAutoDetection
     }
 
@@ -610,14 +615,25 @@ final class TranslationSessionStore {
             applyTranslatedVoiceVolume()
         }
     }
-    var sourceLanguage = LanguageOption.supported[0] {
-        didSet {
+    private var standardSourceLanguage = LanguageOption.english
+    private var storedCohereSourceLanguage: LanguageOption?
+    var sourceLanguage: LanguageOption {
+        get { isUsingCohere ? storedCohereSourceLanguage ?? standardSourceLanguage : standardSourceLanguage }
+        set {
+            if isUsingCohere {
+                storedCohereSourceLanguage = newValue
+            } else {
+                standardSourceLanguage = newValue
+            }
             persistSelectedSettings()
             resetTranslationCache()
             resetDubbingProgress()
             refreshModelAvailability()
             syncLiveOutputModeWithLanguagePair()
         }
+    }
+    var sourceLanguageChoices: [LanguageOption] {
+        isUsingCohere ? CohereLanguage.languageOptions : LanguageOption.supported
     }
     var targetLanguage = LanguageOption.supported[1] {
         didSet {
@@ -823,6 +839,15 @@ final class TranslationSessionStore {
             persistSelectedSettings()
         }
     }
+    private var storedCohereCaptionPacing = CohereCaptionPacing.modelDefault
+    var cohereCaptionPacing: CohereCaptionPacing {
+        get { storedCohereCaptionPacing }
+        set {
+            guard !isRunning, !isStarting, newValue != storedCohereCaptionPacing else { return }
+            storedCohereCaptionPacing = newValue
+            persistSelectedSettings()
+        }
+    }
     private var storedCohereSourceAutoDetectionEnabled = false
     var isCohereSourceAutoDetectionEnabled: Bool {
         get { storedCohereSourceAutoDetectionEnabled }
@@ -841,6 +866,7 @@ final class TranslationSessionStore {
     var isFinishingCohere = false
     @ObservationIgnored private var cohereFinishTask: Task<Void, Never>?
     @ObservationIgnored private var cohereTranscriber = CohereLiveTranscriber()
+    @ObservationIgnored private var coherePreviewLineID: UUID?
     private var cohereSavedTranscriptText = ""
 #if DEBUG
     var cohereTranslationForTesting: (@MainActor (String) async throws -> String)?
@@ -2279,6 +2305,7 @@ final class TranslationSessionStore {
         flushOpenAITerminalTranscriptMailbox()
         flushPendingRecognizedCaption()
         flushPendingCaptionPresentation()
+        discardCoherePreview()
         if isUsingHyMT { settleHyMTTranslationsForStop() }
         let hadTranscriptToSave = isTranscriptPersistenceEnabled
             && (!visibleTranscript().trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -2415,6 +2442,7 @@ final class TranslationSessionStore {
             cohereEnabled: isUsingCohere,
             cohereTranscribeModel: cohereTranscribeModel,
             cohereTranscriptMode: cohereTranscriptMode,
+            cohereCaptionPacing: cohereCaptionPacing,
             usesCohereSourceAutoDetection: isCohereSourceAutoDetectionEnabled
         )
     }
@@ -2930,6 +2958,7 @@ final class TranslationSessionStore {
             && !openAITranslationModel.isEnabled
             && !isUsingGeminiTranslation
             && !isUsingQwenTranslation
+            && !isUsingCohere
     }
 
     var isAppleSourceAutoDetectionAvailable: Bool {
@@ -2957,10 +2986,17 @@ final class TranslationSessionStore {
         updateLanguagePair(source: language, target: nextTargetLanguage)
     }
 
+    func useCohereInputLanguage(_ language: LanguageOption?) {
+        guard isUsingCohere, !isRunning, !isStarting else { return }
+        if let language { useQuickSourceLanguage(language) }
+        isCohereSourceAutoDetectionEnabled = language == nil
+    }
+
     func useQuickTargetLanguage(_ language: LanguageOption) {
         guard !isRunning else { return }
         guard !isTranscribeOnlyMode else { return }
-        guard isUsingQwenTranslation || language != sourceLanguage else {
+        guard isUsingQwenTranslation || (isUsingCohere && isCohereSourceAutoDetectionEnabled)
+                || language != sourceLanguage else {
             showToast(AppText.sameLanguageTranslationUnavailable)
             return
         }
@@ -2969,12 +3005,16 @@ final class TranslationSessionStore {
     }
 
     func swapQuickLanguagePair() {
-        guard !isRunning, !isTranscribeOnlyMode else { return }
+        guard !isRunning, !isTranscribeOnlyMode, canSwapQuickLanguagePair else { return }
 
         updateLanguagePair(
             source: targetLanguage,
             target: fallbackTargetLanguage(excluding: targetLanguage, preferred: sourceLanguage)
         )
+    }
+
+    var canSwapQuickLanguagePair: Bool {
+        !isUsingCohere || (!isCohereSourceAutoDetectionEnabled && LanguageOption.supported.contains(sourceLanguage))
     }
 
     func requestAPIKeySettings(provider: CredentialProvider? = nil) {
@@ -3288,7 +3328,7 @@ final class TranslationSessionStore {
         guard !isUsingGPTTranscriptionMode else { return }
 
         if selectedModel == .appleSpeechOnly {
-            if targetLanguage != sourceLanguage {
+            if !isUsingCohere, targetLanguage != sourceLanguage {
                 targetLanguage = sourceLanguage
             }
             return
@@ -3311,7 +3351,7 @@ final class TranslationSessionStore {
     }
 
     private func fallbackTargetLanguage(excluding excludedLanguage: LanguageOption, preferred: LanguageOption) -> LanguageOption {
-        if preferred != excludedLanguage {
+        if preferred != excludedLanguage, LanguageOption.supported.contains(preferred) {
             return preferred
         }
         return LanguageOption.supported.first { $0 != excludedLanguage } ?? preferred
@@ -4134,12 +4174,21 @@ final class TranslationSessionStore {
             let language = configuration.usesCohereSourceAutoDetection
                 ? nil
                 : CohereLanguage(languageOption: configuration.sourceLanguage)
+            let previewHandler: (@Sendable (String) async -> Void)?
+            if configuration.cohereCaptionPacing.showsPreviews(for: configuration.cohereTranscribeModel) {
+                previewHandler = { [weak self, weak service] text in
+                    await self?.receiveCohere(.success(text), isFinal: false, service: service, generation: generation)
+                }
+            } else {
+                previewHandler = nil
+            }
             try await service.start(
                 model: configuration.cohereTranscribeModel,
                 directory: directory,
                 language: language,
                 transcriptMode: configuration.cohereTranscriptMode,
-                transcribeChunk: testingChunk
+                transcribeChunk: testingChunk,
+                previewHandler: previewHandler
             ) { [weak self, weak service] result in
                 await self?.receiveCohere(result, service: service, generation: generation)
             }
@@ -4942,7 +4991,10 @@ final class TranslationSessionStore {
         nariItemOrder.removeAll()
         if clearsVisibleLines { nariSavedTranscriptText = "" }
         if clearsVisibleLines { azureSavedTranscriptText = "" }
-        if clearsVisibleLines { cohereSavedTranscriptText = "" }
+        if clearsVisibleLines {
+            cohereSavedTranscriptText = ""
+            coherePreviewLineID = nil
+        }
         if clearsVisibleLines {
             diagnosticsSessionID = UUID()
         }
@@ -5322,6 +5374,11 @@ final class TranslationSessionStore {
             .flatMap(CohereTranscribeModel.init(rawValue:)) ?? .transcribe2Nano
         cohereTranscriptMode = defaults.string(forKey: SettingsKey.cohereTranscriptMode)
             .flatMap(CohereTranscriptMode.init(rawValue:)) ?? .clean
+        storedCohereCaptionPacing = defaults.string(forKey: SettingsKey.cohereCaptionPacing)
+            .flatMap(CohereCaptionPacing.init(rawValue:)) ?? .modelDefault
+        if let languageID = defaults.string(forKey: SettingsKey.cohereSourceLanguageID) {
+            storedCohereSourceLanguage = CohereLanguage.languageOptions.first { $0.id == languageID }
+        }
         isCohereSourceAutoDetectionEnabled = defaults.bool(forKey: SettingsKey.cohereSourceAutoDetectionEnabled)
         let restoredAzureMode = defaults.bool(forKey: "azureMAIEnabled")
         let restoredGPTTranscriptionMode =
@@ -5418,7 +5475,7 @@ final class TranslationSessionStore {
         }
 
         let defaults = settingsDefaults
-        defaults.set(sourceLanguage.id, forKey: SettingsKey.sourceLanguageID)
+        defaults.set(standardSourceLanguage.id, forKey: SettingsKey.sourceLanguageID)
         defaults.set(targetLanguage.id, forKey: SettingsKey.targetLanguageID)
         defaults.set(selectedModel.id, forKey: SettingsKey.selectedModelID)
         defaults.set(openAITranscriptionModel.id, forKey: SettingsKey.openAITranscriptionModelID)
@@ -5432,6 +5489,8 @@ final class TranslationSessionStore {
         defaults.set(isUsingCohere, forKey: SettingsKey.cohereEnabled)
         defaults.set(cohereTranscribeModel.rawValue, forKey: SettingsKey.cohereTranscribeModel)
         defaults.set(cohereTranscriptMode.rawValue, forKey: SettingsKey.cohereTranscriptMode)
+        defaults.set(cohereCaptionPacing.rawValue, forKey: SettingsKey.cohereCaptionPacing)
+        defaults.set(storedCohereSourceLanguage?.id, forKey: SettingsKey.cohereSourceLanguageID)
         defaults.set(isCohereSourceAutoDetectionEnabled, forKey: SettingsKey.cohereSourceAutoDetectionEnabled)
         defaults.set(isUsingAzureMAI, forKey: "azureMAIEnabled")
         defaults.set(azureSpeechEndpoint, forKey: "azureSpeechEndpoint")
@@ -8069,9 +8128,15 @@ final class TranslationSessionStore {
         }
     }
 
-    private func receiveCohere(_ result: Result<String, CohereLiveError>, service: CohereLiveTranscriber?, generation: UInt64) {
+    private func receiveCohere(
+        _ result: Result<String, CohereLiveError>,
+        isFinal: Bool = true,
+        service: CohereLiveTranscriber?,
+        generation: UInt64
+    ) {
         guard let service, service === cohereTranscriber,
-              pipelineLifecycle.acceptsSample(generation: generation), isRunning, isUsingCohere else { return }
+              pipelineLifecycle.acceptsSample(generation: generation), isRunning, isUsingCohere,
+              isFinal || (!isPaused && !isFinishingCohere) else { return }
         switch result {
         case .failure(let error):
             cohereFinishTask?.cancel()
@@ -8080,24 +8145,46 @@ final class TranslationSessionStore {
             finishPipeline(statusOverride: error.localizedDescription)
         case .success(let text):
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return }
-            let detectedLanguage = isCohereSourceAutoDetectionEnabled ? Self.detectLanguageOption(for: trimmed) : nil
+            guard !trimmed.isEmpty else {
+                if isFinal { discardCoherePreview() }
+                return
+            }
+            let existingIndex = coherePreviewLineID.flatMap { lineIndex(for: $0) }
+            let previous = existingIndex.map { lines[$0] }
+            if !isFinal, trimmed == previous?.sourceText { return }
+            let detectedLanguage = isFinal && isCohereSourceAutoDetectionEnabled
+                ? Self.detectLanguageOption(for: trimmed, candidates: CohereLanguage.languageOptions)
+                : nil
             let resolvedSource = isCohereSourceAutoDetectionEnabled ? detectedLanguage : sourceLanguage
-            let unknownDetectedLanguage = isCohereSourceAutoDetectionEnabled && resolvedSource == nil
+            let translationText: String
+            if !isFinal || isTranscribeOnlyMode {
+                translationText = ""
+            } else {
+                translationText = resolvedSource == nil ? CohereCopy.translationLanguageUnavailable : AppText.translating
+            }
             let line = CaptionLine(
+                id: previous?.id ?? UUID(),
                 sourceText: trimmed,
-                translatedText: isTranscribeOnlyMode ? "" : (unknownDetectedLanguage ? CohereCopy.translationLanguageUnavailable : AppText.translating),
-                createdAt: Date(),
-                isFinal: true,
-                revision: 1,
+                translatedText: translationText,
+                createdAt: previous?.createdAt ?? Date(),
+                isFinal: isFinal,
+                revision: (previous?.revision ?? 0) + 1,
                 usesLongSessionDisplay: usesLongSessionMode
             )
-            appendLine(line)
-            sourceLanguageByLineID[line.id] = resolvedSource
+            if let existingIndex { lines[existingIndex] = line }
+            else { appendLine(line) }
+            coherePreviewLineID = isFinal ? nil : line.id
             lastRecognizedText = trimmed
-            lastRecognizedWasFinal = true
+            lastRecognizedWasFinal = isFinal
             lastRecognitionAt = Date()
             presentFloatingSourceText(trimmed, identity: floatingIdentity(for: line.id), lineID: line.id)
+            PipelineDiagnostics.record(
+                isFinal ? "cohere.final.displayed" : "cohere.preview.displayed",
+                sessionID: diagnosticsSessionID,
+                lineID: line.id
+            )
+            guard isFinal else { return }
+            sourceLanguageByLineID[line.id] = resolvedSource
             cohereSavedTranscriptText = cohereSavedTranscriptText.isEmpty ? trimmed : cohereSavedTranscriptText + "\n" + trimmed
             stageTranscriptForSave(cohereSavedTranscriptText)
             if !isTranscribeOnlyMode, let resolvedSource {
@@ -8106,10 +8193,20 @@ final class TranslationSessionStore {
         }
     }
 
-    nonisolated static func detectLanguageOption(for text: String) -> LanguageOption? {
+    private func discardCoherePreview() {
+        guard let lineID = coherePreviewLineID else { return }
+        coherePreviewLineID = nil
+        removeLine(withID: lineID)
+        rehydrateFloatingCaptionDisplayFromCurrentLine()
+    }
+
+    nonisolated static func detectLanguageOption(
+        for text: String,
+        candidates: [LanguageOption] = LanguageOption.supported
+    ) -> LanguageOption? {
         guard let language = NLLanguageRecognizer.dominantLanguage(for: text) else { return nil }
         let code = language.rawValue.lowercased().split(separator: "-").first.map(String.init) ?? language.rawValue.lowercased()
-        return LanguageOption.supported.first { option in
+        return candidates.first { option in
             option.id.lowercased().split(separator: "-").first.map(String.init) == code
         }
     }
@@ -9619,8 +9716,8 @@ final class TranslationSessionStore {
         finishPipeline(statusOverride: nil)
     }
 
-    func deliverCohereTranscriptForTesting(_ text: String, generation: UInt64) {
-        receiveCohere(.success(text), service: cohereTranscriber, generation: generation)
+    func deliverCohereTranscriptForTesting(_ text: String, isFinal: Bool = true, generation: UInt64) {
+        receiveCohere(.success(text), isFinal: isFinal, service: cohereTranscriber, generation: generation)
     }
 
     func finishCoherePipelineForTesting() {

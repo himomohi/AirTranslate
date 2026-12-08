@@ -12,10 +12,14 @@ struct CohereLiveChunker: Sendable {
     static let energyWindowSamples = 1_600
     static let minFlushSamples = 4_000
     static let preRollSamples = 3_200
+    static let firstPreviewSamples = 24_000
+    static let autoDetectionPreviewSamples = 64_000
+    static let previewIntervalSamples = 32_000
 
     private var buffer: [Float] = []
     private var hasSpeech = false
     private var trailingSilenceCount = 0
+    private var lastPreviewSampleCount = 0
 
     mutating func append(_ samples: [Float]) -> [[Float]] {
         guard !samples.isEmpty else { return [] }
@@ -74,6 +78,7 @@ struct CohereLiveChunker: Sendable {
                 emitted.append(chunk)
                 buffer = remainder
                 trailingSilenceCount = 0
+                lastPreviewSampleCount = 0
                 hasSpeech = Self.rms(remainder[...]) >= Self.speechRMSThreshold
                 if !hasSpeech, buffer.count > Self.preRollSamples {
                     buffer.removeFirst(buffer.count - Self.preRollSamples)
@@ -81,6 +86,17 @@ struct CohereLiveChunker: Sendable {
             }
         }
         return emitted
+    }
+
+    mutating func previewIfReady(language: CohereLanguage?) -> [Float]? {
+        // 자동 감지는 짧은 발화에서 흔들릴 수 있어 더 긴 음성 문맥을 확보한다.
+        let minimumSamples = language == nil ? Self.autoDetectionPreviewSamples : Self.firstPreviewSamples
+        guard hasSpeech, trailingSilenceCount < Self.energyWindowSamples,
+              buffer.count >= minimumSamples,
+              lastPreviewSampleCount == 0 || buffer.count - lastPreviewSampleCount >= Self.previewIntervalSamples
+        else { return nil }
+        lastPreviewSampleCount = buffer.count
+        return buffer
     }
 
     mutating func flush() -> [Float]? {
@@ -93,6 +109,7 @@ struct CohereLiveChunker: Sendable {
         buffer.removeAll(keepingCapacity: true)
         hasSpeech = false
         trailingSilenceCount = 0
+        lastPreviewSampleCount = 0
     }
 
     private static func rms(_ samples: ArraySlice<Float>) -> Float {
@@ -145,6 +162,8 @@ final class CohereLiveTranscriber: @unchecked Sendable {
     private let lock = NSLock()
     private var chunker = CohereLiveChunker()
     private var tail: Task<Void, Never>?
+    private var previewTask: Task<Void, Never>?
+    private var generation: UInt64 = 0
     private var pending = 0
     private var active = false
     private var paused = false
@@ -162,6 +181,7 @@ final class CohereLiveTranscriber: @unchecked Sendable {
             transcriptMode: mode
         )
     }
+    private var previewHandler: (@Sendable (String) async -> Void)?
     private var handler: (@Sendable (Result<String, CohereLiveError>) async -> Void)?
 
     func start(
@@ -170,14 +190,16 @@ final class CohereLiveTranscriber: @unchecked Sendable {
         language: CohereLanguage?,
         transcriptMode: CohereTranscriptMode,
         transcribeChunk: ChunkTranscriber? = nil,
+        previewHandler: (@Sendable (String) async -> Void)? = nil,
         handler: @escaping @Sendable (Result<String, CohereLiveError>) async -> Void
     ) async throws {
-        stop()
+        let startGeneration = stop()
         if transcribeChunk == nil {
             try await CohereTranscribePipeline.shared.prepare(model: model, directory: directory)
         }
         try Task.checkCancellation()
-        lock.withLock {
+        try lock.withLock {
+            guard generation == startGeneration else { throw CancellationError() }
             self.model = model
             self.directory = directory
             self.language = language
@@ -191,6 +213,7 @@ final class CohereLiveTranscriber: @unchecked Sendable {
                     transcriptMode: mode
                 )
             }
+            self.previewHandler = previewHandler
             self.handler = handler
             self.chunker.reset()
             self.pending = 0
@@ -216,8 +239,14 @@ final class CohereLiveTranscriber: @unchecked Sendable {
         lock.withLock {
             guard active, !paused, !failed else { return }
             let chunks = chunker.append(samples)
+            if !chunks.isEmpty { previewTask?.cancel() }
             for chunk in chunks where !failed {
                 enqueueLocked(chunk)
+            }
+            // 확정 전사가 밀려 있으면 임시 전사는 건너뛴다.
+            if previewHandler != nil, pending == 0, previewTask == nil,
+               let snapshot = chunker.previewIfReady(language: language) {
+                enqueueLocked(snapshot, isPreview: true)
             }
         }
     }
@@ -225,7 +254,9 @@ final class CohereLiveTranscriber: @unchecked Sendable {
     func setPaused(_ value: Bool) {
         lock.withLock {
             paused = value
-            if value, active, !failed, let remaining = chunker.flush() {
+            guard value, active, !failed else { return }
+            previewTask?.cancel()
+            if let remaining = chunker.flush() {
                 enqueueLocked(remaining)
             }
         }
@@ -234,6 +265,7 @@ final class CohereLiveTranscriber: @unchecked Sendable {
     func finish() async {
         let task = lock.withLock { () -> Task<Void, Never>? in
             active = false
+            previewTask?.cancel()
             if !failed, let remaining = chunker.flush() {
                 enqueueLocked(remaining)
             } else {
@@ -244,59 +276,92 @@ final class CohereLiveTranscriber: @unchecked Sendable {
         await task?.value
     }
 
-    func stop() {
+    @discardableResult
+    func stop() -> UInt64 {
         lock.withLock {
             active = false
             paused = false
+            generation &+= 1
+            previewHandler = nil
             handler = nil
             chunker.reset()
+            previewTask?.cancel()
+            previewTask = nil
             tail?.cancel()
             tail = nil
             pending = 0
+            return generation
         }
     }
 
     private func failLocked(_ error: CohereLiveError) {
         guard !failed else { return }
         failed = true
+        previewTask?.cancel()
         chunker.reset()
-        let callback = handler
-        Task { await callback?(.failure(error)) }
+        let generation = self.generation
+        Task { [weak self] in
+            guard let self else { return }
+            let callback = self.lock.withLock { self.generation == generation ? self.handler : nil }
+            await callback?(.failure(error))
+        }
     }
 
-    private func enqueueLocked(_ samples: [Float]) {
+    private func enqueueLocked(_ samples: [Float], isPreview: Bool = false) {
         guard !failed else { return }
-        guard pending < Self.maxPendingChunks else {
-            failLocked(.backlog)
-            return
+        if !isPreview {
+            guard pending < Self.maxPendingChunks else {
+                failLocked(.backlog)
+                return
+            }
+            pending += 1
         }
-        pending += 1
         let previous = tail
+        let generation = self.generation
         let model = model
         let directory = directory
         let language = language
         let mode = transcriptMode
         let transcribeChunk = transcribeChunk
 
-        tail = Task { [weak self] in
+        let task = Task { [weak self] in
             await previous?.value
             guard let self else { return }
-            defer { self.lock.withLock { self.pending = max(0, self.pending - 1) } }
+            defer {
+                self.lock.withLock {
+                    guard self.generation == generation else { return }
+                    if isPreview {
+                        self.previewTask = nil
+                    } else {
+                        self.pending -= 1
+                    }
+                }
+            }
             guard !Task.isCancelled,
-                  self.lock.withLock({ !self.failed && self.handler != nil }) else { return }
+                  self.lock.withLock({ self.generation == generation && !self.failed }) else { return }
             do {
                 let text = try await transcribeChunk(samples, model, directory, language, mode)
                     .trimmingCharacters(in: .whitespacesAndNewlines)
-                let callback = self.lock.withLock { self.handler }
-                if !Task.isCancelled, !text.isEmpty {
+                guard !Task.isCancelled else { return }
+                if isPreview {
+                    guard !text.isEmpty else { return }
+                    let callback = self.lock.withLock {
+                        self.generation == generation && !self.failed ? self.previewHandler : nil
+                    }
+                    await callback?(text)
+                } else {
+                    let callback = self.lock.withLock {
+                        self.generation == generation && !self.failed && (!text.isEmpty || self.previewHandler != nil)
+                            ? self.handler : nil
+                    }
                     await callback?(.success(text))
                 }
             } catch is CancellationError {
             } catch {
-                if !Task.isCancelled {
+                if !isPreview, !Task.isCancelled {
                     let publicError = error as? CohereLiveError ?? .inference(error.localizedDescription)
                     let callback = self.lock.withLock { () -> (@Sendable (Result<String, CohereLiveError>) async -> Void)? in
-                        guard !self.failed else { return nil }
+                        guard self.generation == generation, !self.failed else { return nil }
                         self.failed = true
                         self.chunker.reset()
                         return self.handler
@@ -305,6 +370,8 @@ final class CohereLiveTranscriber: @unchecked Sendable {
                 }
             }
         }
+        tail = task
+        if isPreview { previewTask = task }
     }
 
     static func float32Samples(from sampleBuffer: CMSampleBuffer) -> [Float]? {

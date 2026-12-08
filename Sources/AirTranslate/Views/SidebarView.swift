@@ -190,7 +190,7 @@ struct StageHeaderView: View {
                 Menu {
                     if !usesAutomaticSource {
                         Picker(AppText.from, selection: sourceLanguageBinding) {
-                            ForEach(LanguageOption.supported) { language in
+                            ForEach(session.sourceLanguageChoices) { language in
                                 Text(language.localizedTitle).tag(language)
                             }
                         }
@@ -245,6 +245,7 @@ struct StageHeaderView: View {
                     .airFocusRing(cornerRadius: 13)
                     .help(AppText.swapLanguages)
                     .accessibilityLabel(AppText.swapLanguages)
+                    .disabled(!session.canSwapQuickLanguagePair)
                 }
             }
         }
@@ -422,8 +423,8 @@ struct ConsoleBarView: View {
                     }
                     .buttonStyle(AirIconButton())
                     .airFocusRing(cornerRadius: 18)
-                    .allowsHitTesting(isConfigurationAvailable && !usesAutomaticSource)
-                    .accessibilityRespondsToUserInteraction(isConfigurationAvailable && !usesAutomaticSource)
+                    .allowsHitTesting(isConfigurationAvailable && !usesAutomaticSource && session.canSwapQuickLanguagePair)
+                    .accessibilityRespondsToUserInteraction(isConfigurationAvailable && !usesAutomaticSource && session.canSwapQuickLanguagePair)
                     .help(AppText.swapLanguages)
                     .accessibilityLabel(AppText.swapLanguages)
                 }
@@ -435,7 +436,7 @@ struct ConsoleBarView: View {
         Menu {
             if !usesAutomaticSource {
                 Picker(AppText.from, selection: sourceLanguageBinding) {
-                    ForEach(LanguageOption.supported) { language in
+                    ForEach(session.sourceLanguageChoices) { language in
                         Text(language.localizedTitle).tag(language)
                     }
                 }
@@ -583,7 +584,7 @@ struct ConsoleBarView: View {
                 } else {
                     if !usesAutomaticSource {
                         Picker(AppText.from, selection: sourceLanguageBinding) {
-                            ForEach(LanguageOption.supported) { language in
+                            ForEach(session.sourceLanguageChoices) { language in
                                 Text(language.localizedTitle).tag(language)
                             }
                         }

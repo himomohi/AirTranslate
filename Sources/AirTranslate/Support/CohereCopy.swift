@@ -44,10 +44,27 @@ enum CohereCopy {
     )
 
     static let modelDetail = AppText.localized(
-        english: "Nano (450M, ~505 MB) is fast and lightweight on Neural Engine; 2.0 (2B, ~4.1 GB) offers maximum accuracy.",
-        korean: "Nano (450M, 약 505 MB)는 빠르고 가볍게 동작하며, 2.0 (2B, 약 4.1 GB)은 더 높은 정확도를 제공합니다.",
-        japanese: "Nano（450M、約505 MB）は軽量で高速、2.0（2B、約4.1 GB）は最高精度を提供します。",
-        chineseSimplified: "Nano（450M，约 505 MB）轻量快速；2.0（2B，约 4.1 GB）精度更高。"
+        english: "Use Nano for lightweight transcription. The 2B model is better suited to speech that frequently switches languages.",
+        korean: "Nano는 가볍고 빠릅니다. 발화 중 언어가 자주 바뀌면 2B 모델이 더 적합합니다.",
+        japanese: "軽さと速度には Nano を、会話中に言語が頻繁に切り替わる場合は 2B モデルを選べます。",
+        chineseSimplified: "Nano 轻量快速。语音中频繁切换语言时，2B 模型更合适。"
+    )
+
+    static let captionPacingLabel = AppText.localized(
+        english: "Live caption timing", korean: "실시간 자막 표시",
+        japanese: "ライブ字幕の表示", chineseSimplified: "实时字幕显示"
+    )
+
+    static let captionPacingDetail = AppText.localized(
+        english: "Fast captions show a draft while you speak. Confirmed only waits for a speech boundary. Model default uses fast captions on Nano and confirmed captions on 2B.",
+        korean: "빠른 자막은 발화 중 임시 원문을 표시합니다. 확정 자막만 선택하면 발화 경계에서 표시합니다. 모델 권장은 Nano에서 빠른 자막, 2B에서 확정 자막을 사용합니다.",
+        japanese: "高速字幕は話している途中に下書きを表示し、確定字幕は区切りで表示します。モデル推奨では Nano は高速字幕、2B は確定字幕です。",
+        chineseSimplified: "快速字幕在说话时显示临时文本，已确认字幕在语音分段后显示。模型推荐为 Nano 使用快速字幕，2B 使用已确认字幕。"
+    )
+
+    static let liveLanguageLabel = AppText.localized(
+        english: "Live audio language", korean: "실시간 입력 언어",
+        japanese: "ライブ入力言語", chineseSimplified: "实时输入语言"
     )
 
     static let transcriptModeLabel = AppText.localized(
@@ -55,13 +72,6 @@ enum CohereCopy {
         korean: "전사 스타일",
         japanese: "文字起こしスタイル",
         chineseSimplified: "转写风格"
-    )
-
-    static let autoDetectLabel = AppText.localized(
-        english: "Auto-detect spoken language",
-        korean: "입력 언어 자동 감지",
-        japanese: "音声言語を自動検出",
-        chineseSimplified: "自动检测输入语言"
     )
 
     static let autoDetectDetail = AppText.localized(

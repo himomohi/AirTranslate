@@ -4,6 +4,17 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.24.0 - 2026-12-08
+
+### Added
+
+- Added Cohere live caption pacing with Model Recommended, Fast Captions, and Final Captions Only. The recommended setting shows early captions with Nano and final captions with the Full model.
+- Choose automatic detection or any of Cohere’s 14 supported input languages for live captions. Choose Clean or Verbatim for a local file independently of the live session.
+
+### Changed
+
+- Fast Cohere captions show text while speech continues and update the same line when the result is finalized. Translation and transcript saving use the finalized text.
+
 ## 1.23.0 - 2026-12-08
 
 ### Added
