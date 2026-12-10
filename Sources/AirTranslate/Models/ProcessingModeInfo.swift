@@ -51,9 +51,9 @@ struct ProcessingModeInfo {
             }
         case .gemini:
             if geminiModel.isTranscription {
-                return Self(modelID: GeminiTranslationModel.gemini35TranscribeLive.rawValue,
-                     summary: copy("Gemini 3.5 · live transcription", "Gemini 3.5 · 실시간 원문 전사", "Gemini 3.5 · リアルタイム文字起こし", "Gemini 3.5 · 实时转写"),
-                     price: estimatedPerMinute("0.009"))
+                return Self(modelID: GeminiTranslationModel.geminiTranscribeLive1.rawValue,
+                     summary: copy("Gemini Transcribe Live 1 · live transcription", "Gemini Transcribe Live 1 · 실시간 원문 전사", "Gemini Transcribe Live 1 · リアルタイム文字起こし", "Gemini Transcribe Live 1 · 实时转写"),
+                     price: estimatedPerMinute("0.0064"))
             } else {
                 return Self(modelID: GeminiTranslationModel.gemini4LiveTranslate.rawValue,
                      summary: copy("Gemini 4 · speech translation", "Gemini 4 · 실시간 음성 번역", "Gemini 4 · リアルタイム音声翻訳", "Gemini 4 · 实时语音翻译"),

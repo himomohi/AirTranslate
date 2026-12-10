@@ -80,7 +80,7 @@ API連携エンジンは、**Settings > API Keys**でキーを設定すると利
 | Cohere Transcribe 2.0 (ローカル) | ライブ音声とローカルファイルを14言語で文字起こしします。ライブ入力言語は自動検出または手動で指定できます。高速字幕と確定字幕のみを選べ、ファイルのClean・Verbatimは個別に設定できます。ライブ字幕はAppleのオンデバイス翻訳に対応します。 | 設定 > 一般でモデルをダウンロード（APIキー不要）。[モデルとファイルのガイド](docs/cohere-transcribe-2.md) |
 | Hy-MT2 (ローカル) | 同梱の`llama.cpp`ランタイムでApple Speech字幕を端末内で翻訳します。 | 設定 > 一般でのモデルダウンロード（APIキー不要） |
 | OpenAI 音声 | 1つのプロバイダー内で翻訳または原文文字起こしを選びます。出力アイコンで `gpt-realtime-translate`・`gpt-live-transcribe` を切り替え、ツールチップでモデルと料金を確認できます。 | OpenAI |
-| Gemini Live | Gemini 4 Live Translate によるリアルタイム音声翻訳（標準でリアルタイム話者音声複製、設定でプリセット音声を選択可能）、または音声言語を自動検出する原文文字起こしモデルを選択できます。 | Gemini |
+| Gemini Live | Gemini 4 Live Translate によるリアルタイム音声翻訳（標準でリアルタイム話者音声複製、設定でプリセット音声を選択可能）、または音声言語を自動検出する原文文字起こしモデルを選択できます。 原文の文字起こしには `gemini-transcribe-live-1` と利用者自身の Gemini API キーが必要です。 | Gemini |
 | Meta Scribe | AirTranslate翻訳の前段にある、話者ラベル付き多言語文字起こしです。 | Meta |
 | Azure MAI | 5 秒 REST チャンクの MAI-Transcribe-2、または中間字幕付き MAI-Transcribe-2-Streaming と Apple 翻訳。 | リソースキーとエンドポイント。ストリーミングには Foundry デプロイ名も必要 |
 | Nari STT | Nari Qwen3-ASR原文文字起こしです。マイクまたはMac音声を使えます。 | Nari |

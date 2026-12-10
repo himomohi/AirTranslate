@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.25.0 - 2026-12-11
+
+Build **1250** updates Gemini Live source transcription to `gemini-transcribe-live-1` with per-turn Verbatim captions and automatic migration from saved `gemini-3.5-transcribe-live` selections, keeping Gemini 4 Live Translate unchanged. It also centralizes provider Keychain queries in `APIKeyStoreCache` and capture pause/resume state in `CaptureControlState`.
+
 ## 1.24.0 - 2026-12-08
 
 Build **1240** adds Cohere live caption pacing, with fast previews recommended for Nano and final captions recommended for Full. Cohere live input now has its own automatic detection and 14 language choices, and local files have a separate Clean or Verbatim setting. A preview becomes the final caption in the same line, and only finalized text goes to Apple on-device translation and transcript saving.

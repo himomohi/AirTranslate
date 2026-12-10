@@ -451,7 +451,8 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
                     ),
                 inputAudioTranscription: GeminiLiveAudioTranscriptionConfig(
                     languageCodes: isTranscription ? [] : nil,
-                    mode: isTranscription ? "SMART" : nil
+                    // SMART can return the whole edited document; live captions need per-turn finals.
+                    mode: isTranscription ? "VERBATIM" : nil
                 ),
                 outputAudioTranscription: isTranscription ? nil : GeminiLiveEmptyObject(),
                 sessionResumption: GeminiLiveSessionResumptionConfig(

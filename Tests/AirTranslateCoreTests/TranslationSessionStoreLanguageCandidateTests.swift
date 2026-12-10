@@ -350,7 +350,7 @@ struct TranslationSessionStoreLanguageCandidateTests {
         session.savedTranscriptContentMode = .originalAndTranslation
         session.isDubbingEnabled = true
 
-        session.useGeminiMode(.gemini35TranscribeLive)
+        session.useGeminiMode(.geminiTranscribeLive1)
 
         #expect(session.isUsingGeminiTranscriptionMode)
         #expect(session.isUsingProviderTranscriptionMode)
@@ -384,15 +384,15 @@ struct TranslationSessionStoreLanguageCandidateTests {
         let session = TranslationSessionStore()
         session.floatingCaptionDisplayMode = .originalAndTranslation
 
-        session.useGeminiMode(.gemini35TranscribeLive)
+        session.useGeminiMode(.geminiTranscribeLive1)
         session.useAppleDefaultMode()
 
         #expect(session.floatingCaptionDisplayMode == .originalAndTranslation)
 
         session.usePreferredGeminiMode()
 
-        #expect(session.geminiTranslationModel == .gemini35TranscribeLive)
-        #expect(session.preferredGeminiModel == .gemini35TranscribeLive)
+        #expect(session.geminiTranslationModel == .geminiTranscribeLive1)
+        #expect(session.preferredGeminiModel == .geminiTranscribeLive1)
         #expect(!session.openAITranscriptionModel.isEnabled)
         #expect(!session.openAITranslationModel.isEnabled)
     }
@@ -407,8 +407,8 @@ struct TranslationSessionStoreLanguageCandidateTests {
         defaults.set(IntelligenceModel.appleSystem.rawValue, forKey: "selectedModelID")
         defaults.set(OpenAIRealtimeTranscriptionModel.off.rawValue, forKey: "openAITranscriptionModelID")
         defaults.set(OpenAIRealtimeTranslationModel.off.rawValue, forKey: "openAITranslationModelID")
-        defaults.set(GeminiTranslationModel.gemini35TranscribeLive.rawValue, forKey: "geminiTranslationModelID")
-        defaults.set(GeminiTranslationModel.gemini35TranscribeLive.rawValue, forKey: "preferredGeminiModelID")
+        defaults.set("gemini-3.5-transcribe-live", forKey: "geminiTranslationModelID")
+        defaults.set("gemini-3.5-transcribe-live", forKey: "preferredGeminiModelID")
         defaults.set(FloatingCaptionDisplayMode.originalAndTranslation.rawValue, forKey: "floatingCaptionDisplayMode")
 
         let session = TranslationSessionStore(
@@ -416,6 +416,8 @@ struct TranslationSessionStoreLanguageCandidateTests {
             settingsDefaults: defaults
         )
 
+        #expect(session.geminiTranslationModel == .geminiTranscribeLive1)
+        #expect(session.preferredGeminiModel == .geminiTranscribeLive1)
         #expect(session.isUsingGeminiTranscriptionMode)
         #expect(session.floatingCaptionDisplayMode == .original)
 
@@ -458,7 +460,7 @@ struct TranslationSessionStoreLanguageCandidateTests {
     @MainActor
     func geminiTranscriptionFinalizesAPlainSourceLine() {
         let session = TranslationSessionStore()
-        session.useGeminiMode(.gemini35TranscribeLive)
+        session.useGeminiMode(.geminiTranscribeLive1)
         session.isRunning = true
 
         session.updateGeminiLiveTranscription("hello", isFinal: false)
@@ -476,13 +478,17 @@ struct TranslationSessionStoreLanguageCandidateTests {
         session.updateGeminiLiveTranscription("next sentence", isFinal: false)
         #expect(session.lines.count == 2)
         #expect(session.lines[1].sourceText == "next sentence")
+
+        session.updateGeminiLiveTranscription("next sentence", isFinal: true)
+        #expect(session.lines.map(\.sourceText) == ["hello world", "next sentence"])
+        #expect(session.lines.map(\.isFinal) == [true, true])
     }
 
     @Test
     @MainActor
     func geminiTranscriptionStartRequiresGeminiAPIKey() {
         let session = TranslationSessionStore(modelAvailabilityProvider: { _, _ in [:] })
-        session.useGeminiMode(.gemini35TranscribeLive)
+        session.useGeminiMode(.geminiTranscribeLive1)
         session.hasGeminiAPIKey = false
 
         let readiness = session.startReadinessAssessment()
@@ -495,7 +501,7 @@ struct TranslationSessionStoreLanguageCandidateTests {
     @MainActor
     func geminiTranscriptionStartDoesNotRequireAppleLocalAssets() {
         let session = TranslationSessionStore(modelAvailabilityProvider: { _, _ in [:] })
-        session.useGeminiMode(.gemini35TranscribeLive)
+        session.useGeminiMode(.geminiTranscribeLive1)
         session.hasGeminiAPIKey = true
 
         let readiness = session.startReadinessAssessment()

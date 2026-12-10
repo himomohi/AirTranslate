@@ -80,7 +80,7 @@ API 기반 엔진은 **설정 > API 키**에서 키를 설정한 뒤 사용할 �
 | Cohere Transcribe 2.0 (로컬) | 실시간 오디오와 로컬 파일을 14개 언어로 전사합니다. 실시간 입력 언어는 자동 감지하거나 직접 지정할 수 있습니다. 빠른 자막 또는 확정 자막만 표시를 선택할 수 있고, 파일 전사의 Clean·Verbatim은 별도로 설정합니다. 실시간 자막은 Apple 온디바이스 번역을 지원합니다. | 설정 > 일반에서 모델 다운로드 (API 키 불필요). [모델 및 파일 전사 안내](docs/cohere-transcribe-2.md) |
 | Hy-MT2 (로컬) | 번들된 `llama.cpp` 런타임으로 Apple Speech 자막을 기기에서 번역합니다. | 설정 > 일반에서 모델 다운로드 (API 키 불필요) |
 | OpenAI 음성 | 하나의 제공자 안에서 번역 또는 원문 전사를 선택합니다. 출력 아이콘으로 `gpt-realtime-translate`·`gpt-live-transcribe`를 전환하고 툴팁에서 모델과 요금을 확인합니다. | OpenAI |
-| Gemini Live | Gemini 4 Live Translate 실시간 음성 번역(기본 실시간 화자 음성 복제, 설정에서 프리셋 음성 선택 가능) 또는 자동 음성 언어 감지를 지원하는 원문 전사 모델을 선택합니다. | Gemini |
+| Gemini Live | Gemini 4 Live Translate 실시간 음성 번역(기본 실시간 화자 음성 복제, 설정에서 프리셋 음성 선택 가능) 또는 자동 음성 언어 감지를 지원하는 원문 전사 모델을 선택합니다. 원문 전사는 `gemini-transcribe-live-1`을 사용하며 사용자가 입력한 Gemini API 키가 필요합니다. | Gemini |
 | Meta Scribe | AirTranslate 번역 전 단계의 화자 라벨 포함 다국어 전사입니다. | Meta |
 | Azure MAI | 5초 REST 구간 MAI-Transcribe-2 또는 중간 자막을 제공하는 MAI-Transcribe-2-Streaming과 Apple 번역. | 리소스 키와 엔드포인트; 스트리밍은 Foundry 배포 이름도 필요 |
 | Nari STT | Nari Qwen3-ASR 원문 전사입니다. 마이크나 Mac 오디오를 사용할 수 있습니다. | Nari |

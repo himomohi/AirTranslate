@@ -165,13 +165,14 @@ enum OpenAIRealtimeTranslationModel: String, CaseIterable, Identifiable {
 enum GeminiTranslationModel: String, CaseIterable, Identifiable, Sendable {
     case off
     case gemini4LiveTranslate = "gemini-4-live-translate"
-    case gemini35TranscribeLive = "gemini-3.5-transcribe-live"
+    case geminiTranscribeLive1 = "gemini-transcribe-live-1"
 
+    static let legacyTranscribeLiveRawValue = "gemini-3.5-transcribe-live"
     static let legacyLiveTranslateRawValue = "gemini-3.5-live-translate-preview"
 
     static let selectableCases: [GeminiTranslationModel] = [
         .gemini4LiveTranslate,
-        .gemini35TranscribeLive,
+        .geminiTranscribeLive1,
     ]
 
     static let presetVoiceNames: [String] = [
@@ -189,6 +190,9 @@ enum GeminiTranslationModel: String, CaseIterable, Identifiable, Sendable {
         if rawValue == legacyLiveTranslateRawValue {
             return .gemini4LiveTranslate
         }
+        if rawValue == legacyTranscribeLiveRawValue {
+            return .geminiTranscribeLive1
+        }
         return GeminiTranslationModel(rawValue: rawValue)
     }
 
@@ -205,8 +209,8 @@ enum GeminiTranslationModel: String, CaseIterable, Identifiable, Sendable {
             )
         case .gemini4LiveTranslate:
             "Gemini 4 Live Translate"
-        case .gemini35TranscribeLive:
-            "Gemini 3.5 Transcribe Live"
+        case .geminiTranscribeLive1:
+            "Gemini Transcribe Live 1"
         }
     }
 
@@ -219,14 +223,14 @@ enum GeminiTranslationModel: String, CaseIterable, Identifiable, Sendable {
     }
 
     var isTranscription: Bool {
-        self == .gemini35TranscribeLive
+        self == .geminiTranscribeLive1
     }
 
     var apiModelID: String {
         switch self {
         case .off:
             ""
-        case .gemini4LiveTranslate, .gemini35TranscribeLive:
+        case .gemini4LiveTranslate, .geminiTranscribeLive1:
             rawValue
         }
     }

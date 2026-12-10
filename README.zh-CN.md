@@ -80,7 +80,7 @@ API 驱动的引擎在 **Settings > API Keys** 中配置密钥后即可使用。
 | Cohere Transcribe 2.0（本地） | 支持 14 种语言的实时音频和本地文件转写。实时输入语言可自动检测或手动选择。可选择快速字幕或仅显示最终字幕，文件转写可单独设置 Clean 或 Verbatim。实时字幕支持 Apple 设备端翻译。 | 在设置 > 通用中下载模型（无需 API 密钥）。[模型与文件转写指南](docs/cohere-transcribe-2.md) |
 | Hy-MT2（本地） | 通过内置 `llama.cpp` 运行时在本地翻译 Apple Speech 字幕。 | 在设置 > 通用中下载模型（无需 API 密钥） |
 | OpenAI 语音 | 在同一提供方内选择翻译或原文转写。通过输出图标切换 `gpt-realtime-translate` 与 `gpt-live-transcribe`，并在提示中查看模型和费用。 | OpenAI |
-| Gemini Live | 使用 Gemini 4 Live Translate 进行实时语音翻译（默认实时说话人声音复刻，可在设置中选择预设语音），或选择支持自动语音语言检测的原文转写模型。 | Gemini |
+| Gemini Live | 使用 Gemini 4 Live Translate 进行实时语音翻译（默认实时说话人声音复刻，可在设置中选择预设语音），或选择支持自动语音语言检测的原文转写模型。 源语音转写使用 `gemini-transcribe-live-1`，需要用户自备 Gemini API 密钥。 | Gemini |
 | Meta Scribe | 在 AirTranslate 翻译前生成带说话人标签的多语言转写。 | Meta |
 | Azure MAI | 5 秒 REST 分段 MAI-Transcribe-2，或提供中间字幕的 MAI-Transcribe-2-Streaming，并使用 Apple 翻译。 | 资源密钥和终结点；流式转写还需要 Foundry 部署名称 |
 | Nari STT | Nari Qwen3-ASR 原文转写，可使用麦克风或 Mac 音频。 | Nari |

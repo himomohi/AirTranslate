@@ -4,6 +4,14 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.25.0 - 2026-12-11
+
+### Changed
+
+- Gemini Live source transcription now uses `gemini-transcribe-live-1` with per-turn Verbatim captions, replacing `gemini-3.5-transcribe-live` while keeping Gemini 4 Live Translate unchanged.
+- Saved `gemini-3.5-transcribe-live` selections migrate automatically to `gemini-transcribe-live-1`.
+- Centralized provider Keychain reads in `APIKeyStoreCache` and capture pause/resume state handling in `CaptureControlState`.
+
 ## 1.24.0 - 2026-12-08
 
 ### Added

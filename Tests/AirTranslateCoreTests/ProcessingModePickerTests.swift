@@ -73,12 +73,12 @@ struct ProcessingModePickerTests {
     @Test func enabledModesSwitchAndPreserveGeminiPreference() throws {
         try withSession { session in
             setKeys(session, enabled: true)
-            session.useGeminiMode(.gemini35TranscribeLive)
+            session.useGeminiMode(.geminiTranscribeLive1)
             for engine in ProcessingEngine.allCases {
                 #expect(engine.select(in: session))
                 #expect(ProcessingEngine.current(for: session) == engine)
                 if engine == .gemini {
-                    #expect(session.geminiTranslationModel == .gemini35TranscribeLive)
+                    #expect(session.geminiTranslationModel == .geminiTranscribeLive1)
                 }
             }
             #expect(ProcessingEngine.apple.select(in: session))
@@ -137,11 +137,12 @@ struct ProcessingModePickerTests {
             session.useAppleDefaultMode()
             #expect(ProcessingEngine.nari.information(in: session).modelID == defaultNari.modelID)
 
-            session.useGeminiMode(.gemini35TranscribeLive)
+            session.useGeminiMode(.geminiTranscribeLive1)
             session.useAppleDefaultMode()
             let preferred = ProcessingEngine.gemini.information(in: session)
-            #expect(preferred.modelID == GeminiTranslationModel.gemini35TranscribeLive.rawValue)
-            #expect(preferred.price.contains("0.009"))
+            #expect(preferred.modelID == GeminiTranslationModel.geminiTranscribeLive1.rawValue)
+            #expect(preferred.summary.contains("Gemini Transcribe Live 1"))
+            #expect(preferred.price.contains("0.0064"))
             #expect(ProcessingEngine.current(for: session) == .apple)
             #expect(session.requestedSettingsCategoryID == nil)
         }

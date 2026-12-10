@@ -29,7 +29,7 @@ struct MetaTranslationSessionStoreTests {
         #expect(session.metaTranscriptionModel == .off)
 
         session.useMetaScribeMode()
-        session.useGeminiMode(.gemini35TranscribeLive)
+        session.useGeminiMode(.geminiTranscribeLive1)
         #expect(session.metaTranscriptionModel == .off)
     }
 

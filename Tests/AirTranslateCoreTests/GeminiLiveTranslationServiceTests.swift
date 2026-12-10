@@ -112,7 +112,7 @@ struct GeminiLiveTranslationServiceTests {
         }
 
         let transcribeData = try GeminiLiveTranslationService.encodedSetupMessage(
-            model: .gemini35TranscribeLive,
+            model: .geminiTranscribeLive1,
             targetLanguage: .korean,
             voiceName: "Kore"
         )
@@ -123,9 +123,9 @@ struct GeminiLiveTranslationServiceTests {
     }
 
     @Test
-    func transcribeSetupUsesSmartAutomaticLanguageTextMode() throws {
+    func transcribeSetupUsesVerbatimAutomaticLanguageTextMode() throws {
         let data = try GeminiLiveTranslationService.encodedSetupMessage(
-            model: .gemini35TranscribeLive,
+            model: .geminiTranscribeLive1,
             targetLanguage: .korean
         )
 
@@ -134,12 +134,12 @@ struct GeminiLiveTranslationServiceTests {
         let generationConfig = try #require(setup["generationConfig"] as? [String: Any])
         let inputTranscription = try #require(setup["inputAudioTranscription"] as? [String: Any])
 
-        #expect(setup["model"] as? String == "models/gemini-3.5-transcribe-live")
+        #expect(setup["model"] as? String == "models/gemini-transcribe-live-1")
         #expect(generationConfig["responseModalities"] as? [String] == ["TEXT"])
         #expect(generationConfig["translationConfig"] == nil)
         #expect(setup["realtimeInputConfig"] == nil)
         #expect(inputTranscription["languageCodes"] as? [String] == [])
-        #expect(inputTranscription["mode"] as? String == "SMART")
+        #expect(inputTranscription["mode"] as? String == "VERBATIM")
         #expect(setup["outputAudioTranscription"] == nil)
         let sessionResumption = try #require(setup["sessionResumption"] as? [String: Any])
         #expect(sessionResumption["handle"] == nil)
@@ -152,7 +152,7 @@ struct GeminiLiveTranslationServiceTests {
     @Test
     func reconnectSetupCarriesTheNewestSessionHandle() throws {
         let data = try GeminiLiveTranslationService.encodedSetupMessage(
-            model: .gemini35TranscribeLive,
+            model: .geminiTranscribeLive1,
             targetLanguage: .korean,
             resumptionHandle: "resume-token"
         )

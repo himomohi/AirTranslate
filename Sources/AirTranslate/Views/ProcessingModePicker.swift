@@ -285,11 +285,11 @@ struct ProcessingModePicker: View {
 
                     Section(ModePickerCopy.realtimeTranscriptionModels) {
                         Button {
-                            selectGeminiRealtimeModel(.gemini35TranscribeLive)
+                            selectGeminiRealtimeModel(.geminiTranscribeLive1)
                         } label: {
                             modelMenuLabel(
-                                GeminiTranslationModel.gemini35TranscribeLive.title,
-                                isSelected: selectedGeminiRealtimeModel == .gemini35TranscribeLive
+                                GeminiTranslationModel.geminiTranscribeLive1.title,
+                                isSelected: selectedGeminiRealtimeModel == .geminiTranscribeLive1
                             )
                         }
                         .disabled(session.isRunning || session.isStarting)
