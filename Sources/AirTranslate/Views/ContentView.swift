@@ -215,12 +215,30 @@ private struct CaptureStartFailureView: View {
                 .layoutPriority(1)
 
             if let recoveryAction {
-                Button(actionTitle(for: recoveryAction)) {
-                    recover(recoveryAction)
+                HStack(spacing: AirTranslateDesign.Spacing.xs) {
+                    Button(actionTitle(for: recoveryAction)) {
+                        recover(recoveryAction)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(AirTranslateDesign.Palette.accent)
+                    .controlSize(.small)
+
+                    if case .privacy = recoveryAction {
+                        Button(
+                            AppText.localized(
+                                english: "Relaunch",
+                                korean: "앱 재실행",
+                                japanese: "再起動",
+                                chineseSimplified: "重新启动"
+                            )
+                        ) {
+                            AirTranslateAppRelaunch.relaunchCurrentApp()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityIdentifier("relaunchAfterPermissionButton")
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(AirTranslateDesign.Palette.accent)
-                .controlSize(.small)
             }
 
             Button(action: dismiss) {

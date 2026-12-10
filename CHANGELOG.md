@@ -4,6 +4,18 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.26.0 - 2026-12-11
+
+### Added
+
+- Declarative workspace readiness checklist (`Mac Audio`, active engine, floating caption status), single primary recovery/start CTA, and four one-click workflow presets (`Apple On-Device`, `Cohere 2.0`, `Gemini 4 Live Translate`, `Gemini Transcribe Live 1`) in the idle Focus Stage.
+- Secondary **Relaunch** action inside permission recovery overlays so newly granted macOS Screen Recording permissions take effect cleanly.
+- **Ready** filter tab and per-minute price summary footer inside the Engine Hub (`ProcessingModePicker`).
+
+### Changed
+
+- Widened the Engine Hub popover from `450pt` to `520pt`, refreshed `ProcessingModeInfo.pricingCheckedOn` to `2026-12-11`, and redesigned `docs/index.html` with a Studio Obsidian dark-canvas layout and interactive readiness/engine preview workbench.
+
 ## 1.25.0 - 2026-12-11
 
 ### Changed

@@ -25,12 +25,12 @@ AirTranslateはMacで再生中の音声を取り込み、ライブで文字起�
 
 ## ダウンロード
 
-現在の公開最新版: **v1.24.0**。
+現在の公開最新版: **v1.26.0**。
 
 - [AirTranslate.dmgをダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.24.0.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.24.0/AirTranslate-1.24.0.zip)
+- [AirTranslate-1.26.0.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.26.0/AirTranslate-1.26.0.zip)
 - [AirTranslate.dmg.sha256をダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.24.0 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.24.0)
+- [AirTranslate 1.26.0 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.26.0)
 - [バージョン履歴を見る](Release/VERSION-HISTORY.md)
 
 オープンソースのDMGとZIPはad-hoc署名で、Appleの公証を受けていません。初回起動がブロックされた場合は[インストールガイド](docs/GETTING-STARTED.md)を確認してください。DMGのハッシュは次のように確認できます。
@@ -71,6 +71,7 @@ API連携エンジンは、**Settings > API Keys**でキーを設定すると利
 - 3種類の背景（`フロストダーク`、`シネマダーク`、`透明`）、ホバーミニHUD、設定での5スタイル・フォント・色・幅・行間・順序・プレビュー・保存・リセットを備えたフローティング字幕。
 - 記録ファイル保存はデフォルトでオフです。Application Supportに通常の`.txt`ファイルを残す場合は**Save Transcript Files**を有効にします。
 - 英語、韓国語、日本語、簡体字中国語のアプリ言語。
+- 開始前の準備状態ストリップ（Mac音声・エンジン・フローティング字幕）、権限復旧用の**再起動**ボタン、4種のワンクリックプリセット、Engine Hubの**使用可能**フィルタと1分あたりの目安料金表示。
 
 ## エンジン
 

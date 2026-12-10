@@ -2,7 +2,7 @@ import Foundation
 
 // 공식 요금 확인 근거와 과금 조건은 docs/processing-mode-pricing.md에 기록한다.
 struct ProcessingModeInfo {
-    static let pricingCheckedOn = "2026-09-19–20"
+    static let pricingCheckedOn = "2026-12-11"
 
     let modelID: String
     let summary: String

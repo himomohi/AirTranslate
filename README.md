@@ -29,12 +29,12 @@ AirTranslate captures audio playing on your Mac, transcribes it live, translates
 
 ## Download
 
-Latest public release: **v1.24.0**.
+Latest public release: **v1.26.0**.
 
 - [Download AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [Download AirTranslate-1.24.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.24.0/AirTranslate-1.24.0.zip)
+- [Download AirTranslate-1.26.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.26.0/AirTranslate-1.26.0.zip)
 - [Download AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.24.0 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.24.0)
+- [AirTranslate 1.26.0 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.26.0)
 - [View release history](Release/VERSION-HISTORY.md)
 
 The open-source DMG and ZIP are ad-hoc signed and not Apple-notarized. If macOS blocks the first launch, follow the [installation guide](docs/GETTING-STARTED.md). Check the DMG hash with:
@@ -75,6 +75,7 @@ API-backed engines become available after you configure their keys in **Settings
 - Adaptive floating captions with three backdrops (`Frosted Glass`, `Cinema Dark`, and `Transparent`), a hover mini-HUD, five text styles, font and color options, width, line spacing, ordering, previews, persistence, and reset in Settings.
 - Transcript file saving is off by default; enable **Save Transcript Files** when you want plain `.txt` files in Application Support.
 - Four app languages: English, Korean, Japanese, and Simplified Chinese.
+- Pre-session workspace readiness strip (`Mac Audio`, active engine, floating caption status), permission-recovery **Relaunch**, four one-click workflow presets, and an Engine Hub **Ready** filter with per-minute pricing summaries.
 
 ## Engines
 

@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.26.0 - 2026-12-11
+
+Build **1260** introduces the A2UI-inspired Focus Stage readiness strip and one-click workflow presets before capture starts, adds a permission-recovery Relaunch button, adds a **Ready** filter tab and price footer in a wider `520pt` Engine Hub popover (pricing checked `2026-12-11`), and refreshes the public landing page (`docs/index.html`) in a Studio Obsidian dark-canvas aesthetic matching the macOS app.
+
 ## 1.25.0 - 2026-12-11
 
 Build **1250** updates Gemini Live source transcription to `gemini-transcribe-live-1` with per-turn Verbatim captions and automatic migration from saved `gemini-3.5-transcribe-live` selections, keeping Gemini 4 Live Translate unchanged. It also centralizes provider Keychain queries in `APIKeyStoreCache` and capture pause/resume state in `CaptureControlState`.

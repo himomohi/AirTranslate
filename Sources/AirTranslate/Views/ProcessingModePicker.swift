@@ -1,11 +1,12 @@
 import SwiftUI
 
 private enum EngineHubFilter: String, CaseIterable, Identifiable {
-    case all, onDevice, cloud
+    case all, ready, onDevice, cloud
     var id: String { rawValue }
     var title: String {
         switch self {
         case .all: AppText.localized(english: "All", korean: "전체", japanese: "すべて", chineseSimplified: "全部")
+        case .ready: AppText.localized(english: "Ready", korean: "사용 가능", japanese: "利用可能", chineseSimplified: "可用")
         case .onDevice: AppText.localized(english: "On-Device", korean: "온디바이스", japanese: "オンデバイス", chineseSimplified: "本地")
         case .cloud: AppText.localized(english: "Cloud", korean: "클라우드", japanese: "クラウド", chineseSimplified: "云端")
         }
@@ -77,28 +78,34 @@ struct ProcessingModePicker: View {
 
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 12) {
-                        if filter != .cloud {
+                        let visibleOnDevice = visibleEngines(from: Self.onDeviceEngines)
+                        let visibleCloudRealtime = visibleEngines(from: Self.cloudRealtimeEngines)
+                        let visibleCloudTranscribe = visibleEngines(from: Self.cloudTranscribeEngines)
+
+                        if filter != .cloud && !visibleOnDevice.isEmpty {
                             engineSection(title: ModePickerCopy.onDeviceSection) {
                                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                                    ForEach(Self.onDeviceEngines) { engine in
+                                    ForEach(visibleOnDevice) { engine in
                                         engineCard(engine, compact: true)
                                     }
                                 }
                             }
                         }
 
-                        if filter != .onDevice {
+                        if filter != .onDevice && !visibleCloudRealtime.isEmpty {
                             engineSection(title: ModePickerCopy.cloudRealtimeSection) {
                                 VStack(spacing: 6) {
-                                    ForEach(Self.cloudRealtimeEngines) { engine in
+                                    ForEach(visibleCloudRealtime) { engine in
                                         engineCard(engine, compact: false)
                                     }
                                 }
                             }
+                        }
 
+                        if filter != .onDevice && !visibleCloudTranscribe.isEmpty {
                             engineSection(title: ModePickerCopy.cloudTranscribeSection) {
                                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                                    ForEach(Self.cloudTranscribeEngines) { engine in
+                                    ForEach(visibleCloudTranscribe) { engine in
                                         engineCard(engine, compact: true)
                                     }
                                 }
@@ -153,7 +160,12 @@ struct ProcessingModePicker: View {
                         }
                     }
 
-                    HStack {
+                    HStack(spacing: 8) {
+                        Text(currentEngine.information(in: session).price)
+                            .font(AirTranslateDesign.Typography.meta)
+                            .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                         Spacer()
                         Button {
                             session.requestAPIKeySettings()
@@ -169,18 +181,21 @@ struct ProcessingModePicker: View {
                 }
             }
             .padding(14)
-            .frame(width: 450)
+            .frame(width: 520)
             .background(AirTranslateDesign.Palette.raised)
         }
+    }
+
+    private func visibleEngines(from engines: [ProcessingEngine]) -> [ProcessingEngine] {
+        guard filter == .ready else { return engines }
+        return engines.filter { $0.hasRequiredKey(in: session) }
     }
 
     private func engineSection<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(AirTranslateDesign.Typography.sectionLabel)
-                .tracking(0.6)
-                .textCase(.uppercase)
-                .foregroundStyle(AirTranslateDesign.Palette.textTertiary)
+                .font(AirTranslateDesign.Typography.meta.weight(.semibold))
+                .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
             content()
         }
     }
