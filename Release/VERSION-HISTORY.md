@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.27.0 - 2026-12-11
+
+Build **1270** refines the workspace UI to a minimalist icon-first layout: collapsing idle readiness tiles into a 3-icon status capsule, trimming quick presets into single-row 1-word pills, replacing ready-state prose with a circular Play trigger, switching header/console toggles and Engine Hub filters/status badges to SF Symbols with tooltips and VoiceOver hints intact, and publishing a Before/After visual comparison card.
+
 ## 1.26.0 - 2026-12-11
 
 Build **1260** introduces the A2UI-inspired Focus Stage readiness strip and one-click workflow presets before capture starts, adds a permission-recovery Relaunch button, adds a **Ready** filter tab and price footer in a wider `520pt` Engine Hub popover (pricing checked `2026-12-11`), and refreshes the public landing page (`docs/index.html`) in a Studio Obsidian dark-canvas aesthetic matching the macOS app.

@@ -25,12 +25,12 @@ AirTranslate는 Mac에서 재생되는 소리를 캡처해 실시간으로 전�
 
 ## 다운로드
 
-현재 공개 최신 릴리즈: **v1.26.0**.
+현재 공개 최신 릴리즈: **v1.27.0**.
 
 - [AirTranslate.dmg 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.26.0.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.26.0/AirTranslate-1.26.0.zip)
+- [AirTranslate-1.27.0.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.27.0/AirTranslate-1.27.0.zip)
 - [AirTranslate.dmg.sha256 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.26.0 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.26.0)
+- [AirTranslate 1.27.0 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.0)
 - [버전 이력 보기](Release/VERSION-HISTORY.md)
 
 오픈소스 DMG와 ZIP은 ad-hoc 서명 빌드이며 Apple 공증을 받지 않았습니다. 첫 실행이 차단되면 [설치 안내](docs/GETTING-STARTED.md)를 확인하세요. DMG 해시는 다음처럼 확인합니다.
@@ -71,7 +71,7 @@ API 기반 엔진은 **설정 > API 키**에서 키를 설정한 뒤 사용할 �
 - 배경 스타일 3종(`다크 글래스`, `시네마 다크`, `투명`), 호버 미니 HUD, 다섯 스타일·글꼴·색상·폭·줄 간격·배치·미리보기·저장·초기화를 지원하는 플로팅 자막.
 - 기록 파일 저장은 기본으로 꺼져 있습니다. 일반 `.txt` 파일을 Application Support에 남기려면 **Save Transcript Files**를 켭니다.
 - 영어, 한국어, 일본어, 중국어 간체 앱 언어.
-- 캡처 시작 전 Mac 오디오·활성 엔진·플로팅 자막 준비 상태 스트립, 권한 복구 **앱 재실행**, 원클릭 워크플로 프리셋 4종, Engine Hub **사용 가능** 필터 및 분당 요금 요약.
+- 아이콘 중심 미니멀 Focus Stage(3아이콘 준비 상태 캡슐, 권한 복구 **앱 재실행**, 1단어 워크플로 프리셋 4종), SF Symbols 헤더·콘솔 토글, 그리고 **사용 가능** 아이콘 필터와 분당 요금 요약을 갖춘 단일 행 Engine Hub.
 
 ## 엔진
 

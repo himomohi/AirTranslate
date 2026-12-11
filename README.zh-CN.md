@@ -25,12 +25,12 @@ AirTranslate 会捕获 Mac 正在播放的音频，实时转写；当你选择�
 
 ## 下载
 
-当前公开最新版：**v1.26.0**。
+当前公开最新版：**v1.27.0**。
 
 - [下载 AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [下载 AirTranslate-1.26.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.26.0/AirTranslate-1.26.0.zip)
+- [下载 AirTranslate-1.27.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.27.0/AirTranslate-1.27.0.zip)
 - [下载 AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.26.0 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.26.0)
+- [AirTranslate 1.27.0 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.0)
 - [查看版本历史](Release/VERSION-HISTORY.md)
 
 开源 DMG 和 ZIP 使用 ad-hoc 签名，尚未经过 Apple 公证。若首次启动被阻止，请参阅[安装指南](docs/GETTING-STARTED.md)。可用以下命令检查 DMG 哈希：
@@ -71,7 +71,7 @@ API 驱动的引擎在 **Settings > API Keys** 中配置密钥后即可使用。
 - 支持三种背景（`磨砂深色`、`影院深色`、`透明`）、悬停迷你控制栏，以及设置中的五种样式、字体、颜色、宽度、行距、顺序、预览、保存和重置的悬浮字幕。
 - 记录文件保存默认关闭。需要在 Application Support 中保存普通 `.txt` 文件时，请开启 **Save Transcript Files**。
 - 英语、韩语、日语和简体中文应用语言。
-- 捕获前工作区就绪状态栏（Mac 音频、当前引擎、悬浮字幕）、权限恢复**重新启动**操作、四项一键预设以及引擎中心**可用**筛选器和每分钟费用汇总。
+- 以图标为核心的极简 Focus Stage（3图标就绪状态胶囊、权限恢复**重新启动**、单行预设 4 项）、SF Symbols 顶栏与控制台开关，以及带**可用**图标筛选器和每分钟费用汇总的单行引擎中心。
 
 ## 引擎
 

@@ -4,6 +4,16 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.27.0 - 2026-12-11
+
+### Changed
+
+- Redesigned the Focus Stage, top bar, bottom console, and Engine Hub around a minimalist, icon-first layout while keeping full hover tooltips and VoiceOver labels:
+  - Collapsed the idle readiness strip into a 3-icon status capsule, simplified quick presets into a single-row 1-word pill dock (`Apple`, `Cohere`, `Gemini 4`, `Transcribe`), and replaced redundant ready-state prose with a circular primary Play button.
+  - Replaced idle header text chips, Apple Quality/Fast text segments, and console Start/Audio/Output text labels with compact SF Symbol icon controls (`58pt` Play capsule, `82pt` audio/output segmented pickers, circular warning icon badges).
+  - Converted Engine Hub filter tabs and per-card readiness badges into semantic SF Symbols in single-row cards with a `key.fill` API key shortcut in the footer.
+- Added Before / After visual comparison card (`docs/assets/airtranslate-1.27.0-before-after.png`).
+
 ## 1.26.0 - 2026-12-11
 
 ### Added
