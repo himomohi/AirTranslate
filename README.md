@@ -50,17 +50,27 @@ The installed version appears at the bottom left of the main window. Select it t
 
 ## Real App
 
-![AirTranslate workspace](docs/assets/airtranslate-workspace.jpg)
+| Minimalist Focus Stage & Console | Single-Row Engine Hub |
+| :---: | :---: |
+| ![AirTranslate minimalist workspace](docs/assets/airtranslate-workspace.jpg) | ![AirTranslate Engine Hub](docs/assets/airtranslate-engine-hub.png) |
 
-AirTranslate workspace before starting capture.
+AirTranslate keeps the source transcript and translated text in one workspace, with hover tooltips and VoiceOver labels on every icon control plus a floating caption option for watching or listening in another app.
 
-AirTranslate keeps the source transcript and translated text in one workspace, with a floating caption option for watching or listening in another app.
+### Interface at a Glance
+
+| Control | Meaning |
+| --- | --- |
+| Header status icon & `✨ / ⚡` | Idle readiness indicator & Apple `Quality First / Fast Captions` switch |
+| 3-icon status capsule | Live permission, active engine, and floating caption status (click to configure or toggle) |
+| Preset dock (`Apple · Cohere · Gemini 4 · Transcribe`) | Single-row one-click workflow switch |
+| Bottom console (`▶`, `🔊 / 🎤`, `💬 / 〰`) | Start/stop (`⌘↩`), audio source (`Mac Audio / Microphone`), and output (`Translation / Transcribe Only`) |
+| Engine Hub (`⊞ · ✓ · 🖥 · ☁️` filters) | Filter ready engines, inspect per-minute pricing, and jump straight to API Key Settings (`🔑`) |
 
 ## Start In 3 Steps
 
-1. Install the app, launch the exact copy you want to use, and allow Screen Recording and System Audio Recording when macOS asks.
-2. Choose the source and target languages, then select Apple Mode or an optional engine from the console.
-3. Press **Start**, play Mac audio or choose a microphone input, and read captions in the main workspace or floating caption window.
+1. Install the app, launch the exact copy you want to use, and click the center permission trigger (or **Relaunch** after granting Screen & System Audio Recording).
+2. Check the 3-icon readiness capsule, select your language pair, and pick Apple Mode or an engine preset from the Focus Stage or Engine Hub.
+3. Click **Start** (`▶` / `⌘↩`), play Mac audio or choose the microphone icon (`🎤`), and read captions in the workspace or floating caption window.
 
 API-backed engines become available after you configure their keys in **Settings > API Keys**. A configured key means AirTranslate has local provider settings; provider access is checked when a session starts.
 

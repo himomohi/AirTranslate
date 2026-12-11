@@ -46,17 +46,27 @@ cat AirTranslate.dmg.sha256
 
 ## 真实应用
 
-![AirTranslate workspace](docs/assets/airtranslate-workspace.jpg)
+| 极简 Focus Stage 与图标控制台 | 单行 Engine Hub |
+| :---: | :---: |
+| ![AirTranslate workspace](docs/assets/airtranslate-workspace.jpg) | ![AirTranslate Engine Hub](docs/assets/airtranslate-engine-hub.png) |
 
-开始采集前的 AirTranslate 工作区（韩语 UI）。
+AirTranslate 在一个工作区中保留原文转写和译文，每个图标控件都带有悬停提示和 VoiceOver 标签，并支持在其他应用上方固定悬浮字幕（截图为韩语 UI）。
 
-AirTranslate 会在一个工作区中保留原文转写和译文，也可以在使用其他应用观看或收听时显示悬浮字幕。
+### 界面图标一览
+
+| 控件位置 | 说明 |
+| --- | --- |
+| 顶栏状态图标与 `✨ / ⚡` | 空闲就绪指示徽标及 Apple `质量优先 / 快速字幕` 切换 |
+| 中央 3 图标状态胶囊 | 音频权限、当前引擎与悬浮字幕状态（点击直达设置或开关） |
+| 预设栏 (`Apple · Cohere · Gemini 4 · Transcribe`) | 单行一键工作流切换 |
+| 底部控制台 (`▶`, `🔊 / 🎤`, `💬 / 〰`) | 开始/停止(`⌘↩`)、音频输入(`Mac 音频 / 麦克风`)、输出(`翻译 / 仅转写`) |
+| 引擎中心 (`⊞ · ✓ · 🖥 · ☁️` 筛选) | 筛选已就绪引擎、查看每分钟估算费用并直达 API 密钥设置(`🔑`) |
 
 ## 3 步开始
 
-1. 安装应用，启动你实际要使用的那一份副本，并在 macOS 请求时允许屏幕录制和系统音频录制权限。
-2. 选择源语言和目标语言，然后在控制台选择 Apple Mode 或可选引擎。
-3. 点击 **Start**，播放 Mac 音频或选择麦克风输入，并在主工作区或悬浮字幕窗口中阅读。
+1. 安装应用并启动你要使用的副本，按中央权限引导允许屏幕录制和系统音频录制权限（授权后如有提示可点击**重新启动**）。
+2. 查看中央 3 图标就绪胶囊，选好源语言与目标语言，并选择 Apple Mode 或预设/引擎中心内的引擎。
+3. 点击 **Start** 图标(`▶` / `⌘↩`)，播放 Mac 音频或切换麦克风图标(`🎤`)，在主工作区或悬浮字幕窗查看结果。
 
 API 驱动的引擎在 **Settings > API Keys** 中配置密钥后即可使用。“已配置密钥”表示 AirTranslate 有本地提供方设置；服务访问权限会在开始会话时检查。
 
