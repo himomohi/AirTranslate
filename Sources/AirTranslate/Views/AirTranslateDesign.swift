@@ -333,6 +333,7 @@ enum AirPillButtonKind {
 
 struct AirPillButtonStyle: ButtonStyle {
     let kind: AirPillButtonKind
+    var minWidth: CGFloat = 112
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
@@ -340,7 +341,7 @@ struct AirPillButtonStyle: ButtonStyle {
             .font(AirTranslateDesign.Typography.consolePrimary)
             .foregroundStyle(foreground)
             .padding(.horizontal, AirTranslateDesign.Spacing.md)
-            .frame(minWidth: 112, minHeight: 40)
+            .frame(minWidth: minWidth, minHeight: 40)
             .background(background, in: Capsule())
             .overlay {
                 Capsule().strokeBorder(border, lineWidth: 1)

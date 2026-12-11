@@ -37,6 +37,7 @@ struct ReadinessChecklistItem: Identifiable, Equatable, Sendable {
 struct WorkflowPresetSpec: Identifiable, Equatable, Sendable {
     let kind: WorkflowPresetKind
     let title: String
+    let compactTitle: String
     let subtitle: String
     let systemImage: String
     let isActive: Bool
@@ -56,6 +57,10 @@ struct WorkspaceReadinessSurfaceSpec: Equatable, Sendable {
     let primaryAction: ReadinessSurfaceAction
     let isPrimaryActionEnabled: Bool
     let presets: [WorkflowPresetSpec]
+
+    var requiresRecovery: Bool {
+        primaryAction != .startCapture
+    }
 }
 
 /// Declarative A2UI-inspired readiness and workflow surface specification derived
@@ -311,6 +316,7 @@ enum WorkspaceReadinessSurfaceBuilder {
             WorkflowPresetSpec(
                 kind: .appleOnDevice,
                 title: copy("Apple On-Device", "Apple 온디바이스", "Apple オンデバイス", "Apple 本地"),
+                compactTitle: "Apple",
                 subtitle: copy("Free · private", "무료 · 오프라인", "無料 · オフライン", "免费 · 离线"),
                 systemImage: "desktopcomputer",
                 isActive: appleActive,
@@ -321,6 +327,7 @@ enum WorkspaceReadinessSurfaceBuilder {
             WorkflowPresetSpec(
                 kind: .cohereLocal,
                 title: "Cohere 2.0",
+                compactTitle: "Cohere",
                 subtitle: session.isCohereModelInstalled
                     ? copy("Local · 14 langs", "로컬 · 14개 언어", "ローカル · 14言語", "本地 · 14 种语言")
                     : copy("Download model", "모델 다운로드", "モデル取得", "下载模型"),
@@ -333,6 +340,7 @@ enum WorkspaceReadinessSurfaceBuilder {
             WorkflowPresetSpec(
                 kind: .geminiLiveTranslate,
                 title: "Gemini 4 Live",
+                compactTitle: "Gemini 4",
                 subtitle: session.hasGeminiAPIKey
                     ? copy("Speech translate", "실시간 음성 번역", "音声翻訳", "实时语音翻译")
                     : copy("Needs Gemini key", "Gemini 키 필요", "Geminiキー必要", "需 Gemini 密钥"),
@@ -345,6 +353,7 @@ enum WorkspaceReadinessSurfaceBuilder {
             WorkflowPresetSpec(
                 kind: .geminiTranscribeLive,
                 title: "Gemini Transcribe 1",
+                compactTitle: "Transcribe",
                 subtitle: session.hasGeminiAPIKey
                     ? copy("Verbatim source", "발화 단위 원문 전사", "発話単位の文字起こし", "逐句原文字幕")
                     : copy("Needs Gemini key", "Gemini 키 필요", "Geminiキー必要", "需 Gemini 密钥"),

@@ -98,25 +98,26 @@ struct StageHeaderView: View {
                     session.requestAPIKeySettings()
                     openSettings()
                 } label: {
-                    AirChip(
-                        text: missingAPIKeyTitle,
-                        systemImage: "key.fill",
-                        tint: AirTranslateDesign.Palette.warning
-                    )
+                    Image(systemName: "key.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(AirTranslateDesign.Palette.warning)
+                        .frame(width: 28, height: 28)
+                        .background(AirTranslateDesign.Palette.pausedSoft, in: Circle())
                 }
-                .buttonStyle(.plain)
-                .airFocusRing(cornerRadius: 12)
+                .buttonStyle(AirTranslatePressButtonStyle())
+                .airFocusRing(cornerRadius: 14)
                 .help(missingAPIKeyTitle)
                 .accessibilityLabel(AppText.translationSettings)
                 .accessibilityValue("\(session.processingEngineTitle), \(missingAPIKeyTitle)")
             }
 
             if session.isUsingMetaScribe && session.isMetaSpeakerLabelsEnabled {
-                AirChip(
-                    text: AppText.speakerLabelsOn,
-                    systemImage: "person.2.fill",
-                    tint: AirTranslateDesign.Palette.textSecondary
-                )
+                Image(systemName: "person.2.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
+                    .frame(width: 26, height: 26)
+                    .help(AppText.speakerLabelsOn)
+                    .accessibilityLabel(AppText.speakerLabelsOn)
             }
 
             PermissionActionButton(session: session)
@@ -139,20 +140,28 @@ struct StageHeaderView: View {
     }
 
     private var appleCaptionProfilePicker: some View {
-        VStack(spacing: 2) {
+        let qualityTitle = AppleTranslationCopy.title(for: session.supportsAppleTranslationOptions ? .highQuality : .realtime)
+        let fastTitle = AppleTranslationCopy.fastCaptions
+        let activeProfile = session.nextAppleCaptionProfile ?? session.activeAppleCaptionProfile
+        return VStack(spacing: 2) {
             Picker(AppleTranslationCopy.captionProfile, selection: Binding<AppleCaptionProfile?>(
                 get: { session.nextAppleCaptionProfile ?? session.activeAppleCaptionProfile },
                 set: { if let profile = $0 { session.selectAppleCaptionProfile(profile) } }
             )) {
-                Text(AppleTranslationCopy.title(for: session.supportsAppleTranslationOptions ? .highQuality : .realtime))
+                Image(systemName: "sparkles")
+                    .accessibilityLabel(qualityTitle)
                     .tag(AppleCaptionProfile.quality as AppleCaptionProfile?)
-                Text(AppleTranslationCopy.fastCaptions)
+                Image(systemName: "bolt.fill")
+                    .accessibilityLabel(fastTitle)
                     .tag(AppleCaptionProfile.fast as AppleCaptionProfile?)
             }
             .labelsHidden()
             .pickerStyle(.segmented)
             .controlSize(.small)
-            .fixedSize()
+            .frame(width: 72)
+            .help(activeProfile == .fast ? fastTitle : qualityTitle)
+            .accessibilityLabel(AppleTranslationCopy.captionProfile)
+            .accessibilityValue(activeProfile == .fast ? fastTitle : qualityTitle)
             .accessibilityIdentifier("appleCaptionProfilePicker")
 
             if session.nextAppleCaptionProfile != nil {
@@ -360,15 +369,19 @@ struct ConsoleBarView: View {
         } else {
             Picker(AppText.audioInputSource, selection: audioInputSourceBinding) {
                 ForEach(AudioInputSource.allCases) { source in
-                    Text(source.title).tag(source)
+                    Image(systemName: source == .microphone ? "mic.fill" : "speaker.wave.2.fill")
+                        .accessibilityLabel(source.title)
+                        .tag(source)
                 }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 168)
+            .frame(width: 82)
             .allowsHitTesting(isConfigurationAvailable)
             .accessibilityRespondsToUserInteraction(isConfigurationAvailable)
+            .help("\(AppText.audioInputSource): \(session.audioInputSource.title)")
             .accessibilityLabel(AppText.audioInputSource)
+            .accessibilityValue(session.audioInputSource.title)
         }
     }
 
@@ -517,15 +530,19 @@ struct ConsoleBarView: View {
         } else {
             Picker(AppText.outputMode, selection: liveOutputModeBinding) {
                 ForEach(LiveOutputMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
+                    Image(systemName: mode.systemImage)
+                        .accessibilityLabel(mode.title)
+                        .tag(mode)
                 }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 150)
+            .frame(width: 82)
             .allowsHitTesting(isConfigurationAvailable)
             .accessibilityRespondsToUserInteraction(isConfigurationAvailable)
+            .help("\(AppText.outputMode): \(session.liveOutputMode.title)")
             .accessibilityLabel(AppText.outputMode)
+            .accessibilityValue(session.liveOutputMode.title)
         }
     }
 
@@ -814,10 +831,23 @@ private struct SessionStatusPill: View {
     let session: TranslationSessionStore
 
     var body: some View {
-        AirChip(text: title, systemImage: symbolName, tint: tint)
-            .help(session.statusMessage)
-            .accessibilityLabel(title)
-            .accessibilityValue(session.statusMessage)
+        Group {
+            if session.captureControlState.phase == .idle {
+                Image(systemName: symbolName)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 26, height: 26)
+                    .background(AirTranslateDesign.Palette.raised, in: Circle())
+                    .overlay {
+                        Circle().strokeBorder(AirTranslateDesign.Palette.hairline)
+                    }
+            } else {
+                AirChip(text: title, systemImage: symbolName, tint: tint)
+            }
+        }
+        .help(session.statusMessage)
+        .accessibilityLabel(title)
+        .accessibilityValue(session.statusMessage)
     }
 
     private var title: String {
@@ -858,14 +888,17 @@ struct PermissionActionButton: View {
                 openSettings()
                 session.startCapturePermissionSetup()
             } label: {
-                Label(PermissionSetupCopy.start, systemImage: "lock.shield.fill")
-                    .font(AirTranslateDesign.Typography.label)
+                Image(systemName: "lock.shield.fill")
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(AirTranslateDesign.Palette.warning)
+                    .frame(width: 28, height: 28)
+                    .background(AirTranslateDesign.Palette.pausedSoft, in: Circle())
             }
-            .buttonStyle(.plain)
-            .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
+            .buttonStyle(AirTranslatePressButtonStyle())
+            .airFocusRing(cornerRadius: 14)
             .disabled(session.capturePermissionSetup.isRequesting)
             .help(PermissionSetupCopy.start)
+            .accessibilityLabel(PermissionSetupCopy.start)
         }
     }
 
@@ -899,15 +932,16 @@ private struct ConsoleCaptureControls: View {
                     Image(systemName: session.captureControlState.phase.actionSystemImage)
                 }
 
-                Text(captureTitle)
-                    .lineLimit(1)
-
                 if session.captureControlState.phase == .running {
                     SessionAudioWaveform(session: session)
                 }
             }
+            .frame(minWidth: 16, minHeight: 16)
         }
-        .buttonStyle(AirPillButtonStyle(kind: captureButtonKind))
+        .buttonStyle(AirPillButtonStyle(
+            kind: captureButtonKind,
+            minWidth: session.captureControlState.phase == .running ? 84 : 58
+        ))
         .disabled(!session.captureControlState.canToggleCapture)
         .airFocusRing(cornerRadius: 20, focus: $isCaptureFocused)
         .help(captureTitle)

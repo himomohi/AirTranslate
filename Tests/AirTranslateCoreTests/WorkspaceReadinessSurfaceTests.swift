@@ -47,6 +47,7 @@ struct WorkspaceReadinessSurfaceTests {
             #expect(spec.checklist.count == 3)
             #expect(spec.checklist.map(\.status) == [.ready, .ready, .ready])
             #expect(spec.primaryAction == .startCapture)
+            #expect(!spec.requiresRecovery)
             #expect(spec.isPrimaryActionEnabled)
             #expect(spec.presets.map(\.kind) == [
                 .appleOnDevice,
@@ -54,6 +55,7 @@ struct WorkspaceReadinessSurfaceTests {
                 .geminiLiveTranslate,
                 .geminiTranscribeLive,
             ])
+            #expect(spec.presets.map(\.compactTitle) == ["Apple", "Cohere", "Gemini 4", "Transcribe"])
             #expect(spec.presets.first(where: { $0.kind == .appleOnDevice })?.isActive == true)
             #expect(spec.presets.first(where: { $0.kind == .appleOnDevice })?.isReady == true)
             #expect(spec.presets.first(where: { $0.kind == .geminiTranscribeLive })?.action == .openAPIKeySettings(.gemini))
@@ -78,6 +80,7 @@ struct WorkspaceReadinessSurfaceTests {
             #expect(permissionItem.status == .blocked)
             #expect(permissionItem.action == .setupPermissions)
             #expect(spec.primaryAction == .setupPermissions)
+            #expect(spec.requiresRecovery)
         }
     }
 
@@ -96,6 +99,7 @@ struct WorkspaceReadinessSurfaceTests {
             #expect(engineItem.status == .blocked)
             #expect(engineItem.action == .openAPIKeySettings(.gemini))
             #expect(spec.primaryAction == .openAPIKeySettings(.gemini))
+            #expect(spec.requiresRecovery)
             #expect(spec.presets.first(where: { $0.kind == .geminiTranscribeLive })?.isActive == true)
             #expect(spec.presets.first(where: { $0.kind == .geminiTranscribeLive })?.isReady == false)
         }

@@ -11,6 +11,15 @@ private enum EngineHubFilter: String, CaseIterable, Identifiable {
         case .cloud: AppText.localized(english: "Cloud", korean: "클라우드", japanese: "クラウド", chineseSimplified: "云端")
         }
     }
+
+    var systemImage: String {
+        switch self {
+        case .all: "square.grid.2x2"
+        case .ready: "checkmark.circle"
+        case .onDevice: "desktopcomputer"
+        case .cloud: "cloud"
+        }
+    }
 }
 
 struct ProcessingModePicker: View {
@@ -70,11 +79,15 @@ struct ProcessingModePicker: View {
 
                 Picker(ModePickerCopy.filterLabel, selection: $filter) {
                     ForEach(EngineHubFilter.allCases) { item in
-                        Text(item.title).tag(item)
+                        Image(systemName: item.systemImage)
+                            .accessibilityLabel(item.title)
+                            .tag(item)
                     }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .help("\(ModePickerCopy.filterLabel): \(filter.title)")
+                .accessibilityValue(filter.title)
 
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 12) {
@@ -161,6 +174,9 @@ struct ProcessingModePicker: View {
                     }
 
                     HStack(spacing: 8) {
+                        Image(systemName: "creditcard")
+                            .font(.system(size: 11))
+                            .foregroundStyle(AirTranslateDesign.Palette.textTertiary)
                         Text(currentEngine.information(in: session).price)
                             .font(AirTranslateDesign.Typography.meta)
                             .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
@@ -172,11 +188,15 @@ struct ProcessingModePicker: View {
                             isPresented = false
                             openSettings()
                         } label: {
-                            Label(ModePickerCopy.manageKeys, systemImage: "arrow.up.right")
-                                .font(AirTranslateDesign.Typography.meta.weight(.semibold))
+                            Image(systemName: "key.fill")
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(AirTranslateDesign.Palette.accent)
+                                .frame(width: 26, height: 24)
+                                .background(AirTranslateDesign.Palette.accentSoft, in: Capsule())
                         }
                         .buttonStyle(.plain)
+                        .help(ModePickerCopy.manageKeys)
+                        .accessibilityLabel(ModePickerCopy.manageKeys)
                     }
                 }
             }
@@ -491,6 +511,11 @@ private struct ProcessingModeRow: View {
         return hasKey ? AirTranslateDesign.Palette.live : AirTranslateDesign.Palette.warning
     }
 
+    private var statusSymbol: String {
+        if engine.credentialProvider == nil { return "desktopcomputer" }
+        return hasKey ? "checkmark.circle.fill" : "key.fill"
+    }
+
     var body: some View {
         HStack(spacing: 6) {
             Button(action: select) {
@@ -500,41 +525,25 @@ private struct ProcessingModeRow: View {
                         .frame(width: 7, height: 7)
                         .accessibilityHidden(true)
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(engine.title)
-                            .font(.system(size: 13, weight: .semibold))
-                            .lineLimit(1)
+                    Text(engine.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
 
-                        if compact {
-                            Text(engine.credentialProvider == nil ? ModePickerCopy.localReady : (hasKey ? ModePickerCopy.keySavedShort : ModePickerCopy.keyRequiredShort))
-                                .font(.system(size: 11))
-                                .foregroundStyle(hasKey ? AirTranslateDesign.Palette.textSecondary : AirTranslateDesign.Palette.warning)
-                                .lineLimit(1)
-                        }
-                    }
+                    Spacer(minLength: 4)
 
-                    Spacer(minLength: 0)
-
-                    if !compact {
-                        Text(hasKey ? ModePickerCopy.keySavedShort : ModePickerCopy.keyRequiredShort)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(hasKey ? AirTranslateDesign.Palette.live : AirTranslateDesign.Palette.warning)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(
-                                (hasKey ? AirTranslateDesign.Palette.liveSoft : AirTranslateDesign.Palette.pausedSoft),
-                                in: Capsule()
-                            )
-                    } else if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(AirTranslateDesign.Palette.accent)
-                    }
+                    Image(systemName: statusSymbol)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(
+                            isSelected
+                                ? AirTranslateDesign.Palette.accent
+                                : (engine.credentialProvider == nil ? AirTranslateDesign.Palette.textTertiary : statusColor)
+                        )
+                        .accessibilityHidden(true)
                 }
                 .foregroundStyle(canSelect ? AirTranslateDesign.Palette.textPrimary : AirTranslateDesign.Palette.textSecondary)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .frame(maxWidth: .infinity, minHeight: compact ? 44 : 38, alignment: .leading)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(ModeSelectionButtonStyle())

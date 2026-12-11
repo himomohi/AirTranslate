@@ -19,74 +19,84 @@ struct WorkspaceReadinessCard: View {
 
     var body: some View {
         let currentSpec = spec
-        VStack(spacing: AirTranslateDesign.Spacing.lg) {
-            VStack(spacing: AirTranslateDesign.Spacing.sm) {
-                Group {
-                    if session.isStarting {
-                        ProgressView()
-                            .controlSize(.large)
-                            .frame(width: 132, height: 48)
-                            .accessibilityHidden(true)
+        VStack(spacing: AirTranslateDesign.Spacing.xl) {
+            Spacer(minLength: 0)
+
+            VStack(spacing: AirTranslateDesign.Spacing.md) {
+                if session.isStarting {
+                    ProgressView()
+                        .controlSize(.large)
+                        .frame(width: 64, height: 64)
+                        .accessibilityHidden(true)
+
+                    Button {
+                        session.stop()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 14, weight: .semibold))
+                            .frame(width: 40, height: 40)
+                    }
+                    .buttonStyle(AirIconButton())
+                    .airFocusRing(cornerRadius: 20)
+                    .help(AppText.cancel)
+                    .accessibilityLabel(AppText.cancel)
+                    .accessibilityHint(session.statusMessage)
+                } else {
+                    AudioLevelWaveform(
+                        level: nil,
+                        date: Date(timeIntervalSinceReferenceDate: 0),
+                        barCount: 13,
+                        width: 112,
+                        height: 36,
+                        barWidth: 4,
+                        barSpacing: 5
+                    )
+
+                    if currentSpec.requiresRecovery {
+                        Button {
+                            perform(currentSpec.primaryAction)
+                        } label: {
+                            Label(currentSpec.primaryActionTitle, systemImage: currentSpec.primaryActionSystemImage)
+                                .font(AirTranslateDesign.Typography.consolePrimary)
+                                .padding(.horizontal, AirTranslateDesign.Spacing.sm)
+                                .frame(minHeight: 40)
+                        }
+                        .buttonStyle(AirPillButtonStyle(kind: .start))
+                        .disabled(!currentSpec.isPrimaryActionEnabled)
+                        .airFocusRing(cornerRadius: 22)
+                        .help(description)
+                        .accessibilityIdentifier("readinessPrimaryAction")
+                        .accessibilityLabel(currentSpec.primaryActionTitle)
+                        .accessibilityHint(description)
                     } else {
-                        AudioLevelWaveform(
-                            level: nil,
-                            date: Date(timeIntervalSinceReferenceDate: 0),
-                            barCount: 13,
-                            width: 132,
-                            height: 48,
-                            barWidth: 5,
-                            barSpacing: 5
-                        )
+                        Button {
+                            perform(currentSpec.primaryAction)
+                        } label: {
+                            Image(systemName: currentSpec.primaryActionSystemImage)
+                                .font(.system(size: 22, weight: .semibold))
+                                .foregroundStyle(AirTranslateDesign.Palette.canvas)
+                                .offset(x: 1.5)
+                                .frame(width: 64, height: 64)
+                                .background(AirTranslateDesign.Palette.accent, in: Circle())
+                                .shadow(color: AirTranslateDesign.Palette.accent.opacity(0.28), radius: 14, y: 4)
+                        }
+                        .buttonStyle(AirTranslatePressButtonStyle())
+                        .disabled(!currentSpec.isPrimaryActionEnabled)
+                        .airFocusRing(cornerRadius: 32)
+                        .help("\(currentSpec.primaryActionTitle) · \(description)")
+                        .accessibilityIdentifier("readinessPrimaryAction")
+                        .accessibilityLabel(currentSpec.primaryActionTitle)
+                        .accessibilityHint(description)
                     }
                 }
-
-                Text(currentSpec.title)
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(AirTranslateDesign.Palette.textPrimary)
-                    .multilineTextAlignment(.center)
-
-                Text(session.isStarting ? session.statusMessage : description)
-                    .font(AirTranslateDesign.Typography.meta)
-                    .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .frame(maxWidth: 560)
             }
 
             if !session.isStarting {
                 readinessStrip(items: currentSpec.checklist)
-                    .frame(maxWidth: 660)
-            }
-
-            if session.isStarting {
-                Button {
-                    session.stop()
-                } label: {
-                    Label(AppText.cancel, systemImage: "xmark")
-                        .frame(minHeight: 40)
-                }
-                .buttonStyle(AirPillButtonStyle(kind: .stop))
-                .accessibilityHint(session.statusMessage)
-            } else {
-                Button {
-                    perform(currentSpec.primaryAction)
-                } label: {
-                    Label(currentSpec.primaryActionTitle, systemImage: currentSpec.primaryActionSystemImage)
-                        .font(AirTranslateDesign.Typography.consolePrimary)
-                        .padding(.horizontal, AirTranslateDesign.Spacing.sm)
-                        .frame(minHeight: 40)
-                }
-                .buttonStyle(AirPillButtonStyle(kind: .start))
-                .disabled(!currentSpec.isPrimaryActionEnabled)
-                .airFocusRing(cornerRadius: 22)
-                .accessibilityIdentifier("readinessPrimaryAction")
-                .accessibilityLabel(currentSpec.primaryActionTitle)
-            }
-
-            if !session.isStarting {
                 quickPresetStrip(presets: currentSpec.presets)
-                    .frame(maxWidth: 740)
             }
+
+            Spacer(minLength: 0)
         }
         .padding(AirTranslateDesign.Spacing.xl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -104,8 +114,14 @@ struct WorkspaceReadinessCard: View {
     }
 
     private func readinessStrip(items: [ReadinessChecklistItem]) -> some View {
-        HStack(spacing: AirTranslateDesign.Spacing.xs) {
-            ForEach(items) { item in
+        HStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                if index > 0 {
+                    Rectangle()
+                        .fill(AirTranslateDesign.Palette.hairline)
+                        .frame(width: 1, height: 18)
+                }
+
                 ReadinessChecklistTile(item: item) {
                     if let action = item.action {
                         perform(action)
@@ -113,40 +129,21 @@ struct WorkspaceReadinessCard: View {
                 }
             }
         }
-        .padding(AirTranslateDesign.Spacing.xs)
-        .background(
-            AirTranslateDesign.Palette.raised,
-            in: RoundedRectangle(cornerRadius: AirTranslateDesign.Radius.surface, style: .continuous)
-        )
+        .padding(.horizontal, 4)
+        .padding(.vertical, 3)
+        .background(AirTranslateDesign.Palette.raised, in: Capsule())
         .overlay {
-            RoundedRectangle(cornerRadius: AirTranslateDesign.Radius.surface, style: .continuous)
-                .strokeBorder(AirTranslateDesign.Palette.hairline)
+            Capsule().strokeBorder(AirTranslateDesign.Palette.hairline)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("workspaceReadinessChecklist")
     }
 
     private func quickPresetStrip(presets: [WorkflowPresetSpec]) -> some View {
-        VStack(alignment: .leading, spacing: AirTranslateDesign.Spacing.xs) {
-            Text(
-                AppText.localized(
-                    english: "Quick workflows",
-                    korean: "빠른 전환",
-                    japanese: "クイック切り替え",
-                    chineseSimplified: "快捷切换"
-                )
-            )
-            .font(AirTranslateDesign.Typography.meta.weight(.semibold))
-            .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
-
-            LazyVGrid(
-                columns: Array(repeating: GridItem(.flexible(), spacing: AirTranslateDesign.Spacing.xs), count: 4),
-                spacing: AirTranslateDesign.Spacing.xs
-            ) {
-                ForEach(presets) { preset in
-                    WorkflowPresetTile(preset: preset) {
-                        perform(preset.action)
-                    }
+        HStack(spacing: AirTranslateDesign.Spacing.xs) {
+            ForEach(presets) { preset in
+                WorkflowPresetTile(preset: preset) {
+                    perform(preset.action)
                 }
             }
         }
@@ -226,44 +223,28 @@ private struct ReadinessChecklistTile: View {
     }
 
     private var tileContent: some View {
-        HStack(spacing: AirTranslateDesign.Spacing.xs) {
+        HStack(spacing: 6) {
             Circle()
                 .fill(indicatorColor)
-                .frame(width: 7, height: 7)
+                .frame(width: 6, height: 6)
                 .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.title)
-                    .font(AirTranslateDesign.Typography.label)
-                    .foregroundStyle(AirTranslateDesign.Palette.textPrimary)
-                    .lineLimit(1)
-
-                Text(item.detail)
-                    .font(AirTranslateDesign.Typography.meta)
-                    .foregroundStyle(
-                        item.status == .ready
-                            ? AirTranslateDesign.Palette.textSecondary
-                            : indicatorColor
-                    )
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 0)
-
-            if item.action != nil {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(AirTranslateDesign.Palette.textTertiary)
-            }
+            Image(systemName: item.systemImage)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(
+                    item.status == .ready
+                        ? AirTranslateDesign.Palette.textPrimary
+                        : indicatorColor
+                )
         }
-        .padding(.horizontal, AirTranslateDesign.Spacing.sm)
-        .padding(.vertical, AirTranslateDesign.Spacing.xs)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .frame(height: 28)
         .background(
             isHovered && item.action != nil ? AirTranslateDesign.Palette.raisedHover : Color.clear,
-            in: RoundedRectangle(cornerRadius: AirTranslateDesign.Radius.control, style: .continuous)
+            in: Capsule()
         )
-        .contentShape(RoundedRectangle(cornerRadius: AirTranslateDesign.Radius.control, style: .continuous))
+        .contentShape(Capsule())
+        .help("\(item.title) · \(item.detail)")
         .onHover { isHovered = $0 }
     }
 }
@@ -275,56 +256,43 @@ private struct WorkflowPresetTile: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Image(systemName: preset.systemImage)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(preset.isActive ? AirTranslateDesign.Palette.accent : AirTranslateDesign.Palette.textSecondary)
+            HStack(spacing: 6) {
+                Image(systemName: preset.systemImage)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(preset.isActive ? AirTranslateDesign.Palette.accent : AirTranslateDesign.Palette.textSecondary)
 
-                    Text(preset.title)
-                        .font(AirTranslateDesign.Typography.label)
-                        .foregroundStyle(AirTranslateDesign.Palette.textPrimary)
-                        .lineLimit(1)
-
-                    Spacer(minLength: 0)
-
-                    if preset.isActive {
-                        Circle()
-                            .fill(AirTranslateDesign.Palette.accent)
-                            .frame(width: 6, height: 6)
-                            .accessibilityHidden(true)
-                    }
-                }
-
-                Text(preset.subtitle)
-                    .font(AirTranslateDesign.Typography.meta)
-                    .foregroundStyle(
-                        preset.isReady
-                            ? AirTranslateDesign.Palette.textSecondary
-                            : AirTranslateDesign.Palette.warning
-                    )
+                Text(preset.compactTitle)
+                    .font(AirTranslateDesign.Typography.meta.weight(preset.isActive ? .semibold : .medium))
+                    .foregroundStyle(preset.isActive ? AirTranslateDesign.Palette.textPrimary : AirTranslateDesign.Palette.textSecondary)
                     .lineLimit(1)
+
+                if !preset.isReady {
+                    Circle()
+                        .fill(AirTranslateDesign.Palette.warning)
+                        .frame(width: 5, height: 5)
+                        .accessibilityHidden(true)
+                }
             }
-            .padding(.horizontal, AirTranslateDesign.Spacing.sm)
-            .padding(.vertical, 9)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .frame(height: 30)
             .background(
                 preset.isActive
                     ? AirTranslateDesign.Palette.accentSoft
                     : (isHovered ? AirTranslateDesign.Palette.raisedHover : AirTranslateDesign.Palette.raised),
-                in: RoundedRectangle(cornerRadius: AirTranslateDesign.Radius.surface, style: .continuous)
+                in: Capsule()
             )
             .overlay {
-                RoundedRectangle(cornerRadius: AirTranslateDesign.Radius.surface, style: .continuous)
+                Capsule()
                     .strokeBorder(
                         preset.isActive ? AirTranslateDesign.Palette.accent : AirTranslateDesign.Palette.hairline
                     )
             }
-            .contentShape(RoundedRectangle(cornerRadius: AirTranslateDesign.Radius.surface, style: .continuous))
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .disabled(!preset.isEnabled)
-        .airFocusRing(cornerRadius: AirTranslateDesign.Radius.surface)
+        .airFocusRing(cornerRadius: 15)
+        .help("\(preset.title) · \(preset.subtitle)")
         .onHover { isHovered = $0 }
         .accessibilityLabel(preset.title)
         .accessibilityValue(preset.subtitle)
