@@ -26,7 +26,7 @@ struct ContentView: View {
                 if isMainCaptionVisible {
                     VStack(alignment: .leading, spacing: AirTranslateDesign.Spacing.xs) {
                         ConsoleBarView(session: session, isCompact: geometry.size.width < 840)
-                        AppUpdateFooter()
+                        AppUpdateFooter(session: session)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, AirTranslateDesign.Spacing.lg)

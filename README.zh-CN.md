@@ -25,12 +25,12 @@ AirTranslate 会捕获 Mac 正在播放的音频，实时转写；当你选择�
 
 ## 下载
 
-最新版本 **v1.27.1** · [观看 64 秒介绍视频（英韩双语字幕）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+最新版本 **v1.27.2** · [观看 64 秒介绍视频（英韩双语字幕）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [下载 AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [下载 AirTranslate-1.27.1.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1.zip)
+- [下载 AirTranslate-1.27.2.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.27.2/AirTranslate-1.27.2.zip)
 - [下载 AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.27.1 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.1)
+- [AirTranslate 1.27.2 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.2)
 - [查看版本历史](Release/VERSION-HISTORY.md)
 
 开源 DMG 和 ZIP 使用 ad-hoc 签名，尚未经过 Apple 公证。若首次启动被阻止，请参阅[安装指南](docs/GETTING-STARTED.md)。可用以下命令检查 DMG 哈希：
@@ -42,7 +42,9 @@ cat AirTranslate.dmg.sha256
 
 ## 应用更新
 
-主窗口左下角显示当前版本。点击即可检查最新稳定版。有新版时，可以阅读发布说明，或选择 **下载更新**，验证官方 DMG 后打开并替换「应用程序」中的旧版。
+点击左下角的版本号，选择 **下载更新**。AirTranslate 会核对官方 DMG 的大小和 SHA-256 摘要。保存需要的字幕并停止翻译，然后选择 **更新并重新启动**。AirTranslate 会退出并替换应用，新版本只启动一个实例。
+
+如果没有重新启动按钮，或应用位于只读位置，请选择 **打开安装文件**。退出 AirTranslate，然后将新应用拖入「应用程序」文件夹。
 
 ## 真实应用
 
@@ -56,6 +58,7 @@ AirTranslate 在一个工作区中保留原文转写和译文，每个图标控�
 
 | 控件位置 | 说明 |
 | --- | --- |
+| 版本号和下载箭头 | 检查最新稳定版，阅读发布说明并安装更新。 |
 | Apple 字幕模式 `∿ / ✨ / ⚡` | 点击波形图标可返回默认的**实时**模式。快速字幕按较短的语音片段识别。质量优先需要 macOS 26.4 或更高版本。采集期间的更改将在下次采集时生效。 |
 | 中央 3 图标状态胶囊 | 音频权限、当前引擎与悬浮字幕状态（点击直达设置或开关） |
 | 预设栏 (`Apple · Cohere · Gemini 4 · Transcribe`) | 单行一键工作流切换 |

@@ -65,10 +65,12 @@ select_code_sign_identity() {
 }
 
 SIGN_IDENTITY="$(select_code_sign_identity)"
+bash "$SCRIPT_DIR/embed_update_helper.sh" "$APP_BUNDLE" "$BUILD_BINARY" "${SIGN_IDENTITY:--}"
+/usr/bin/codesign --force --options runtime --timestamp=none --sign "${SIGN_IDENTITY:--}" "$APP_CONTENTS/Frameworks/llama.framework"
 if [[ -n "$SIGN_IDENTITY" ]]; then
-  /usr/bin/codesign --force --deep --options runtime --entitlements "$ENTITLEMENTS_PATH" --timestamp=none --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
+  /usr/bin/codesign --force --options runtime --entitlements "$ENTITLEMENTS_PATH" --timestamp=none --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
 else
-  /usr/bin/codesign --force --deep --options runtime --entitlements "$ENTITLEMENTS_PATH" --sign - "$APP_BUNDLE"
+  /usr/bin/codesign --force --options runtime --entitlements "$ENTITLEMENTS_PATH" --sign - "$APP_BUNDLE"
   echo "warning: no persistent code signing identity found; macOS privacy grants may reset after rebuilds" >&2
 fi
 

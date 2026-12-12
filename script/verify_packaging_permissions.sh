@@ -87,6 +87,7 @@ fi
 for signing_script in "$LOCAL_BUILD_SCRIPT" "$RELEASE_BUILD_SCRIPT"; do
   require_pattern '--options runtime' "$signing_script"
   require_pattern '--entitlements "$ENTITLEMENTS_PATH"' "$signing_script"
+  require_pattern 'embed_update_helper.sh' "$signing_script"
 done
 
 require_pattern 'rm -rf "$BUILD_DIR" "$APP_BUNDLE"' "$RELEASE_BUILD_SCRIPT"

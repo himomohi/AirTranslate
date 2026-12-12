@@ -25,12 +25,12 @@ AirTranslateはMacで再生中の音声を取り込み、ライブで文字起�
 
 ## ダウンロード
 
-最新リリース **v1.27.1** · [64秒の紹介動画を見る（英語・韓国語字幕付き）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+最新リリース **v1.27.2** · [64秒の紹介動画を見る（英語・韓国語字幕付き）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [AirTranslate.dmgをダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.27.1.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1.zip)
+- [AirTranslate-1.27.2.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.27.2/AirTranslate-1.27.2.zip)
 - [AirTranslate.dmg.sha256をダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.27.1 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.1)
+- [AirTranslate 1.27.2 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.2)
 - [バージョン履歴を見る](Release/VERSION-HISTORY.md)
 
 オープンソースのDMGとZIPはad-hoc署名で、Appleの公証を受けていません。初回起動がブロックされた場合は[インストールガイド](docs/GETTING-STARTED.md)を確認してください。DMGのハッシュは次のように確認できます。
@@ -42,7 +42,9 @@ cat AirTranslate.dmg.sha256
 
 ## アプリのアップデート
 
-メインウインドウの左下に現在のバージョンが表示されます。選択すると最新の安定版を確認できます。新版がある場合はリリースノートを確認するか、**アップデートをダウンロード** で公式 DMG を検証してから開き、「アプリケーション」のアプリを置き換えます。
+左下のバージョンを選び、**アップデートをダウンロード** をクリックします。公式 DMG のサイズと SHA-256 を確認した後、必要な字幕を保存し、翻訳を停止してください。**アップデートして再起動** を選ぶと、AirTranslate が終了し、アプリを入れ替えて新版を1つだけ起動します。
+
+再起動ボタンがない場合や読み取り専用の場所で実行している場合は、**インストーラーを開く** を選択します。AirTranslate を終了し、新しいアプリを「アプリケーション」に移動します。
 
 ## 実際のアプリ
 
@@ -56,6 +58,7 @@ AirTranslateは原文の文字起こしと翻訳文を1つのワークスペー�
 
 | 操作要素 | 意味 |
 | --- | --- |
+| バージョンとダウンロード矢印 | 最新の安定版とリリースノートを確認し、アップデートをインストールします。 |
 | Apple 字幕モード `∿ / ✨ / ⚡` | 波形アイコンで標準の**リアルタイム**に戻ります。高速字幕は短い区間で音声を認識します。品質優先は macOS 26.4 以降で利用できます。キャプチャ中の変更は次回から適用されます。 |
 | 中央の3アイコン準備カプセル | 権限・使用エンジン・フローティング字幕の状態（クリックで設定や切替） |
 | プリセットドック (`Apple · Cohere · Gemini 4 · Transcribe`) | 1行ワンクリックのワークフロー切り替え |

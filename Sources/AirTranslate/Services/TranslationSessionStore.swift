@@ -1762,6 +1762,17 @@ final class TranslationSessionStore {
 #endif
     private var captureStopTask: Task<Void, Never>?
     @ObservationIgnored private var isPreparingApplicationTermination = false
+    @ObservationIgnored let appUpdate = AppUpdateModel()
+
+    var canRestartForUpdate: Bool {
+        !isPreparingApplicationTermination && !isRunning && !isStarting && !isPaused
+            && !isFinishingHyMT && !isFinishingCohere && !isFinishingNariSTT
+            && !isFinishingQwenTranslation && !isFinishingGrokSTT && !isFinishingAzureMAI
+            && !isFoundationTranscriptCleanupRunning && !capturePermissionSetup.isRequesting
+            && !isDownloadingModelAssets && !isHyMTModelDownloading && !isCohereModelDownloading
+            && !isHyMTModelChecking && !isCohereModelChecking
+            && (!isTranscriptPersistenceEnabled || activeAutosaveSourceText.isEmpty)
+    }
     private var pipelineLifecycle = PipelineLifecycleState()
     private var activeCaptionerGeneration: UInt64?
     private var dubbingSpeechProgress = DubbingSpeechProgress()

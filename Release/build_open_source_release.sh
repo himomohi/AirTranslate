@@ -73,6 +73,7 @@ swift build "${SWIFT_BUILD_ARGS[@]}"
 BUILD_BINARY="$(swift build "${SWIFT_BUILD_ARGS[@]}" --show-bin-path)/$APP_NAME"
 
 install -m 755 "$BUILD_BINARY" "$APP_BINARY"
+bash "$SCRIPT_DIR/embed_update_helper.sh" "$APP_BUNDLE" "$BUILD_BINARY" "$SIGNING_IDENTITY"
 # 배포 실행 파일의 디버그 심볼을 제거한 뒤 서명한다.
 /usr/bin/strip -S "$APP_BINARY"
 if ! /usr/bin/otool -L "$APP_BINARY" | /usr/bin/awk 'NR > 1 && $1 !~ /^\/(System\/Library|usr\/lib)\// { exit 1 }'; then
@@ -103,7 +104,6 @@ install -m 644 "$ROOT_DIR/NOTICE" "$APP_RESOURCES/NOTICE"
 
 CODESIGN_ARGS=(
   --force
-  --deep
   --strict
   --options runtime
   --entitlements "$ENTITLEMENTS_PATH"

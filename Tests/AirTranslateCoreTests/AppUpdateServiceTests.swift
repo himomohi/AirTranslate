@@ -7,6 +7,28 @@ struct AppUpdateServiceTests {
     private let assetURL = "https://github.com/himomohi/AirTranslate/releases/download/v1.19.0/AirTranslate-1.19.0.dmg"
 
     @Test
+    func removesOnlyThePrivateDownloadAndDoesNotFollowDirectoryLinks() throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appending(path: "AirTranslate-Update-\(UUID())")
+        let link = files.temporaryDirectory.appending(path: "AirTranslate-Update-\(UUID())")
+        try files.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer {
+            try? files.removeItem(at: link)
+            try? files.removeItem(at: folder)
+        }
+        let dmg = folder.appending(path: "AirTranslate-1.0.0.dmg")
+        let other = folder.appending(path: "unrelated.txt")
+        try Data([1]).write(to: dmg)
+        try Data([2]).write(to: other)
+        try files.createSymbolicLink(at: link, withDestinationURL: folder)
+        AppUpdateService.discardDownload(link.appending(path: dmg.lastPathComponent))
+        #expect(files.fileExists(atPath: dmg.path))
+        AppUpdateService.discardDownload(dmg)
+        #expect(!files.fileExists(atPath: dmg.path))
+        #expect(try Data(contentsOf: other) == Data([2]))
+    }
+
+    @Test
     func comparesStableVersionsNumericallyAndUsesTheVersionedInstaller() throws {
         let available = try AppUpdateService.availableRelease(in: response(), installedVersion: "1.9.12")
         let release = try #require(available)

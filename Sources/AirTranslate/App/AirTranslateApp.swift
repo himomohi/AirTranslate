@@ -87,8 +87,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if session.appUpdate.isReadyToTerminate { return .terminateNow }
+        if session.appUpdate.isFinishingUpdate { return .terminateCancel }
         guard !isTerminating else { return .terminateLater }
         isTerminating = true
+        session.appUpdate.cancelInstallation()
         Task { @MainActor in
             await session.finishApplicationTermination()
             sender.reply(toApplicationShouldTerminate: true)
@@ -98,5 +101,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidBecomeActive(_ notification: Notification) {
         if !isTerminating { session.resumeCapturePermissionSetupIfApproved() }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        session.appUpdate.finishTermination()
     }
 }

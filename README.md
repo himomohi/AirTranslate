@@ -29,12 +29,12 @@ AirTranslate captures audio playing on your Mac, transcribes it live, translates
 
 ## Download
 
-Latest release **v1.27.1** · [Watch the 64-second walkthrough with English and Korean captions](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+Latest release **v1.27.2** · [Watch the 64-second walkthrough with English and Korean captions](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [Download AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [Download AirTranslate-1.27.1.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1.zip)
+- [Download AirTranslate-1.27.2.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.27.2/AirTranslate-1.27.2.zip)
 - [Download AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.27.1 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.1)
+- [AirTranslate 1.27.2 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.2)
 - [View release history](Release/VERSION-HISTORY.md)
 
 The open-source DMG and ZIP are ad-hoc signed and not Apple-notarized. If macOS blocks the first launch, follow the [installation guide](docs/GETTING-STARTED.md). Check the DMG hash with:
@@ -46,7 +46,9 @@ cat AirTranslate.dmg.sha256
 
 ## App updates
 
-The installed version appears at the bottom left of the main window. Select it to check for the latest stable release. When an update is available, you can read its release notes or choose **Download Update**, which verifies the official DMG before you open it and replace the app in Applications.
+Select the version at the bottom left and choose **Download Update**. AirTranslate checks the official DMG’s size and SHA-256 digest. Save any captions you need, stop translation, then choose **Update and Restart**. AirTranslate closes, replaces the app and opens one copy of the new version.
+
+If the restart button is missing or the app is in a read-only location, choose **Open Installer**. Quit AirTranslate and drag the new app into Applications.
 
 ## Real App
 
@@ -60,6 +62,7 @@ AirTranslate keeps the source transcript and translated text in one workspace, w
 
 | Control | Meaning |
 | --- | --- |
+| Version and download arrow | Check for a stable release, read the notes, or download and install it. |
 | Apple caption mode `∿ / ✨ / ⚡` | Choose the waveform for **Realtime**, the default. Fast Captions uses shorter speech context. Quality first is available on macOS 26.4 and later. Changes during capture apply to the next session. |
 | 3-icon status capsule | Live permission, active engine, and floating caption status (click to configure or toggle) |
 | Preset dock (`Apple · Cohere · Gemini 4 · Transcribe`) | Single-row one-click workflow switch |

@@ -1,3 +1,4 @@
+import AirTranslateUpdateKit
 import CoreServices
 import CryptoKit
 import Foundation
@@ -120,14 +121,22 @@ enum AppUpdateService {
         return destination
     }
 
+    static func discardDownload(_ file: URL) {
+        let files = FileManager.default
+        let directory = file.deletingLastPathComponent()
+        let prefix = "AirTranslate-Update-"
+        guard directory.lastPathComponent.hasPrefix(prefix),
+              UUID(uuidString: String(directory.lastPathComponent.dropFirst(prefix.count))) != nil,
+              directory.resolvingSymlinksInPath().path == files.temporaryDirectory.resolvingSymlinksInPath()
+                .appending(path: directory.lastPathComponent).path,
+              file.lastPathComponent.hasPrefix("AirTranslate-"), file.pathExtension == "dmg" else { return }
+        _ = unlink(file.path)
+        // 설치 파일 외의 내용이 남았거나 마운트 중이라면 폴더를 지우지 않는다.
+        _ = rmdir(directory.path)
+    }
+
     private static func versionParts(_ version: String) -> [Int]? {
-        let parts = version.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 3 else { return nil }
-        let numbers = parts.compactMap { part -> Int? in
-            guard let number = Int(part), number >= 0, String(number) == part else { return nil }
-            return number
-        }
-        return numbers.count == parts.count ? numbers : nil
+        UpdateBundle.versionParts(version)
     }
 
     private final class GitHubRedirects: NSObject, URLSessionTaskDelegate {

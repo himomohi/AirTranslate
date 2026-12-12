@@ -21,14 +21,17 @@ let package = Package(
         .macOS(.v26)
     ],
     products: [
-        .executable(name: "AirTranslate", targets: ["AirTranslate"])
+        .executable(name: "AirTranslate", targets: ["AirTranslate"]),
+        .executable(name: "AirTranslateUpdater", targets: ["AirTranslateUpdater"])
     ],
     targets: [
         llamaTarget,
         .target(name: "AirTranslateCore"),
+        .target(name: "AirTranslateUpdateKit"),
+        .executableTarget(name: "AirTranslateUpdater", dependencies: ["AirTranslateUpdateKit"]),
         .executableTarget(
             name: "AirTranslate",
-            dependencies: ["AirTranslateCore", "llama"],
+            dependencies: ["AirTranslateCore", "AirTranslateUpdateKit", "llama"],
             linkerSettings: [
                 .linkedFramework("AVFAudio"),
                 .linkedFramework("Accelerate"),
@@ -45,6 +48,7 @@ let package = Package(
             name: "AirTranslateCoreTests",
             dependencies: [
                 "AirTranslateCore",
+                "AirTranslateUpdateKit",
                 "AirTranslate"
             ]
         )

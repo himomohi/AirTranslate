@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.27.2 - 2026-12-12
+
+Build **1272** adds **Update and Restart** for future updates. A one-time helper waits for the current app to quit, swaps the verified app into place and opens one copy. If launch fails, it attempts to restore the previous version. Manual installation remains available.
+
 ## 1.27.1 - 2026-12-12
 
 Build **1271** adds a Realtime button to Apple Mode, finishes translating confirmed lines when speech continues, keeps floating captions in order during rapid dialogue, improves Korean line breaks and shows new text at full contrast. It fixes the OpenAI realtime translation session request and refines Engine Hub readiness. It adds optional Cohere translation previews, live timing and audio diagnostics, adjustable caption history, and a resizable Saved Transcripts window with source and translation search.

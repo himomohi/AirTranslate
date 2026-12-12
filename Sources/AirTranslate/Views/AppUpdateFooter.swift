@@ -2,36 +2,13 @@ import AppKit
 import SwiftUI
 
 struct AppUpdateFooter: View {
-    private enum Status {
-        case checking, current, checkFailed
-        case available(AppUpdateRelease, downloadFailed: Bool)
-        case downloading(AppUpdateRelease, AppUpdateRelease.DiskImage)
-        case ready(AppUpdateRelease, URL, openFailed: Bool)
-
-        var release: AppUpdateRelease? {
-            switch self {
-            case .available(let release, _), .downloading(let release, _), .ready(let release, _, _): release
-            default: nil
-            }
-        }
-
-        var work: Work? {
-            switch self {
-            case .checking: .check
-            case .downloading(let release, let image): .download(release, image)
-            default: nil
-            }
-        }
+    let session: TranslationSessionStore
+    private var model: AppUpdateModel { session.appUpdate }
+    private var installed: RunningAppVersion { AppUpdateModel.installed }
+    private var status: AppUpdateModel.Status {
+        get { model.status }
+        nonmutating set { model.status = newValue }
     }
-
-    private enum Work: Equatable {
-        case check
-        case download(AppUpdateRelease, AppUpdateRelease.DiskImage)
-    }
-
-    private static let installed = RunningAppVersion.current()
-    private var installed: RunningAppVersion { Self.installed }
-    @State private var status: Status = .checking
     @State private var isPresented = false
 
     var body: some View {
@@ -52,6 +29,7 @@ struct AppUpdateFooter: View {
             .padding(.vertical, 3)
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("appUpdate")
         .help(AppUpdateCopy.softwareUpdate)
         .accessibilityLabel(AppUpdateCopy.softwareUpdate)
         .accessibilityValue([installed.summary, status.release.map { AppUpdateCopy.available($0.version) }]
@@ -60,7 +38,7 @@ struct AppUpdateFooter: View {
             updatePanel
         }
         .task(id: work) {
-            if let work { await perform(work) }
+            if let work { await model.perform(work) }
         }
     }
 
@@ -96,19 +74,40 @@ struct AppUpdateFooter: View {
             case .downloading(let release, _):
                 progress(AppUpdateCopy.downloading)
                 Button(AppUpdateCopy.cancel) { status = .available(release, downloadFailed: false) }
-            case .ready(let release, let file, let openFailed):
-                Text(openFailed ? AppUpdateCopy.openFailed : AppUpdateCopy.installInstructions)
+            case .installing:
+                progress(AppUpdateCopy.preparing)
+                if !model.isFinishingUpdate {
+                    Button(AppUpdateCopy.cancel) { model.cancelInstallation() }
+                }
+            case .ready(let release, let file, let failure):
+                Text(AppUpdateCopy.verified(release.version)).fontWeight(.semibold)
+                if failure == .open {
+                    Text(AppUpdateCopy.openFailed)
+                } else if failure == .install {
+                    Text(AppUpdateCopy.installFailed)
+                }
+                if !session.canRestartForUpdate {
+                    Text(AppUpdateCopy.busy)
+                } else if session.hasTranscriptContent && !session.isTranscriptPersistenceEnabled {
+                    Text(AppUpdateCopy.unsaved)
+                }
+                Button(AppUpdateCopy.install) { model.install(session: session) }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!session.canRestartForUpdate)
+                    .accessibilityIdentifier("installAndRestart")
                 Button(AppUpdateCopy.openInstaller) {
                     if !NSWorkspace.shared.open(file) {
-                        status = .ready(release, file, openFailed: true)
+                        status = .ready(release, file, failure: .open)
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .help(AppUpdateCopy.installInstructions)
                 Link(AppUpdateCopy.releaseNotes, destination: release.notesURL)
             }
         }
         .padding(AirTranslateDesign.Spacing.md)
         .frame(width: 300, alignment: .leading)
+        .lineLimit(nil)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var checkButton: some View {
@@ -117,32 +116,6 @@ struct AppUpdateFooter: View {
 
     private func progress(_ label: String) -> some View {
         ProgressView { Text(label) }.controlSize(.small)
-    }
-
-    private func perform(_ work: Work) async {
-        switch work {
-        case .check:
-            do {
-                let release = try await AppUpdateService.check(installedVersion: installed.version)
-                guard !Task.isCancelled, status.work == work else { return }
-                status = release.map { .available($0, downloadFailed: false) } ?? .current
-            } catch {
-                guard !Task.isCancelled, status.work == work else { return }
-                status = .checkFailed
-            }
-        case .download(let release, let image):
-            do {
-                let file = try await AppUpdateService.download(image)
-                guard !Task.isCancelled, status.work == work else {
-                    try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
-                    return
-                }
-                status = .ready(release, file, openFailed: false)
-            } catch {
-                guard !Task.isCancelled, status.work == work else { return }
-                status = .available(release, downloadFailed: true)
-            }
-        }
     }
 }
 
@@ -181,6 +154,38 @@ private enum AppUpdateCopy {
         english: "See the release notes for installation options.", korean: "설치 방법은 릴리즈 노트에서 확인하세요.",
         japanese: "インストール方法はリリースノートをご覧ください。", chineseSimplified: "请查看发布说明了解安装方式。"
     )
+    static let install = AppText.localized(
+        english: "Update and Restart", korean: "업데이트 및 재시작", japanese: "アップデートして再起動", chineseSimplified: "更新并重新启动"
+    )
+    static let preparing = AppText.localized(
+        english: "Preparing update…", korean: "업데이트 준비 중…", japanese: "アップデートを準備中…", chineseSimplified: "正在准备更新…"
+    )
+    static let busy = AppText.localized(
+        english: "Stop translation and finish pending tasks before restarting.",
+        korean: "번역을 중지하고 진행 중인 작업을 마치면 재시작할 수 있습니다.",
+        japanese: "翻訳を停止し、進行中の作業を完了してから再起動してください。",
+        chineseSimplified: "请停止翻译并完成正在进行的任务，然后再重新启动。"
+    )
+    static let unsaved = AppText.localized(
+        english: "Save any captions you need before restarting. Automatic saving is off.",
+        korean: "자동 저장이 꺼져 있습니다. 필요한 자막은 재시작 전에 저장하세요.",
+        japanese: "自動保存はオフです。必要な字幕を保存してから再起動してください。",
+        chineseSimplified: "自动保存已关闭。请在重新启动前保存需要的字幕。"
+    )
+    static let installFailed = AppText.localized(
+        english: "Couldn’t prepare the update. Try again or open the installer to update manually.",
+        korean: "업데이트를 준비할 수 없습니다. 다시 시도하거나 설치 파일을 열어 직접 설치하세요.",
+        japanese: "準備できませんでした。再試行するか、インストーラーを開いて手動で更新してください。",
+        chineseSimplified: "无法准备更新。请重试或打开安装文件手动更新。"
+    )
+
+    static func verified(_ version: String) -> String {
+        AppText.localized(
+            english: "Version \(version) verified", korean: "\(version) 버전 검증 완료",
+            japanese: "バージョン \(version) を検証済み", chineseSimplified: "已验证版本 \(version)"
+        )
+    }
+
     static let openInstaller = AppText.localized(
         english: "Open Installer", korean: "설치 파일 열기", japanese: "インストーラーを開く", chineseSimplified: "打开安装文件"
     )

@@ -4,6 +4,16 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.27.2 - 2026-12-12
+
+### Added
+
+- Choose **Update and Restart** after downloading a verified update. AirTranslate closes before the new version opens, preserving normal single-instance behavior.
+- A one-time helper checks the bundle identity, version, build, signature and macOS compatibility, then swaps the apps at the installation location. It removes the previous app after launch is confirmed and offers retry or recovery if macOS blocks the launch.
+- Restart is unavailable during capture, paused translation and pending model downloads. Manual installation remains available through **Open Installer**.
+
+Users on 1.27.1 or earlier need to install this release manually once.
+
 ## 1.27.1 - 2026-12-12
 
 ### Fixed
