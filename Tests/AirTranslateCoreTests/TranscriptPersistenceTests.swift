@@ -67,11 +67,15 @@ struct TranscriptPersistenceTests {
     @Test
     @MainActor
     func screenshotLibraryEditsAndDeletionStayInDemoStorage() throws {
-        let (_, directory, defaults, suiteName) = try makeSession()
+        let (session, directory, defaults, suiteName) = try makeSession()
         defer { cleanup(directory: directory, defaults: defaults, suiteName: suiteName) }
         let existing = directory.appending(path: "existing.txt")
         let original = Data("Existing library entry".utf8)
         try original.write(to: existing)
+        session.isRunning = false
+        session.useAppleDefaultMode()
+        session.targetLanguage = .korean
+        let savedSettings = defaults.persistentDomain(forName: suiteName) as NSDictionary?
         let demo = TranslationSessionStore(
             modelAvailabilityProvider: { _, _ in [:] },
             settingsDefaults: defaults,
@@ -81,6 +85,15 @@ struct TranscriptPersistenceTests {
         demo.setTranscriptLibraryPresented(true)
         #expect(demo.savedTranscripts.count == 1)
         #expect(demo.selectedSavedTranscript?.isOriginalAndTranslation == true)
+        #expect(demo.sourceLanguage.id == "en-US")
+        #expect(demo.targetLanguage.id == "ko-KR")
+        #expect(!demo.isTranscribeOnlyMode)
+        #expect(demo.lines.count > CaptionHistorySize.recent.rawValue)
+        #expect(demo.lines.last?.translatedText.contains("자막") == true)
+        demo.captionHistorySize = .sixty
+        demo.coherePreviewTranslationEnabled = true
+        demo.targetLanguage = .english
+        #expect((defaults.persistentDomain(forName: suiteName) as NSDictionary?) == savedSettings)
         demo.savedDraftSourceText = "Edited demo"
         demo.saveSelectedTranscriptEdits()
         #expect(demo.selectedSavedTranscript?.sourceText == "Edited demo")

@@ -607,6 +607,17 @@ struct SettingsView: View {
 
     private var transcriptSettings: some View {
         SettingsGroup(title: AppText.transcript) {
+            SettingsControlRow(title: CaptionHistorySize.label, detail: CaptionHistorySize.detail, systemImage: "text.alignleft") {
+                Picker(CaptionHistorySize.label, selection: $session.captionHistorySize) {
+                    ForEach(CaptionHistorySize.allCases) { size in
+                        Text(size.title).tag(size)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("captionHistorySize")
+            }
+
             if isSessionConfigurationLocked {
                 SettingsNoticeRow(text: SettingsCopy.captureRunningDisabledReason, systemImage: "pause.circle")
             }
@@ -765,6 +776,8 @@ struct SettingsView: View {
                     }
                 }
             }
+
+            CaptureDiagnosticsView(session: session)
 
             SettingsPermissionRow(
                 title: SettingsCopy.screenRecording,

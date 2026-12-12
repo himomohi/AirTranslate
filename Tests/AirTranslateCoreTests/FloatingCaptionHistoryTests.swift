@@ -9,6 +9,50 @@ struct FloatingCaptionHistoryTests {
     private let first = FloatingCaptionIdentity.appleSegment("first")
     private let second = FloatingCaptionIdentity.appleSegment("second")
 
+    @Test func onlyRecentUnseenAppleFinalsMayCatchUp() {
+        var order = FloatingAppleCaptionOrder()
+        let now = ContinuousClock.now
+        let third = FloatingCaptionIdentity.appleSegment("third")
+        let fourth = FloatingCaptionIdentity.appleSegment("fourth")
+        order.advance(from: first, to: second, window: 1.2, now: now)
+        order.advance(from: second, to: third, window: 1.2, now: now)
+        order.advance(from: third, to: fourth, window: 1.2, now: now)
+        let oldest = order.takeFinal(for: first, now: now)
+        let newest = order.takeFinal(for: third, now: now)
+        let older = order.takeFinal(for: second, now: now)
+        let repeated = order.takeFinal(for: third, now: now)
+        #expect(!oldest && newest && !older && !repeated)
+        order.advance(from: fourth, to: first, window: 1.2, now: now)
+        order.advance(from: first, to: first, window: 1.2, now: now.advanced(by: .seconds(1)))
+        let expired = order.takeFinal(for: fourth, now: now.advanced(by: .milliseconds(1200)))
+        #expect(!expired)
+
+        order.advance(from: first, to: second, window: 6, now: now)
+        order.advance(from: second, to: third, window: 6, now: now)
+        order.didDisplay(second, latest: third)
+        let rewind = order.takeFinal(for: first, now: now)
+        let correction = order.takeFinal(for: second, now: now)
+        #expect(!rewind && correction)
+    }
+
+    @Test func briefFinalsUseAtMostTwoLinesWithoutExtendingTheOlderExpiry() {
+        var history = FloatingCaptionHistory()
+        let deadline = start.addingTimeInterval(1.2)
+        history.presentTranslation("여긴 어디죠?", identity: first, keepsHistory: true, now: start, keepLineUntil: deadline)
+        history.presentTranslation("종점이에요.", identity: second, keepsHistory: true,
+                                   now: start.addingTimeInterval(0.1), keepLineUntil: deadline)
+        let initialExpiry = history.nextExpiry
+        history.presentTranslation("벌써요?", identity: .appleSegment("third"), keepsHistory: true,
+                                   now: start.addingTimeInterval(0.3), keepLineUntil: deadline)
+        #expect(history.previousTranslation?.caption.text == "여긴 어디죠?\n종점이에요.")
+        #expect(history.nextExpiry == initialExpiry)
+        history.presentTranslation("네.", identity: .appleSegment("fourth"), keepsHistory: true,
+                                   now: start.addingTimeInterval(0.5), keepLineUntil: deadline)
+        #expect(history.previousTranslation?.caption.text == "벌써요?")
+        history.presentTranslation("맞아요.", identity: .appleSegment("fifth"), keepsHistory: true, now: deadline)
+        #expect(history.previousTranslation?.caption.text == "네.")
+    }
+
     @Test func partialExtensionsAndFinalCorrectionsDoNotCreateHistory() {
         var history = FloatingCaptionHistory()
         for (index, text) in ["A", "A partial", "A corrected sentence."].enumerated() {

@@ -102,6 +102,39 @@ struct GPTLiveTranscriptionModeTests {
     }
 
     @Test
+    func translationEndpointOnlySendsSupportedAudioSessionFields() throws {
+        let data = try OpenAIRealtimeTranscriber.translationSessionUpdateData(language: .korean)
+        let event = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let session = try #require(event["session"] as? [String: Any])
+        let audio = try #require(session["audio"] as? [String: Any])
+        let input = try #require(audio["input"] as? [String: Any])
+        let output = try #require(audio["output"] as? [String: Any])
+
+        #expect(event["type"] as? String == "session.update")
+        #expect(Set(session.keys) == Set(["audio"]))
+        #expect(Set(input.keys) == Set(["transcription", "noise_reduction"]))
+        #expect((input["transcription"] as? [String: Any])?["model"] as? String == "gpt-realtime-whisper")
+        #expect(output["language"] as? String == "ko")
+    }
+
+    @Test
+    func translationServerErrorsExposeOnlyKnownFields() throws {
+        for parameter in ["session.audio.input.format", "session.audio.input.turn_detection", "private-value"] {
+            let transcriber = OpenAIRealtimeTranscriber()
+            let recorder = GPTLiveTranscriptionRecorder()
+            transcriber.delegate = recorder
+            transcriber.setTranslationModeForTesting(language: .korean)
+            transcriber.handleEventText(
+                #"{"type":"error","error":{"code":"unknown_parameter","param":"\#(parameter)","message":"private-value"}}"#
+            )
+            let detail = try #require(recorder.errors.first?.localizedDescription)
+            #expect(detail.contains("unknown_parameter"))
+            #expect(!detail.contains("private-value"))
+            if parameter.hasPrefix("session.") { #expect(detail.contains(parameter)) }
+        }
+    }
+
+    @Test
     func interleavedTranscriptionItemsKeepIndependentBuffers() {
         let transcriber = OpenAIRealtimeTranscriber()
         let recorder = GPTLiveTranscriptionRecorder()

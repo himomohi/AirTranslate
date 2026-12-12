@@ -44,6 +44,7 @@ struct AppleRecognitionTranslationPolicy: Sendable {
         lineID: UUID,
         metadata: AppleSpeechRecognitionMetadata?,
         now: Date,
+        canStartShortReply: @autoclosure () -> Bool = false,
         state: inout State
     ) -> Decision {
         let trimmedSourceText = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -78,12 +79,20 @@ struct AppleRecognitionTranslationPolicy: Sendable {
         }
 
         if isSmallPartial(trimmedSourceText) {
-            return receiveSmallPartial(
-                trimmedSourceText,
-                identity: identity,
-                now: now,
-                state: &state
-            )
+            // 첫 짧은 대사에 분명한 끝 표시가 있으면 무음 대기를 생략한다.
+            // 약어·소수점·말줄임표와 혼동할 수 있는 마침표는 기다린다.
+            let closedReply = metadata != nil
+                && trimmedSourceText.last.map { "?!？！。".contains($0) } == true
+                && state.lastRequestedAtBySegmentID[identity.segmentKey] == nil
+                && canStartShortReply()
+            if !closedReply {
+                return receiveSmallPartial(
+                    trimmedSourceText,
+                    identity: identity,
+                    now: now,
+                    state: &state
+                )
+            }
         }
 
         let lastRequestedAt = state.lastRequestedAtBySegmentID[identity.segmentKey]

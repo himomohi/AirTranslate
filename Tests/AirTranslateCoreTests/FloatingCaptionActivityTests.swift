@@ -34,6 +34,92 @@ private final class DelayedFloatingActivityTranslator {
 @MainActor
 struct FloatingCaptionActivityTests {
     @Test
+    func shortQuestionTranslatesBeforeFinalAndKeepsOneTranslation() async throws {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        session.setFloatingCaptionPresentationActive(true)
+        var queued = 0
+        session.translationEventForTesting = { event, _, _ in
+            if event == "translation.queued" { queued += 1 }
+        }
+        deliver("Really?", segment: 1, revision: 1, final: false, to: session)
+        #expect(queued == 1)
+        #expect(session.lines.last?.isFinal == false)
+        try #require(await waitUntil { session.floatingTranslationText == "번역: Really?" })
+        deliver("Really?", segment: 1, revision: 2, final: true, to: session)
+        try #require(session.lines.last?.isFinal == true)
+        #expect(session.lines.count == 1)
+        #expect(session.lines.last?.translatedText == "번역: Really?")
+        #expect(queued == 1 && fixture.translator.invocationCount == 1)
+    }
+
+    @Test
+    func shortReplyCannotJumpAheadOfAnUnfinishedTranslation() async throws {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        let translator = DelayedFloatingActivityTranslator()
+        session.translationForTesting = { await translator.translate($0) }
+        defer { translator.complete("먼저 번역할 대사") }
+        var queued = 0
+        session.translationEventForTesting = { event, _, _ in
+            if event == "translation.queued" { queued += 1 }
+        }
+        deliver("Let me finish this line.", segment: 1, revision: 1, final: true, to: session)
+        try #require(await waitUntil { translator.invocationCount == 1 })
+        deliver("Wait!", segment: 2, revision: 1, final: false, to: session)
+        #expect(session.lines.last?.sourceText == "Wait!")
+        #expect(queued == 1)
+        #expect(translator.invocationCount == 1)
+    }
+
+    @Test(arguments: ["번역: Stay here.", "번역: Stay here. (1)", "여기서 기다리세요."])
+    func lateTranslationForPreviousLineDoesNotDisplaceNextDialogue(_ lateTranslation: String) async throws {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        session.setFloatingCaptionPresentationActive(true)
+        deliver("Stay here.", segment: 1, revision: 1, final: true, to: session)
+        try #require(await waitUntil { session.floatingTranslationText == "번역: Stay here." })
+
+        // 앞 대사를 읽는 동안 다음 문장의 번역까지 준비된 상황이다.
+        try await Task.sleep(for: .milliseconds(550))
+        deliver("Come back.", segment: 2, revision: 1, final: true, to: session)
+        try #require(await waitUntil { session.lines.last?.translatedText == "번역: Come back." })
+        try #require(session.floatingSourceText == "Stay here.")
+        session.updateFloatingTranslationPresentation(
+            lateTranslation, sourceText: "Stay here.", identity: .appleSegment("apple:en:1")
+        )
+        try #require(await waitUntil { session.floatingSourceText == "Come back." })
+        #expect(session.floatingTranslationText == "번역: Come back.")
+        #expect(session.floatingCaptionHistory.translation?.identity == .appleSegment("apple:en:2"))
+        #expect(fixture.translator.invocationCount == 2)
+    }
+
+    @Test
+    func withdrawnAppleCorrectionDoesNotReappearAfterDwell() async throws {
+        let fixture = makeFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        session.setFloatingCaptionPresentationActive(true)
+        let original = "Wait beside the train"
+        deliver(original, segment: 1, revision: 1, final: false, to: session)
+        try #require(await waitUntil { session.floatingTranslationText == "번역: " + original })
+        try await Task.sleep(for: .milliseconds(550))
+        deliver("Wait beside the plane", segment: 1, revision: 2, final: false, to: session)
+        try #require(session.floatingSourceText == original)
+        deliver(original, segment: 1, revision: 3, final: true, to: session)
+        try #require(await waitUntil { session.lines.last?.isFinal == true })
+        // 보류 중이던 'plane'이 확정된 'train'을 뒤늦게 덮어쓰면 안 된다.
+        try await Task.sleep(for: .seconds(session.floatingCaptionStability.profile.maximumDwell + 0.05))
+        #expect(session.floatingSourceText == original)
+        #expect(session.floatingTranslationText == "번역: " + original)
+        #expect(session.floatingCaptionHistory.previousSource == nil)
+        #expect(!session.floatingPresentationHasPendingTasksForTesting)
+    }
+
+    @Test
     func inactivePresentationDoesNoFloatingWorkWhileSourceAndTranslationContinue() async throws {
         let fixture = makeFixture()
         defer { fixture.cleanup() }

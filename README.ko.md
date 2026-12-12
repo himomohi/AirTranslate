@@ -25,12 +25,12 @@ AirTranslate는 Mac에서 재생되는 소리를 캡처해 실시간으로 전�
 
 ## 다운로드
 
-현재 공개 최신 릴리즈: **v1.27.0**.
+최신 릴리스 **v1.27.1** · [64초 소개 영상 보기 · 영어와 한국어 자막](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [AirTranslate.dmg 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.27.0.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.27.0/AirTranslate-1.27.0.zip)
+- [AirTranslate-1.27.1.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1.zip)
 - [AirTranslate.dmg.sha256 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.27.0 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.0)
+- [AirTranslate 1.27.1 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.1)
 - [버전 이력 보기](Release/VERSION-HISTORY.md)
 
 오픈소스 DMG와 ZIP은 ad-hoc 서명 빌드이며 Apple 공증을 받지 않았습니다. 첫 실행이 차단되면 [설치 안내](docs/GETTING-STARTED.md)를 확인하세요. DMG 해시는 다음처럼 확인합니다.
@@ -56,11 +56,16 @@ AirTranslate는 원문 기록과 번역문을 한 작업 공간에 유지하며,
 
 | 제어 위치 | 의미 |
 | --- | --- |
-| 상단 상태 아이콘 및 `✨ / ⚡` | 유휴 준비 상태 배지 및 Apple `품질 우선 / 빠른 자막` 전환 |
+| Apple 자막 모드 `∿ / ✨ / ⚡` | 파형 아이콘을 누르면 기본값인 **실시간**으로 돌아갑니다. 빠른 자막은 더 짧은 구간을 인식합니다. 품질 우선은 macOS 26.4 이상에서 지원합니다. 캡처 중 변경은 다음 캡처에 적용됩니다. |
 | 중앙 3아이콘 상태 캡슐 | PC 소리 권한·활성 엔진·플로팅 자막 상태 (클릭 시 설정 또는 토글) |
 | 프리셋 도크 (`Apple · Cohere · Gemini 4 · Transcribe`) | 한 줄 원클릭 워크플로 전환 |
 | 하단 콘솔 (`▶`, `🔊 / 🎤`, `💬 / 〰`) | 시작/중지(`⌘↩`), 오디오 입력(`PC 소리 / 마이크`), 출력(`번역 / 전사만`) |
-| Engine Hub (`⊞ · ✓ · 🖥 · ☁️` 필터) | 사용 가능한 엔진만 모아 보고 우측 상태 아이콘·요금 요약·API 키 설정(`🔑`) 바로 이동 |
+| Engine Hub (`⊞ · ✓ · 🖥 · ☁️`) | **사용 가능** 필터는 모델 설치, 언어 지원, 제공자 설정을 확인합니다. 상태 아이콘에서 사유와 분당 요금을 확인하고 `🔑`로 키를 설정할 수 있습니다. |
+| 상단 상태 아이콘 | 첫 소리부터 임시 자막을 포함한 첫 원문·번역까지의 시간과 첫 번역 대기 시간을 확인합니다. 측정값이 없으면 — 로 표시합니다. |
+| 설정 → 권한 | 실행 중인 앱을 Finder에서 찾고 소리가 들어오는지 확인합니다. |
+| 설정 → 기록 | 페이지당 발화 수는 기본 12개이며 30개·60개·전체도 고를 수 있습니다. 이전 자막을 읽다가 최신 자막으로 돌아올 수 있습니다. |
+| 저장소 | 독립 창을 좁히면 두 편집기가 위아래로 배치됩니다. **본문 포함**을 켜서 저장된 원문·번역을 검색하고 선택한 기록에서 ⌘G로 다음 일치 항목을 찾습니다. |
+| 플로팅 자막 | 영화를 볼 때는 **번역**을, 두 언어를 함께 보려면 **원문 + 번역**을 선택하세요. 자막 안정화를 **기본**으로 두면 다음 번역이 올 때까지 읽던 문장이 남습니다. Apple 실시간에서는 공간이 충분하면 짧은 대사 두 줄이 새 자막 위에 남습니다. |
 
 ## 3단계 시작
 
@@ -73,7 +78,7 @@ API 기반 엔진은 **설정 > API 키**에서 키를 설정한 뒤 사용할 �
 ## 핵심 기능
 
 - ScreenCaptureKit 기반 시스템 오디오 캡처와 내장, Bluetooth, AirPods 마이크 입력.
-- 기본 로컬 우선 경로인 Apple Speech 전사와 Apple Translation 번역(Apple 기본 모드에서 **품질 우선 / 빠른 자막** 전환 지원).
+- Apple 기본 모드는 Apple Speech와 Apple Translation을 사용합니다. 메인 창에서 **실시간**, **품질 우선**, **빠른 자막**을 선택할 수 있습니다.
 - API 키 없이 번들된 `llama.cpp` 런타임으로 Apple Speech 자막을 기기에서 번역하는 선택형 **Hy-MT2 1.8B** 로컬 번역(설정 > 일반에서 모델 다운로드).
 - 번역 없이 원문 자막만 보는 전사 전용 모드.
 - 플로팅 자막, 저장된 기록 보관함, 선택형 번역 음성, 원클릭 언어 바꾸기.
@@ -87,10 +92,10 @@ API 기반 엔진은 **설정 > API 키**에서 키를 설정한 뒤 사용할 �
 
 | 엔진 | 역할 | 필요 항목 |
 | --- | --- | --- |
-| Apple 기본 모드 | 기본 로컬 우선 전사와 번역(**품질 우선 / 빠른 자막** 선택 지원)입니다. | 없음 |
-| Cohere Transcribe 2.0 (로컬) | 실시간 오디오와 로컬 파일을 14개 언어로 전사합니다. 실시간 입력 언어는 자동 감지하거나 직접 지정할 수 있습니다. 빠른 자막 또는 확정 자막만 표시를 선택할 수 있고, 파일 전사의 Clean·Verbatim은 별도로 설정합니다. 실시간 자막은 Apple 온디바이스 번역을 지원합니다. | 설정 > 일반에서 모델 다운로드 (API 키 불필요). [모델 및 파일 전사 안내](docs/cohere-transcribe-2.md) |
+| Apple 기본 모드 | 기기에서 전사하고 번역합니다. 기본값은 실시간이며 입력 언어는 직접 지정합니다. | 없음 |
+| Cohere Transcribe 2.0 (로컬) | 실시간 오디오와 로컬 파일을 14개 언어로 전사합니다. 실시간 입력 언어는 자동 감지하거나 직접 지정할 수 있습니다. 빠른 자막 또는 확정 자막만 표시를 선택할 수 있고, 파일 전사의 Clean·Verbatim은 별도로 설정합니다. 실시간 자막은 Apple 온디바이스 번역을 지원합니다. 입력 언어를 지정하고 빠른 자막을 사용하면 **임시 번역**으로 일치한 구절을 먼저 볼 수 있습니다. 기본값은 꺼짐이며 저장과 음성 출력에는 확정 번역만 사용합니다. | 설정 > 일반에서 모델 다운로드 (API 키 불필요). [모델 및 파일 전사 안내](docs/cohere-transcribe-2.md) |
 | Hy-MT2 (로컬) | 번들된 `llama.cpp` 런타임으로 Apple Speech 자막을 기기에서 번역합니다. | 설정 > 일반에서 모델 다운로드 (API 키 불필요) |
-| OpenAI 음성 | 하나의 제공자 안에서 번역 또는 원문 전사를 선택합니다. 출력 아이콘으로 `gpt-realtime-translate`·`gpt-live-transcribe`를 전환하고 툴팁에서 모델과 요금을 확인합니다. | OpenAI |
+| OpenAI 음성 | 하나의 제공자 안에서 번역 또는 원문 전사를 선택합니다. 출력 아이콘으로 `gpt-realtime-translate`·`gpt-live-transcribe`를 전환하고 툴팁에서 모델과 요금을 확인합니다. 알려진 설정 오류는 서버 메시지 원문을 노출하지 않고 해당 설정 항목을 표시합니다. | OpenAI |
 | Gemini Live | Gemini 4 Live Translate 실시간 음성 번역(기본 실시간 화자 음성 복제, 설정에서 프리셋 음성 선택 가능) 또는 자동 음성 언어 감지를 지원하는 원문 전사 모델을 선택합니다. 원문 전사는 `gemini-transcribe-live-1`을 사용하며 사용자가 입력한 Gemini API 키가 필요합니다. | Gemini |
 | Meta Scribe | AirTranslate 번역 전 단계의 화자 라벨 포함 다국어 전사입니다. | Meta |
 | Azure MAI | 5초 REST 구간 MAI-Transcribe-2 또는 중간 자막을 제공하는 MAI-Transcribe-2-Streaming과 Apple 번역. | 리소스 키와 엔드포인트; 스트리밍은 Foundry 배포 이름도 필요 |

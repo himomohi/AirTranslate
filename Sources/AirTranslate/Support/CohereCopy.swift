@@ -3,6 +3,16 @@ import Foundation
 enum CohereCopy {
     static let title = "Cohere Transcribe 2.0"
 
+    static let previewTranslation = AppText.localized(
+        english: "Translation preview", korean: "임시 번역", japanese: "仮訳", chineseSimplified: "翻译预览"
+    )
+    static let previewTranslationDetail = AppText.localized(
+        english: "With fast captions and a fixed input language, preview stable words before the sentence ends. Only final translations are saved or spoken.",
+        korean: "입력 언어를 지정하고 빠른 자막을 사용하면 발화가 끝나기 전에 일치하는 구절을 번역합니다. 저장과 음성 출력에는 확정 번역만 사용합니다.",
+        japanese: "入力言語を指定し高速字幕を使うと、発話中に安定した部分を仮訳します。保存と読み上げは確定した翻訳のみです。",
+        chineseSimplified: "指定输入语言并使用快速字幕时，可在说完前预览稳定部分的翻译。仅保存和朗读已确认的译文。"
+    )
+
     static let price = AppText.localized(
         english: "Free · local model",
         korean: "무료 · 로컬 모델",

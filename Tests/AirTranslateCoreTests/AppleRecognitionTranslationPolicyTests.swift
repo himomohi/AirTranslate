@@ -10,6 +10,68 @@ struct AppleRecognitionTranslationPolicyTests {
         smallPartialSilenceFallback: 0.70
     )
 
+    @Test(arguments: ["Really?", "No!", "왜?", "行く？", "好！", "はい。"])
+    func firstShortReplyWithClearEndingSkipsSilenceAndStaysProvisional(_ text: String) {
+        var state = AppleRecognitionTranslationPolicy.State()
+        let now = Date(timeIntervalSinceReferenceDate: 100)
+        let line = UUID()
+        let partial = metadata(text: text, isFinal: false, start: 1, end: 1.2, revision: 1, emittedAt: now)
+        let next = policy.receive(
+            sourceText: text, lineID: line, metadata: partial, now: now, canStartShortReply: true, state: &state
+        )
+        guard case .requestNow(let request, _) = next else {
+            Issue.record("짧은 대사의 첫 번역이 무음 대기로 넘어갔습니다.")
+            return
+        }
+        #expect(!request.isFinal && request.sourceText == text)
+        #expect(state.pendingSmallPartialBySegmentID.isEmpty)
+        #expect(state.finalizedAudioEndWatermark == nil)
+        let final = metadata(text: text, isFinal: true, start: 1, end: 1.3, revision: 2, emittedAt: now)
+        let completion = policy.receive(
+            sourceText: text, lineID: line, metadata: final, now: now, canStartShortReply: true, state: &state
+        )
+        guard case .requestNow(let confirmed, _) = completion else {
+            Issue.record("먼저 표시한 번역이 확정 이벤트를 막았습니다.")
+            return
+        }
+        #expect(confirmed.isFinal && confirmed.revision == 2)
+    }
+
+    @Test(arguments: ["Wait", "Dr.", "I want…", "Wait...", "3.5", "네"])
+    func incompleteReplyKeepsItsOriginalDeadline(_ text: String) {
+        var state = AppleRecognitionTranslationPolicy.State()
+        let now = Date(timeIntervalSinceReferenceDate: 100)
+        let partial = metadata(text: text, isFinal: false, start: 1, end: 1.2, revision: 1, emittedAt: now)
+        let decision = policy.receive(
+            sourceText: text, lineID: UUID(), metadata: partial, now: now, canStartShortReply: true, state: &state
+        )
+        #expect(decision == .hold(until: now.addingTimeInterval(0.70)))
+    }
+
+    @Test
+    func shortReplyWaitsWhenBusyAndDoesNotBurstOnRepetition() {
+        var state = AppleRecognitionTranslationPolicy.State()
+        let now = Date(timeIntervalSinceReferenceDate: 100)
+        let line = UUID()
+        let partial = metadata(text: "What?", isFinal: false, start: 1, end: 1.2, revision: 1, emittedAt: now)
+        let held = policy.receive(
+            sourceText: "What?", lineID: line, metadata: partial, now: now, canStartShortReply: false, state: &state
+        )
+        #expect(held == .hold(until: now.addingTimeInterval(0.70)))
+        let first = policy.receive(
+            sourceText: "What?", lineID: line, metadata: partial, now: now, canStartShortReply: true, state: &state
+        )
+        guard case .requestNow = first else {
+            Issue.record("대기열이 비어도 짧은 대사가 번역되지 않았습니다.")
+            return
+        }
+        #expect(state.pendingSmallPartialBySegmentID.isEmpty)
+        let repeatDecision = policy.receive(
+            sourceText: "What?", lineID: line, metadata: partial, now: now, canStartShortReply: true, state: &state
+        )
+        #expect(repeatDecision == .hold(until: now.addingTimeInterval(0.70)))
+    }
+
     @Test
     func finalShortUtteranceRequestsImmediately() {
         var state = AppleRecognitionTranslationPolicy.State()

@@ -122,6 +122,13 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
     )
 
     #if DEBUG
+    func setTranslationModeForTesting(language: LanguageOption) {
+        stateLock.withLock {
+            self.language = language
+            outputMode = .translationOnly
+        }
+    }
+
     var onRealtimeTranscriptsQueuedForDeliveryForTesting: (() -> Void)? {
         get {
             stateLock.lock()
@@ -469,24 +476,7 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
         case .transcription:
             data = try Self.transcriptionSessionUpdateData(language: language, modelID: modelID)
         case .translationOnly:
-            let event = OpenAIRealtimeTranslationSessionUpdateEvent(
-                session: OpenAIRealtimeTranslationSession(
-                    audio: OpenAIRealtimeTranslationAudio(
-                        input: OpenAIRealtimeTranslationAudioInput(
-                            format: OpenAIRealtimeAudioFormat(type: "audio/pcm", rate: Self.realtimeAudioSampleRate),
-                            transcription: OpenAIRealtimeTranslationInputTranscription(
-                                model: OpenAIRealtimeTranscriptionModel.gptRealtimeWhisper.rawValue
-                            ),
-                            turnDetection: .lowLatencyServerVAD,
-                            noiseReduction: OpenAIRealtimeNoiseReduction(type: "near_field")
-                        ),
-                        output: OpenAIRealtimeTranslationAudioOutput(
-                            language: language.openAILanguageCode
-                        )
-                    )
-                )
-            )
-            data = try Self.encoder.encode(event)
+            data = try Self.translationSessionUpdateData(language: language)
         }
         guard let text = String(data: data, encoding: .utf8) else { return }
         try await send(
@@ -494,6 +484,26 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
             webSocketTask: webSocketTask,
             generation: generation
         )
+    }
+
+    // 번역 전용 세션은 입력 형식과 발화 감지 설정을 받지 않는다.
+    static func translationSessionUpdateData(language: LanguageOption) throws -> Data {
+        let event = OpenAIRealtimeTranslationSessionUpdateEvent(
+            session: OpenAIRealtimeTranslationSession(
+                audio: OpenAIRealtimeTranslationAudio(
+                    input: OpenAIRealtimeTranslationAudioInput(
+                        transcription: OpenAIRealtimeTranslationInputTranscription(
+                            model: OpenAIRealtimeTranscriptionModel.gptRealtimeWhisper.rawValue
+                        ),
+                        noiseReduction: OpenAIRealtimeNoiseReduction(type: "near_field")
+                    ),
+                    output: OpenAIRealtimeTranslationAudioOutput(
+                        language: language.openAILanguageCode
+                    )
+                )
+            )
+        )
+        return try Self.encoder.encode(event)
     }
 
     static func transcriptionSessionUpdateData(language: LanguageOption, modelID: String) throws -> Data {
@@ -682,7 +692,9 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
             publishOutputAudioIfCurrent(delta, generation: generation)
         case "error":
             publishFailureIfCurrent(
-                OpenAIRealtimeTranscriberError.connectionFailed,
+                outputMode == .translationOnly
+                    ? OpenAIRealtimeTranscriberError.serverError(event.error?.safeDiagnostic)
+                    : OpenAIRealtimeTranscriberError.connectionFailed,
                 generation: generation
             )
         default:
@@ -1605,15 +1617,11 @@ private struct OpenAIRealtimeTranslationAudio: Encodable {
 }
 
 private struct OpenAIRealtimeTranslationAudioInput: Encodable {
-    let format: OpenAIRealtimeAudioFormat
     let transcription: OpenAIRealtimeTranslationInputTranscription
-    let turnDetection: OpenAIRealtimeTurnDetection
     let noiseReduction: OpenAIRealtimeNoiseReduction
 
     private enum CodingKeys: String, CodingKey {
-        case format
         case transcription
-        case turnDetection = "turn_detection"
         case noiseReduction = "noise_reduction"
     }
 }
@@ -1709,12 +1717,28 @@ private struct OpenAIRealtimeConversationContent: Decodable {
 }
 
 private struct OpenAIRealtimeErrorBody: Decodable {
-    let message: String?
+    let code: String?
+    let param: String?
+
+    // 서버에서 받은 원문에는 키나 사용자 데이터가 포함될 수 있어 알려진 값만 표시한다.
+    var safeDiagnostic: String? {
+        let allowedCodes: Set<String> = ["invalid_event", "unknown_parameter"]
+        let allowedFields: Set<String> = [
+            "session.audio.input.format", "session.audio.input.turn_detection",
+            "session.audio.input.transcription", "session.audio.input.noise_reduction",
+            "session.audio.output.language"
+        ]
+        let code = code.flatMap { allowedCodes.contains($0) ? $0 : nil }
+        let field = param.flatMap { allowedFields.contains($0) ? $0 : nil }
+        let parts = [code, field].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
 }
 
 private enum OpenAIRealtimeTranscriberError: LocalizedError {
     case connectionFailed
     case timelineCapacityExceeded
+    case serverError(String?)
 
     var errorDescription: String? {
         switch self {
@@ -1722,6 +1746,8 @@ private enum OpenAIRealtimeTranscriberError: LocalizedError {
             AppText.openAIRealtimeConnectionFailed
         case .timelineCapacityExceeded:
             AppText.openAIInvalidResponse
+        case .serverError(let diagnostic):
+            AppText.openAIRealtimeServerRejected + (diagnostic.map { " (\($0))" } ?? "")
         }
     }
 }

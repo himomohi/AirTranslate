@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreMedia
+import CoreML
 import Foundation
 import Testing
 @testable import AirTranslate
@@ -43,7 +44,35 @@ struct CohereTranscribePipelineTests {
         #expect(CoherePromptBuilder.encoderValidFrames(featureLength: 10_000, encoderSeqLen: 438) == 438)
     }
 
-    @Test func melSpectrogramProducesFinite128x3500MatrixWithZeroTrailingPadding() {
+    @Test func decoderChoosesTheMaximumAcrossSupportedLogitTypes() throws {
+        for type in [MLMultiArrayDataType.float32, .float16, .double] {
+            let logits = try MLMultiArray(shape: [1, 4], dataType: type)
+            for (index, value) in [-11.0, -5.0, -0.5, -2.0].enumerated() {
+                logits[index] = NSNumber(value: value)
+            }
+            #expect(CohereTranscribePipeline.argmax(logits) == 2)
+            logits[0] = 12
+            #expect(CohereTranscribePipeline.argmax(logits) == 0)
+            logits[3] = 15
+            #expect(CohereTranscribePipeline.argmax(logits) == 3)
+        }
+    }
+
+    @Test func decoderSkipsPaddingInAStridedLogitRow() throws {
+        var values: [Float] = [-10, 100, -3, 100, -1, 100]
+        try values.withUnsafeMutableBytes { bytes in
+            let logits = try MLMultiArray(
+                dataPointer: try #require(bytes.baseAddress),
+                shape: [1, 3],
+                dataType: .float32,
+                strides: [6, 2],
+                deallocator: nil
+            )
+            #expect(CohereTranscribePipeline.argmax(logits) == 2)
+        }
+    }
+
+    @Test func melSpectrogramProducesFinite128x3500MatrixWithZeroTrailingPadding() throws {
         let extractor = CohereMelSpectrogram()
         let sampleRate = 16_000
         let audio = (0..<sampleRate).map { i in
@@ -59,10 +88,22 @@ struct CohereTranscribePipelineTests {
                 #expect(row[frame] == 0)
             }
         }
-        let (padded, featLen) = CohereMelSpectrogram.padOrTruncate(mel: out.mel, validFrames: out.validFrames)
-        #expect(featLen == 100)
-        #expect(padded.count == 128)
-        #expect(padded[0].count == 3_500)
+        let features = try CohereMelSpectrogram.encoderInput(mel: out.mel)
+        #expect(features.shape.map(\.intValue) == [1, 128, 3_500])
+        #expect(features.dataType == .float32)
+        let values = features.dataPointer.bindMemory(to: Float.self, capacity: features.count)
+        for (index, row) in out.mel.enumerated() {
+            let data = UnsafeBufferPointer(start: values.advanced(by: index * 3_500), count: 3_500)
+            #expect(data.prefix(row.count).elementsEqual(row))
+            #expect(data.dropFirst(row.count).allSatisfy { $0 == 0 })
+        }
+    }
+
+    @Test func encoderInputTruncatesEachRowWithoutLeakingAdjacentFrames() throws {
+        let features = try CohereMelSpectrogram.encoderInput(
+            mel: [[1, 2, 3, 4], [], [5], [6, 7, 8]], fixedFrames: 3
+        )
+        #expect((0..<features.count).map { features[$0].floatValue } == [1, 2, 3, 0, 0, 0, 5, 0, 0, 6, 7, 8])
     }
 
     @Test func sentencePieceDetokenizerAssemblesUTF8ByteFallbackAndStripsSpecialTokens() {

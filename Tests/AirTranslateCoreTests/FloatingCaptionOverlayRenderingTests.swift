@@ -5,6 +5,29 @@ import Testing
 
 @Suite @MainActor
 struct FloatingCaptionOverlayRenderingTests {
+    @Test func preferredWindowActuallyFitsBothHistoryLines() async throws {
+        for mode in [FloatingCaptionDisplayMode.translation, .originalAndTranslation] {
+            let name = "FloatingCaptionOverlayRenderingTests.\(UUID().uuidString)"
+            let defaults = UserDefaults(suiteName: name)!
+            defer { defaults.removePersistentDomain(forName: name) }
+            let session = TranslationSessionStore(modelAvailabilityProvider: { _, _ in [:] }, settingsDefaults: defaults)
+            session.floatingCaptionDisplayMode = mode
+            let height = session.floatingCaptionPreferredWindowHeight
+            let view = NSHostingView(rootView: FloatingCaptionWindowView(session: session).frame(width: 720, height: height))
+            view.frame = NSRect(x: 0, y: 0, width: 720, height: height)
+            for _ in 0..<10 {
+                _ = try render(view)
+                if session.floatingCaptionMeasuredContentHeight > 0 { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            try #require(session.floatingCaptionMeasuredTextWidth == 648)
+            #expect(session.floatingCaptionMeasuredContentHeight == height - FloatingCaptionAppearance.windowVerticalPadding)
+            #expect(session.floatingCaptionHistoryLayout.currentLines == session.floatingCaptionLineCount.rawValue)
+            #expect(session.floatingCaptionHistoryLayout.historyLines == 2)
+            #expect(session.floatingCaptionPreferredWindowHeight == height)
+        }
+    }
+
     @Test func emptyCaptionsLeaveNoVisiblePixelsForEveryStyle() throws {
         let name = "FloatingCaptionOverlayRenderingTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!

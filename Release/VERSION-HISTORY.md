@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.27.1 - 2026-12-12
+
+Build **1271** adds a Realtime button to Apple Mode, finishes translating confirmed lines when speech continues, keeps floating captions in order during rapid dialogue, improves Korean line breaks and shows new text at full contrast. It fixes the OpenAI realtime translation session request and refines Engine Hub readiness. It adds optional Cohere translation previews, live timing and audio diagnostics, adjustable caption history, and a resizable Saved Transcripts window with source and translation search.
+
 ## 1.27.0 - 2026-12-11
 
 Build **1270** refines the workspace UI to a minimalist icon-first layout: collapsing idle readiness tiles into a 3-icon status capsule, trimming quick presets into single-row 1-word pills, replacing ready-state prose with a circular Play trigger, switching header/console toggles and Engine Hub filters/status badges to SF Symbols with tooltips and VoiceOver hints intact, and publishing a Before/After visual comparison card.

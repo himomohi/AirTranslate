@@ -117,10 +117,12 @@ private enum SettingsKey {
     static let audioInputSource = "audioInputSource"
     static let selectedMicrophoneInputDeviceID = "selectedMicrophoneInputDeviceID"
     static let isAppleSourceAutoDetectionEnabled = "isAppleSourceAutoDetectionEnabled"
+    static let captionHistorySize = "captionHistorySize"
     static let cohereEnabled = "cohereEnabled"
     static let cohereTranscribeModel = "cohereTranscribeModel"
     static let cohereTranscriptMode = "cohereTranscriptMode"
     static let cohereCaptionPacing = "cohereCaptionPacing"
+    static let coherePreviewTranslationEnabled = "coherePreviewTranslationEnabled"
     static let cohereSourceLanguageID = "cohereSourceLanguageID"
     static let cohereSourceAutoDetectionEnabled = "cohereSourceAutoDetectionEnabled"
 }
@@ -739,8 +741,11 @@ final class TranslationSessionStore {
                 let installed = try await HyMTModelStore.shared.installedModel()
                 guard !Task.isCancelled else { return }
                 isHyMTModelInstalled = installed != nil
+                if isHyMTModelInstalled { hyMTModelMessage = nil }
             } catch {
-                if !Task.isCancelled { hyMTModelMessage = error.localizedDescription }
+                guard !Task.isCancelled else { return }
+                isHyMTModelInstalled = false
+                hyMTModelMessage = error.localizedDescription
             }
         }
     }
@@ -848,6 +853,18 @@ final class TranslationSessionStore {
             persistSelectedSettings()
         }
     }
+    private var storedCoherePreviewTranslationEnabled = false
+    var coherePreviewTranslationEnabled: Bool {
+        get { storedCoherePreviewTranslationEnabled }
+        set {
+            guard !isRunning, !isStarting, newValue != storedCoherePreviewTranslationEnabled else { return }
+            storedCoherePreviewTranslationEnabled = newValue
+            persistSelectedSettings()
+        }
+    }
+    var supportsCoherePreviewTranslation: Bool {
+        !isCohereSourceAutoDetectionEnabled && cohereCaptionPacing.showsPreviews(for: cohereTranscribeModel)
+    }
     private var storedCohereSourceAutoDetectionEnabled = false
     var isCohereSourceAutoDetectionEnabled: Bool {
         get { storedCohereSourceAutoDetectionEnabled }
@@ -867,11 +884,14 @@ final class TranslationSessionStore {
     @ObservationIgnored private var cohereFinishTask: Task<Void, Never>?
     @ObservationIgnored private var cohereTranscriber = CohereLiveTranscriber()
     @ObservationIgnored private var coherePreviewLineID: UUID?
+    @ObservationIgnored private var coherePreviewTranslationTask: Task<Void, Never>?
+    @ObservationIgnored private var coherePreviewPrefix: String?
+    @ObservationIgnored private lazy var coherePreviewTranslator = AppleTranslationService()
     private var cohereSavedTranscriptText = ""
 #if DEBUG
     var cohereTranslationForTesting: (@MainActor (String) async throws -> String)?
     var cohereTranscribeChunkForTesting: CohereLiveTranscriber.ChunkTranscriber?
-    var cohereModelAvailabilityForTesting: (@MainActor (CohereTranscribeModel) async -> Bool)?
+    var cohereModelAvailabilityForTesting: (@MainActor (CohereTranscribeModel) async throws -> Bool)?
 #endif
 
     func useCohereMode() {
@@ -899,10 +919,11 @@ final class TranslationSessionStore {
                 let installed = try await self.isCohereModelAvailable(targetModel)
                 guard !Task.isCancelled else { return }
                 self.isCohereModelInstalled = installed
+                if installed { self.cohereModelMessage = nil }
             } catch {
-                if !Task.isCancelled {
-                    self.cohereModelMessage = error.localizedDescription
-                }
+                guard !Task.isCancelled else { return }
+                self.isCohereModelInstalled = false
+                self.cohereModelMessage = error.localizedDescription
             }
         }
     }
@@ -910,7 +931,7 @@ final class TranslationSessionStore {
     private func isCohereModelAvailable(_ model: CohereTranscribeModel) async throws -> Bool {
 #if DEBUG
         if let cohereModelAvailabilityForTesting {
-            return await cohereModelAvailabilityForTesting(model)
+            return try await cohereModelAvailabilityForTesting(model)
         }
 #endif
         let store = await CohereTranscribeModelStore.shared(for: model)
@@ -1334,7 +1355,7 @@ final class TranslationSessionStore {
     var activeAppleCaptionProfile: AppleCaptionProfile? {
         guard canUseAppleFastCaptions else { return nil }
         if isUsingAppleFastCaptions { return .fast }
-        return appleTranslationQuality == .highQuality || !supportsAppleTranslationOptions ? .quality : nil
+        return appleTranslationQuality == .highQuality || !supportsAppleTranslationOptions ? .quality : .realtime
     }
 
     func selectAppleCaptionProfile(_ profile: AppleCaptionProfile) {
@@ -1344,7 +1365,11 @@ final class TranslationSessionStore {
             return
         }
         nextAppleCaptionProfile = nil
-        let quality = profile == .quality && supportsAppleTranslationOptions ? .highQuality : appleTranslationQuality
+        let quality: AppleTranslationQuality = switch profile {
+        case .realtime: .realtime
+        case .quality: supportsAppleTranslationOptions ? .highQuality : appleTranslationQuality
+        case .fast: appleTranslationQuality
+        }
         updateAppleCaptionPreferences(quality: quality, fast: profile == .fast)
     }
 
@@ -1523,6 +1548,12 @@ final class TranslationSessionStore {
     var toastMessage: String?
     var toastSequence = 0
     var floatingNoticeText: String?
+    var captionHistorySize = CaptionHistorySize.recent {
+        didSet {
+            guard !isRestoringSelectedSettings, !screenshotDemoEnabled, captionHistorySize != oldValue else { return }
+            settingsDefaults.set(captionHistorySize.rawValue, forKey: SettingsKey.captionHistorySize)
+        }
+    }
     var lines: [CaptionLine] = []
     var savedTranscripts: [SavedTranscript] = []
     @ObservationIgnored private var isTranscriptLibraryPresented = false
@@ -1536,7 +1567,8 @@ final class TranslationSessionStore {
     private(set) var latestAudioLevel: Float?
     @ObservationIgnored private var lastAudioLevelUpdateUptime: TimeInterval = 0
     @ObservationIgnored private var lineIndexByID: [UUID: Int] = [:]
-    @ObservationIgnored private var diagnosticsSessionID = UUID()
+    let captionTiming = LiveCaptionTiming()
+    @ObservationIgnored private(set) var diagnosticsSessionID = UUID()
     var modelAvailabilityByModelID = Dictionary(
         uniqueKeysWithValues: IntelligenceModel.allCases.map {
             ($0.id, ModelAvailability.checking(for: $0))
@@ -1572,6 +1604,7 @@ final class TranslationSessionStore {
     )?
     private let transcriptsDirectoryOverride: URL?
     private let settingsDefaults: UserDefaults
+    private let screenshotDemoEnabled: Bool
     @ObservationIgnored private var audioSampleCount = 0
     private var lastRecognizedText = ""
     private var lastRecognizedWasFinal = false
@@ -1644,6 +1677,7 @@ final class TranslationSessionStore {
     private var pendingParagraphBreakBeforePartial = false
     private(set) var isFloatingCaptionPresentationActive = false
     private(set) var floatingCaptionHistory = FloatingCaptionHistory()
+    @ObservationIgnored private var floatingAppleCaptionOrder = FloatingAppleCaptionOrder()
     private var floatingRecognitionIdentity: FloatingCaptionIdentity?
     private var floatingPresentedSourceIdentity: FloatingCaptionIdentity?
     private var floatingQueuedSourceIdentity: FloatingCaptionIdentity?
@@ -1844,6 +1878,7 @@ final class TranslationSessionStore {
         self.modelAssetDownloader = modelAssetDownloader
         self.translationSessionPreparer = translationSessionPreparer
         self.settingsDefaults = settingsDefaults
+        self.screenshotDemoEnabled = screenshotDemoEnabled
         // 데모의 열기·수정·삭제도 일반 보관함과 같은 파일 경로 선택을 거친다.
         self.transcriptsDirectoryOverride = screenshotDemoEnabled
             ? FileManager.default.temporaryDirectory.appendingPathComponent("AirTranslate-Demo-\(UUID().uuidString)", isDirectory: true)
@@ -1879,22 +1914,33 @@ final class TranslationSessionStore {
     private func loadProductHuntScreenshotDemo() {
         let now = Date()
         hasOpenAIAPIKey = false
-        lines = [
-            CaptionLine(
-                sourceText: "The speaker is explaining how the product roadmap changes when customers need live translation during meetings.",
-                translatedText: "The speaker is explaining how the product roadmap changes when customers need live translation during meetings.",
-                translatedSourceText: "The speaker is explaining how the product roadmap changes when customers need live translation during meetings.",
-                createdAt: now.addingTimeInterval(-12),
-                isFinal: true
-            ),
-            CaptionLine(
-                sourceText: "AirTranslate keeps captions visible while you watch a lecture, interview, stream, or video on your Mac.",
-                translatedText: "AirTranslate keeps captions visible while you watch a lecture, interview, stream, or video on your Mac.",
-                translatedSourceText: "AirTranslate keeps captions visible while you watch a lecture, interview, stream, or video on your Mac.",
-                createdAt: now,
-                isFinal: true
-            ),
+        let examples = [
+            ("Welcome to our weekly product meeting.", "주간 제품 회의에 오신 걸 환영합니다."),
+            ("We have two updates from the research team.", "리서치팀에서 두 가지 소식을 전해 왔습니다."),
+            ("The first one is about remote interviews.", "첫 번째는 원격 인터뷰에 관한 내용입니다."),
+            ("We spoke with twelve people last week.", "지난주에 열두 분을 인터뷰했습니다."),
+            ("They often watch presentations in a second language.", "참여자들은 외국어로 진행되는 발표를 자주 봅니다."),
+            ("Several people wanted to review a name or a number.", "이름이나 숫자를 다시 확인하고 싶다는 분이 많았습니다."),
+            ("They also wanted to keep the speaker in view.", "발표자의 모습도 계속 보고 싶다고 했습니다."),
+            ("Let’s look at a short example together.", "짧은 예시를 함께 보겠습니다."),
+            ("The original sentence stays above the translation.", "원문은 번역문 위에 표시됩니다."),
+            ("You can scroll back while the speaker continues.", "발표가 진행되는 동안 이전 자막을 읽을 수 있습니다."),
+            ("We can return to the latest sentence at any time.", "언제든 최신 문장으로 돌아올 수 있습니다."),
+            ("Next, we’ll take a look at saved transcripts.", "다음으로 저장된 기록을 살펴보겠습니다."),
+            ("The speaker is explaining how live translation fits into the product roadmap.", "발표자가 실시간 번역을 제품 계획에 어떻게 반영할지 설명하고 있습니다."),
+            ("AirTranslate keeps captions visible while you watch a lecture, interview, stream, or video on your Mac.", "AirTranslate는 Mac에서 강의, 인터뷰, 방송이나 영상을 볼 때 자막을 계속 표시합니다.")
         ]
+        let bilingual = sourceLanguage == .english && targetLanguage == .korean && !isTranscribeOnlyMode
+        let rows = bilingual ? examples[...] : examples.suffix(2)
+        lines = rows.enumerated().map { index, pair in
+            CaptionLine(
+                sourceText: pair.0,
+                translatedText: bilingual ? pair.1 : pair.0,
+                translatedSourceText: pair.0,
+                createdAt: now.addingTimeInterval(-Double(rows.count - 1 - index) * 6),
+                isFinal: true
+            )
+        }
         rebuildLineIndex()
 
         guard let example = lines.last else { return }
@@ -2548,22 +2594,27 @@ final class TranslationSessionStore {
     }
 
     func startReadinessAssessment() -> StartReadinessAssessment {
-        if isUsingHyMT, !isHyMTModelInstalled || isHyMTModelChecking || isHyMTModelDownloading {
+        engineReadiness(for: ProcessingEngine.current(for: self))
+    }
+
+    // 엔진을 실제로 전환하지 않고 선택 직후의 기본 출력 모드로 준비 상태를 평가한다.
+    func engineReadiness(for engine: ProcessingEngine, usePreset: Bool = false) -> StartReadinessAssessment {
+        if engine == .hyMT, !isHyMTModelInstalled || isHyMTModelChecking || isHyMTModelDownloading {
             return .init(issue: .hyMTModelMissing)
         }
-        if isUsingCohere, !isCohereModelInstalled || isCohereModelChecking || isCohereModelDownloading {
+        if engine == .cohere, !isCohereModelInstalled || isCohereModelChecking || isCohereModelDownloading {
             return .init(issue: .cohereModelMissing)
         }
-        if isUsingQwenTranslation, !hasQwenConfiguration {
+        if engine == .qwen, !hasQwenConfiguration {
             return .init(issue: .qwenConfigurationMissing)
         }
-        if isUsingGrokSTT {
+        if engine == .grok {
             if !hasGrokAPIKey { return .init(issue: .grokAPIKeyMissing) }
-            if !isGrokSourceAutoDetectionEnabled, GrokTranscriptionModel.languageCode(for: sourceLanguage) == nil {
+            if !isGrokSourceAutoDetectionEnabled, GrokTranscriptionModel.languageCode(for: standardSourceLanguage) == nil {
                 return .init(issue: .grokLanguageUnsupported)
             }
         }
-        if isUsingNariSTT {
+        if engine == .nari {
             if nariTranscriptionModel.isLegacyFreeEndpoint {
                 return StartReadinessAssessment(issue: .nariLegacyFreeModelSelected)
             }
@@ -2571,22 +2622,80 @@ final class TranslationSessionStore {
                 return StartReadinessAssessment(issue: .nariAPIKeyMissing)
             }
             if !isNariSourceAutoDetectionEnabled,
-               NariTranscriptionModel.languageCode(for: sourceLanguage) == nil {
+               NariTranscriptionModel.languageCode(for: standardSourceLanguage) == nil {
                 return StartReadinessAssessment(issue: .nariLanguageUnsupported)
             }
         }
-        if isUsingAzureMAI, !hasAzureSpeechAPIKey || !hasAzureConfiguration {
+        if engine == .azure, !hasAzureSpeechAPIKey || !hasAzureConfiguration {
             return StartReadinessAssessment(issue: .azureConfigurationMissing)
         }
+        let localModel: IntelligenceModel?
+        if engine == ProcessingEngine.current(for: self), !usePreset {
+            localModel = requiredLocalModelForStart
+        } else {
+            localModel = switch engine {
+            case .apple: .appleSystem
+            case .hyMT: .appleSpeechOnly
+            case .cohere, .azure, .meta: .appleOnDevice
+            case .openAI, .gemini, .qwen, .grok, .nari: nil
+            }
+        }
         return StartReadinessPolicy.assess(
-            requiresOpenAIAPIKey: isUsingOpenAIRealtime,
+            requiresOpenAIAPIKey: engine == .openAI,
             hasOpenAIAPIKey: hasOpenAIAPIKey,
-            requiresGeminiAPIKey: isUsingGemini,
+            requiresGeminiAPIKey: engine == .gemini,
             hasGeminiAPIKey: hasGeminiAPIKey,
-            requiresMetaAPIKey: isUsingMetaScribe,
+            requiresMetaAPIKey: engine == .meta,
             hasMetaAPIKey: hasMetaAPIKey,
-            requiredLocalModelAvailability: requiredLocalModelForStart.map { modelAvailability(for: $0) }
+            requiredLocalModelAvailability: localModel.map { model in
+                if engine == ProcessingEngine.current(for: self), !usePreset {
+                    return modelAvailability(for: model)
+                }
+                let pair = readinessPair(for: engine)
+                if pair == activeReadinessPair { return modelAvailability(for: model) }
+                return alternateAvailability[pair]?[model.id] ?? .checking(for: model)
+            }
         )
+    }
+
+    struct ReadinessPair: Hashable {
+        let source: LanguageOption
+        let target: LanguageOption
+        let quality: AppleTranslationQuality
+    }
+
+    private var alternateAvailability: [ReadinessPair: [String: ModelAvailability]] = [:]
+
+    private var activeReadinessPair: ReadinessPair {
+        ReadinessPair(source: sourceLanguage, target: targetLanguage, quality: appleTranslationOptions.effectiveQuality)
+    }
+
+    private func readinessPair(for engine: ProcessingEngine) -> ReadinessPair {
+        let source = engine == .cohere ? storedCohereSourceLanguage ?? standardSourceLanguage : standardSourceLanguage
+        var target = targetLanguage
+        if engine == .cohere, !isCohereSourceAutoDetectionEnabled, source == target {
+            target = fallbackTargetLanguage(excluding: source, preferred: .korean)
+        }
+        let quality = engine == .apple && appleFastCaptionsEnabled ? AppleTranslationQuality.realtime : appleTranslationQuality
+        return ReadinessPair(source: source, target: target, quality: AppleTranslationOptions(quality: quality).effectiveQuality)
+    }
+
+    // Cohere의 개별 언어와 Apple 빠른 자막의 품질이 다를 때만 대기 화면에서 추가로 확인한다.
+    var alternateReadinessPairs: Set<ReadinessPair> {
+        guard !isRunning, !isStarting else { return [] }
+        let pairs: Set<ReadinessPair> = [readinessPair(for: .apple), readinessPair(for: .cohere), readinessPair(for: .meta)]
+        return pairs.subtracting([activeReadinessPair])
+    }
+
+    func refreshAlternateReadiness() async {
+        let pairs = alternateReadinessPairs
+        alternateAvailability = [:]
+        for pair in pairs {
+            guard !Task.isCancelled, !isRunning, !isStarting else { return }
+            let result = await fetchModelAvailability(source: pair.source, target: pair.target, quality: pair.quality)
+            guard !Task.isCancelled, alternateReadinessPairs == pairs else { return }
+            alternateAvailability[pair] = result
+        }
     }
 
     private var requiredLocalModelForStart: IntelligenceModel? {
@@ -2611,7 +2720,7 @@ final class TranslationSessionStore {
         return selectedModel
     }
 
-    private func statusMessage(for readiness: StartReadinessAssessment) -> String {
+    func statusMessage(for readiness: StartReadinessAssessment) -> String {
         switch readiness.issue {
         case nil:
             return AppText.ready
@@ -2624,7 +2733,7 @@ final class TranslationSessionStore {
         case .metaAPIKeyMissing:
             return AppText.metaAPIKeyMissing
         case .qwenConfigurationMissing:
-            return QwenCopy.configurationRequired(for: qwenTranslationModel)
+            return QwenCopy.configurationRequired(for: isUsingQwenTranslation ? qwenTranslationModel : preferredQwenModel)
         case .grokAPIKeyMissing:
             return GrokCopy.configurationRequired
         case .grokLanguageUnsupported:
@@ -2634,8 +2743,12 @@ final class TranslationSessionStore {
         case .nariLanguageUnsupported:
             return NariCopy.languageUnsupported
         case .hyMTModelMissing:
+            if isHyMTModelChecking { return HyMTCopy.checking }
+            if isHyMTModelDownloading { return AppText.modelStatusDownloading }
             return HyMTCopy.required
         case .cohereModelMissing:
+            if isCohereModelChecking { return CohereCopy.checking }
+            if isCohereModelDownloading { return CohereCopy.downloading }
             return CohereCopy.required
         case .nariLegacyFreeModelSelected:
             return NariCopy.legacyFreeModelEnded
@@ -2668,6 +2781,8 @@ final class TranslationSessionStore {
 
     func pause() {
         guard captureControlState.canPause else { return }
+        captionTiming.pause()
+        if coherePreviewPrefix != nil { discardCoherePreview() }
 
         if isUsingQwenTranslation {
             pauseQwenCapture()
@@ -3617,6 +3732,10 @@ final class TranslationSessionStore {
 
     var floatingTranslationText: String {
         guard isFloatingCaptionPresentationActive else { return "" }
+        // 임시 번역은 플로팅 자막의 확정 이력과 유지 시간에 영향을 주지 않는다.
+        if isUsingCohere, let line = lines.last, line.isTranslationPreview {
+            return floatingCaptionText(from: line.translatedText)
+        }
         let displaySourceText = floatingPresentedSourceText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !displaySourceText.isEmpty {
             let translatedText = floatingDisplayTranslationText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -3803,6 +3922,10 @@ final class TranslationSessionStore {
 
     var availableSavedTranscriptContentModes: [SavedTranscriptContentMode] {
         isTranscribeOnlyMode ? [.original] : SavedTranscriptContentMode.allCases
+    }
+
+    func searchTranscriptContents(_ query: String) async throws -> TranscriptSearch.Results {
+        try await TranscriptSearch.scan(savedTranscripts, in: transcriptsDirectoryURL, query: query)
     }
 
     var selectedSavedTranscript: SavedTranscript? {
@@ -4710,6 +4833,8 @@ final class TranslationSessionStore {
     private func refreshQwenCaptionLine() {
         let source = qwenSourceTranscript.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let translated = qwenTranslationTranscript.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !source.isEmpty { captionTiming.markSource() }
+        if !translated.isEmpty { captionTiming.markTranslation() }
         // 빈 final이 이전 부분 결과를 철회하면 화면과 저장 대기도 갱신한다.
         if isFloatingCaptionPresentationActive {
             if source.isEmpty {
@@ -4742,7 +4867,8 @@ final class TranslationSessionStore {
             let line = lines[index]
             lines[index] = CaptionLine(id: line.id, sourceText: source, translatedText: translated,
                 translatedSourceText: source, createdAt: line.createdAt, isFinal: final,
-                revision: line.revision + 1, usesLongSessionDisplay: usesLongSessionMode)
+                revision: line.revision + 1, usesLongSessionDisplay: usesLongSessionMode,
+                reusingDisplayFrom: line)
         } else {
             let line = CaptionLine(sourceText: source, translatedText: translated,
                 translatedSourceText: source, createdAt: Date(), isFinal: final, revision: 1,
@@ -4992,11 +5118,13 @@ final class TranslationSessionStore {
         if clearsVisibleLines { nariSavedTranscriptText = "" }
         if clearsVisibleLines { azureSavedTranscriptText = "" }
         if clearsVisibleLines {
+            cancelCoherePreviewTranslation()
             cohereSavedTranscriptText = ""
             coherePreviewLineID = nil
         }
         if clearsVisibleLines {
             diagnosticsSessionID = UUID()
+            captionTiming.reset()
         }
         azurePartialLineID = nil
         audioSampleCount = 0
@@ -5216,6 +5344,9 @@ final class TranslationSessionStore {
         defer { isRestoringSelectedSettings = false }
 
         let defaults = settingsDefaults
+        if let size = defaults.object(forKey: SettingsKey.captionHistorySize) as? Int {
+            captionHistorySize = CaptionHistorySize(rawValue: size) ?? .recent
+        }
         storedHyMTTerminologyText = String((defaults.string(forKey: "hyMTTerminologyText") ?? "").prefix(4_000))
         if let sourceLanguageID = defaults.string(forKey: SettingsKey.sourceLanguageID),
            let language = LanguageOption.supported.first(where: { $0.id == sourceLanguageID }) {
@@ -5374,6 +5505,7 @@ final class TranslationSessionStore {
             .flatMap(CohereTranscribeModel.init(rawValue:)) ?? .transcribe2Nano
         cohereTranscriptMode = defaults.string(forKey: SettingsKey.cohereTranscriptMode)
             .flatMap(CohereTranscriptMode.init(rawValue:)) ?? .clean
+        storedCoherePreviewTranslationEnabled = defaults.bool(forKey: SettingsKey.coherePreviewTranslationEnabled)
         storedCohereCaptionPacing = defaults.string(forKey: SettingsKey.cohereCaptionPacing)
             .flatMap(CohereCaptionPacing.init(rawValue:)) ?? .modelDefault
         if let languageID = defaults.string(forKey: SettingsKey.cohereSourceLanguageID) {
@@ -5474,6 +5606,8 @@ final class TranslationSessionStore {
             refreshModelAvailability()
         }
 
+        // 데모에서 시험한 설정은 사용자가 쓰던 기본값에 반영하지 않는다.
+        guard !screenshotDemoEnabled else { return }
         let defaults = settingsDefaults
         defaults.set(standardSourceLanguage.id, forKey: SettingsKey.sourceLanguageID)
         defaults.set(targetLanguage.id, forKey: SettingsKey.targetLanguageID)
@@ -5490,6 +5624,7 @@ final class TranslationSessionStore {
         defaults.set(cohereTranscribeModel.rawValue, forKey: SettingsKey.cohereTranscribeModel)
         defaults.set(cohereTranscriptMode.rawValue, forKey: SettingsKey.cohereTranscriptMode)
         defaults.set(cohereCaptionPacing.rawValue, forKey: SettingsKey.cohereCaptionPacing)
+        defaults.set(coherePreviewTranslationEnabled, forKey: SettingsKey.coherePreviewTranslationEnabled)
         defaults.set(storedCohereSourceLanguage?.id, forKey: SettingsKey.cohereSourceLanguageID)
         defaults.set(isCohereSourceAutoDetectionEnabled, forKey: SettingsKey.cohereSourceAutoDetectionEnabled)
         defaults.set(isUsingAzureMAI, forKey: "azureMAIEnabled")
@@ -6704,6 +6839,7 @@ final class TranslationSessionStore {
         floatingHistoryExpiryTask = nil
         floatingHistoryScheduledExpiry = nil
         floatingCaptionHistory = FloatingCaptionHistory()
+        floatingAppleCaptionOrder = FloatingAppleCaptionOrder()
         guard seedsCurrent, isFloatingCaptionPresentationActive, !isPreviewingFloatingCaptions else { return }
         let now = Date()
         floatingCaptionHistory.presentSource(floatingPresentedSourceText, identity: floatingPresentedSourceIdentity, keepsHistory: false, now: now)
@@ -6719,11 +6855,17 @@ final class TranslationSessionStore {
         scheduleFloatingHistoryExpiryIfNeeded()
     }
 
-    private func recordFloatingTranslationHistory() {
+    private func recordFloatingTranslationHistory(earlierAppleFinal: Bool = false) {
         guard isFloatingCaptionPresentationActive, !isPreviewingFloatingCaptions else { return }
+        floatingAppleCaptionOrder.didDisplay(floatingDisplayTranslationIdentity, latest: floatingRecognitionIdentity)
+        let now = Date()
+        let fitsOneLine = earlierAppleFinal && floatingCaptionHistoryLayout.historyLines >= 2
+            && !floatingDisplayTranslationText.contains("\n")
+            && floatingCaptionText(from: floatingDisplayTranslationText) == floatingDisplayTranslationText
         floatingCaptionHistory.presentTranslation(
             floatingDisplayTranslationText, identity: floatingDisplayTranslationIdentity,
-            keepsHistory: floatingCaptionDisplayMode != .original, now: Date()
+            keepsHistory: floatingCaptionDisplayMode != .original, now: now,
+            keepLineUntil: fitsOneLine ? now.addingTimeInterval(floatingStabilityProfile.minimumDwell) : nil
         )
         scheduleFloatingHistoryExpiryIfNeeded()
     }
@@ -6880,7 +7022,12 @@ final class TranslationSessionStore {
 
         let normalizedCandidate = normalizedTranscriptForComparison(candidate)
         let normalizedPresented = normalizedTranscriptForComparison(floatingPresentedSourceText)
-        guard normalizedCandidate != normalizedPresented || identity != floatingPresentedSourceIdentity else { return }
+        if normalizedCandidate == normalizedPresented, identity == floatingPresentedSourceIdentity {
+            // 잠깐 들어온 교정이 철회되면 대기 중이던 문장이 나중에 다시 나타나지 않게 한다.
+            guard !floatingQueuedSourceText.isEmpty || candidate != floatingPresentedSourceText else { return }
+            presentFloatingSourceText(candidate, resetsDwell: false, identity: identity, lineID: currentLineID)
+            return
+        }
 
         if isWholeTextPrefix(normalizedPresented, of: normalizedCandidate) {
             // Extensions keep the already-read text in place, so they can render
@@ -6965,6 +7112,9 @@ final class TranslationSessionStore {
         let normalizedText = normalizedTranscriptForComparison(text)
         let normalizedPresented = normalizedTranscriptForComparison(floatingPresentedSourceText)
         let unreadLength = max(0, normalizedText.count - commonPrefixLength(normalizedPresented, normalizedText))
+        if identity != floatingPresentedSourceIdentity, !isPreviewingFloatingCaptions, floatingCaptionDisplayMode != .original {
+            finishQueuedAppleTranslation(before: identity)
+        }
         floatingPresentedSourceText = text
         floatingPresentedSourceIdentity = identity
         floatingQueuedSourceText = ""
@@ -6980,7 +7130,20 @@ final class TranslationSessionStore {
         promoteQueuedFloatingTranslationIfPossible()
         if isFloatingTranslationDisplayStale {
             scheduleFloatingTranslationHoldExpiry()
+        } else if floatingTranslationHoldTask != nil {
+            floatingTranslationHoldTask?.cancel()
+            floatingTranslationHoldTask = nil
         }
+    }
+
+    // 아직 읽고 있는 대사의 교정과 다음 대사의 번역은 전환 시점이 다르다.
+    private var translationWaitsForNextSource: Bool {
+        guard !floatingQueuedSourceText.isEmpty, !floatingQueuedTranslationText.isEmpty else { return false }
+        return shouldUpdateQueuedFloatingTranslationDisplay(
+            for: floatingQueuedTranslationSourceText, identity: floatingQueuedTranslationIdentity
+        ) && !shouldUpdateFloatingTranslationDisplay(
+            for: floatingQueuedTranslationSourceText, identity: floatingQueuedTranslationIdentity
+        )
     }
 
     private func scheduleFloatingPresentationAdvance() {
@@ -6992,7 +7155,7 @@ final class TranslationSessionStore {
         if !floatingQueuedSourceText.isEmpty {
             remaining = min(remaining, floatingCaptionDwellDuration() - now.timeIntervalSince(floatingPresentedAt))
         }
-        if !floatingQueuedTranslationText.isEmpty {
+        if !floatingQueuedTranslationText.isEmpty, !translationWaitsForNextSource {
             remaining = min(
                 remaining,
                 floatingTranslationDwellDuration() - now.timeIntervalSince(floatingTranslationPresentedAt)
@@ -7001,9 +7164,9 @@ final class TranslationSessionStore {
         if remaining == .greatestFiniteMagnitude {
             remaining = 0.05
         }
-        let delayMilliseconds = max(50, Int((max(0.05, remaining) * 1_000).rounded(.up)))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(max(0.05, remaining)))
         floatingPresentationTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(delayMilliseconds))
+            try? await Task.sleep(until: deadline, clock: .continuous)
             guard !Task.isCancelled, isFloatingCaptionPresentationActive else { return }
             promoteQueuedFloatingPresentationIfReady()
         }
@@ -7642,16 +7805,23 @@ final class TranslationSessionStore {
     }
 
     private func hyMTTranslationOptions(source: LanguageOption, target: LanguageOption, currentText: String) -> HyMTTranslationOptions {
+        guard isUsingHyMT else { return HyMTTranslationOptions() }
+        let terminology = HyMTTranslationOptions.parseTerminology(hyMTTerminologyText)
+        guard !completedHyMTTranslations.isEmpty else { return HyMTTranslationOptions(terminology: terminology) }
+
+        // 최근에 완료된 두 문장만 찾고, 모델에는 원래 발화 순서로 전달한다.
         let currentLineID = activeTranslationRequest?.request.line.id
-        let previous = lines.compactMap { line -> String? in
+        var recent: [String] = []
+        for line in lines.reversed() {
             guard line.id != currentLineID, line.isFinal, line.sourceText != currentText,
                   let completed = completedHyMTTranslations[line.id],
                   completed.sourceText == line.sourceText,
-                  completed.sourceLanguageID == source.id, completed.targetLanguageID == target.id else { return nil }
-            return completed.sourceText
-        }.suffix(2).joined(separator: "\n")
-        return HyMTTranslationOptions(terminology: HyMTTranslationOptions.parseTerminology(hyMTTerminologyText),
-                                      context: String(previous.suffix(800)))
+                  completed.sourceLanguageID == source.id, completed.targetLanguageID == target.id else { continue }
+            recent.append(completed.sourceText)
+            if recent.count == 2 { break }
+        }
+        let context = recent.reversed().joined(separator: "\n")
+        return HyMTTranslationOptions(terminology: terminology, context: String(context.suffix(800)))
     }
 
     nonisolated static func translationSegmentGroups(from text: String, options: AppleTranslationOptions = .init()) -> [[String]] {
@@ -7740,8 +7910,8 @@ final class TranslationSessionStore {
         guard isRunning, !isPaused else { return }
         guard isUsingOpenAIRealtimeTranslation else { return }
 
-        guard text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted) != nil
-            || !realtimeTranslationSourceText.isEmpty else { return }
+        guard !realtimeTranslationSourceText.isEmpty
+            || text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted) != nil else { return }
 
         realtimeTranslationSourceText = accumulatedRealtimeText(
             current: realtimeTranslationSourceText,
@@ -7754,8 +7924,8 @@ final class TranslationSessionStore {
         guard isRunning, !isPaused else { return }
         guard isUsingOpenAIRealtimeTranslation else { return }
 
-        guard text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted) != nil
-            || !realtimeTranslationOnlyText.isEmpty else { return }
+        guard !realtimeTranslationOnlyText.isEmpty
+            || text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted) != nil else { return }
 
         realtimeTranslationOnlyText = accumulatedRealtimeText(
             current: realtimeTranslationOnlyText,
@@ -7768,6 +7938,8 @@ final class TranslationSessionStore {
         let inputText = realtimeTranslationSourceText.trimmingCharacters(in: .whitespacesAndNewlines)
         let translatedText = realtimeTranslationOnlyText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !inputText.isEmpty || !translatedText.isEmpty else { return }
+        if !inputText.isEmpty { captionTiming.markSource() }
+        if !translatedText.isEmpty { captionTiming.markTranslation() }
 
         lastRecognizedText = inputText.isEmpty ? translatedText : inputText
         lastRecognitionAt = Date()
@@ -7787,7 +7959,8 @@ final class TranslationSessionStore {
                 createdAt: existingLine.createdAt,
                 isFinal: false,
                 revision: existingLine.revision + 1,
-                usesLongSessionDisplay: usesLongSessionMode
+                usesLongSessionDisplay: usesLongSessionMode,
+                reusingDisplayFrom: existingLine
             )
         } else {
             let line = CaptionLine(
@@ -7821,8 +7994,8 @@ final class TranslationSessionStore {
     private func updateGeminiLiveInputTranscript(_ text: String) {
         guard isRunning, !isPaused else { return }
         guard isUsingGeminiTranslation else { return }
-        guard text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted) != nil
-            || !geminiLiveInputTranscriptText.isEmpty else { return }
+        guard !geminiLiveInputTranscriptText.isEmpty
+            || text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted) != nil else { return }
 
         geminiLiveInputTranscriptText = accumulatedRealtimeText(
             current: geminiLiveInputTranscriptText,
@@ -7834,8 +8007,8 @@ final class TranslationSessionStore {
     private func updateGeminiLiveOutputTranscript(_ text: String) {
         guard isRunning, !isPaused else { return }
         guard isUsingGeminiTranslation else { return }
-        guard text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted) != nil
-            || !geminiLiveOutputTranscriptText.isEmpty else { return }
+        guard !geminiLiveOutputTranscriptText.isEmpty
+            || text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted) != nil else { return }
 
         geminiLiveOutputTranscriptText = accumulatedRealtimeText(
             current: geminiLiveOutputTranscriptText,
@@ -8151,14 +8324,23 @@ final class TranslationSessionStore {
             }
             let existingIndex = coherePreviewLineID.flatMap { lineIndex(for: $0) }
             let previous = existingIndex.map { lines[$0] }
-            if !isFinal, trimmed == previous?.sourceText { return }
+            if let prefix = coherePreviewPrefix,
+               isFinal || !CohereTranslationPreview.matches(prefix, in: trimmed, language: sourceLanguage) {
+                cancelCoherePreviewTranslation()
+            }
+            if !isFinal, let previous, trimmed == previous.sourceText {
+                if coherePreviewTranslationEnabled {
+                    requestCoherePreviewTranslation(for: previous, previous: trimmed, generation: generation)
+                }
+                return
+            }
             let detectedLanguage = isFinal && isCohereSourceAutoDetectionEnabled
                 ? Self.detectLanguageOption(for: trimmed, candidates: CohereLanguage.languageOptions)
                 : nil
             let resolvedSource = isCohereSourceAutoDetectionEnabled ? detectedLanguage : sourceLanguage
             let translationText: String
             if !isFinal || isTranscribeOnlyMode {
-                translationText = ""
+                translationText = coherePreviewPrefix == nil ? "" : (previous?.translatedText ?? "")
             } else {
                 translationText = resolvedSource == nil ? CohereCopy.translationLanguageUnavailable : AppText.translating
             }
@@ -8168,6 +8350,7 @@ final class TranslationSessionStore {
                 translatedText: translationText,
                 createdAt: previous?.createdAt ?? Date(),
                 isFinal: isFinal,
+                isTranslationPreview: !isFinal && !translationText.isEmpty,
                 revision: (previous?.revision ?? 0) + 1,
                 usesLongSessionDisplay: usesLongSessionMode
             )
@@ -8183,7 +8366,12 @@ final class TranslationSessionStore {
                 sessionID: diagnosticsSessionID,
                 lineID: line.id
             )
-            guard isFinal else { return }
+            guard isFinal else {
+                if coherePreviewTranslationEnabled, let previous {
+                    requestCoherePreviewTranslation(for: line, previous: previous.sourceText, generation: generation)
+                }
+                return
+            }
             sourceLanguageByLineID[line.id] = resolvedSource
             cohereSavedTranscriptText = cohereSavedTranscriptText.isEmpty ? trimmed : cohereSavedTranscriptText + "\n" + trimmed
             stageTranscriptForSave(cohereSavedTranscriptText)
@@ -8193,7 +8381,63 @@ final class TranslationSessionStore {
         }
     }
 
+    private func requestCoherePreviewTranslation(for line: CaptionLine, previous: String, generation: UInt64) {
+        guard coherePreviewPrefix == nil, supportsCoherePreviewTranslation, isUsingAppleTextTranslation,
+              sourceLanguage != targetLanguage, translationTask == nil,
+              let prefix = CohereTranslationPreview.stablePrefix(
+                  previous: previous, current: line.sourceText, language: sourceLanguage
+              ) else { return }
+
+        // 별도 번역 세션을 사용한다. 확정 요청은 임시 번역을 기다리거나 결과를 재사용하지 않는다.
+        coherePreviewPrefix = prefix
+        let source = sourceLanguage
+        let target = targetLanguage
+        let options = appleTranslationOptions
+        let model = selectedModel
+        let previewTranslator = coherePreviewTranslator
+        let lineID = line.id
+        coherePreviewTranslationTask = Task(priority: .utility) { @MainActor [weak self] in
+            guard !Task.isCancelled else { return }
+            let translated: String
+            do {
+#if DEBUG
+                if let override = self?.cohereTranslationForTesting {
+                    translated = try await override(prefix)
+                } else {
+                    translated = try await previewTranslator.translate(prefix, source: source, target: target, model: model, options: options)
+                }
+#else
+                translated = try await previewTranslator.translate(prefix, source: source, target: target, model: model, options: options)
+#endif
+            } catch {
+                // 임시 번역 실패가 확정 전사와 번역을 중단하지 않게 한다.
+                return
+            }
+            guard !Task.isCancelled, !translated.isEmpty, translated != prefix,
+                  let self, self.pipelineLifecycle.acceptsSample(generation: generation),
+                  self.isRunning, !self.isPaused, !self.isFinishingCohere, self.isUsingCohere,
+                  self.sourceLanguage == source, self.targetLanguage == target,
+                  self.coherePreviewLineID == lineID, self.coherePreviewPrefix == prefix,
+                  let index = self.lineIndex(for: lineID), !self.lines[index].isFinal else { return }
+            let current = self.lines[index]
+            self.lines[index] = CaptionLine(
+                id: lineID, sourceText: current.sourceText, translatedText: translated,
+                createdAt: current.createdAt, isFinal: false, isTranslationPreview: true,
+                revision: current.revision + 1, usesLongSessionDisplay: self.usesLongSessionMode
+            )
+            self.captionTiming.markTranslation()
+            PipelineDiagnostics.record("cohere.preview.translation", sessionID: self.diagnosticsSessionID, lineID: lineID)
+        }
+    }
+
+    private func cancelCoherePreviewTranslation() {
+        coherePreviewTranslationTask?.cancel()
+        coherePreviewTranslationTask = nil
+        coherePreviewPrefix = nil
+    }
+
     private func discardCoherePreview() {
+        cancelCoherePreviewTranslation()
         guard let lineID = coherePreviewLineID else { return }
         coherePreviewLineID = nil
         removeLine(withID: lineID)
@@ -8276,6 +8520,8 @@ final class TranslationSessionStore {
         let inputText = geminiLiveInputTranscriptText.trimmingCharacters(in: .whitespacesAndNewlines)
         let outputText = geminiLiveOutputTranscriptText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !inputText.isEmpty || !outputText.isEmpty else { return }
+        if !inputText.isEmpty { captionTiming.markSource() }
+        if !outputText.isEmpty { captionTiming.markTranslation() }
 
         lastRecognizedText = inputText.isEmpty ? outputText : inputText
         lastRecognitionAt = Date()
@@ -8295,7 +8541,8 @@ final class TranslationSessionStore {
                 createdAt: existingLine.createdAt,
                 isFinal: false,
                 revision: existingLine.revision + 1,
-                usesLongSessionDisplay: usesLongSessionMode
+                usesLongSessionDisplay: usesLongSessionMode,
+                reusingDisplayFrom: existingLine
             )
             sourceLanguageByLineID[existingLine.id] = sourceLanguage
         } else {
@@ -8323,6 +8570,14 @@ final class TranslationSessionStore {
         }
     }
 
+    // 이미 대기하는 번역이나 읽어주기, 확정 후 교정이 있는 경우 기존 순서를 유지한다.
+    private var canStartShortAppleReply: Bool {
+        !appleFastCaptionsEnabled && appleTranslationQuality == .realtime
+            && !isDubbingEnabled && !isJevSelectionEnabled
+            && activeTranslationRequest == nil && latestTranslationRequest == nil
+            && orderedTranslationRequests.isEmpty && canUseAppleFastCaptions
+    }
+
     private func requestTranslationForAppleRecognition(
         for line: CaptionLine,
         source: LanguageOption,
@@ -8339,6 +8594,7 @@ final class TranslationSessionStore {
             lineID: line.id,
             metadata: metadata,
             now: Date(),
+            canStartShortReply: line.id == currentLineID && canStartShortAppleReply,
             state: &appleRecognitionTranslationState
         )
         handleAppleTranslationDecision(
@@ -8429,11 +8685,11 @@ final class TranslationSessionStore {
     ) {
         let segmentKey = metadata.segmentID
         appleSmallPartialFlushTasksBySegmentID[segmentKey]?.cancel()
-        let delay = max(0, dueAt.timeIntervalSince(Date()))
-        let delayMilliseconds = Int((delay * 1_000).rounded(.up))
+        // 화면 갱신으로 작업이 늦게 시작돼도 이미 지난 무음 구간을 다시 기다리지 않는다.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(max(0, dueAt.timeIntervalSinceNow)))
         appleSmallPartialFlushTasksBySegmentID[segmentKey] = Task { @MainActor [weak self] in
-            if delayMilliseconds > 0 {
-                try? await Task.sleep(for: .milliseconds(delayMilliseconds))
+            if ContinuousClock.now < deadline {
+                try? await Task.sleep(until: deadline, tolerance: .milliseconds(1), clock: .continuous)
             }
             guard let self, !Task.isCancelled else { return }
             self.appleSmallPartialFlushTasksBySegmentID.removeValue(forKey: segmentKey)
@@ -8475,12 +8731,21 @@ final class TranslationSessionStore {
         guard let metadata else {
             return
         }
-        if isFloatingCaptionPresentationActive {
-            floatingRecognitionIdentity = .appleSegment(metadata.segmentID)
-        }
-
         let trimmedSourceText = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedSourceText.isEmpty else { return }
+
+        if isFloatingCaptionPresentationActive {
+            let identity = FloatingCaptionIdentity.appleSegment(metadata.segmentID)
+            // 원문 교체를 유예한 사이에 두 발화가 들어와도 인식 순서는 보존한다.
+            if floatingRecognitionIdentity != identity, !isPreviewingFloatingCaptions,
+               floatingCaptionDisplayMode != .original, activeAppleCaptionProfile == .realtime {
+                floatingAppleCaptionOrder.advance(
+                    from: floatingRecognitionIdentity ?? floatingPresentedSourceIdentity, to: identity,
+                    window: floatingStabilityProfile.translationHoldTimeout
+                )
+            }
+            floatingRecognitionIdentity = identity
+        }
 
         if let currentLineID,
            let currentSegmentID = appleSpeechSegmentIDByLineID[currentLineID],
@@ -8732,6 +8997,7 @@ final class TranslationSessionStore {
                 }
                 let startedAt = ProcessInfo.processInfo.systemUptime
                 activeTranslationRequest?.startedAtUptime = startedAt
+                captionTiming.markQueue(start: startedAt, enqueued: request.enqueuedAtUptime)
                 recordTranslationEvent("translation.start", request: request, values: [
                     "queue_ms": max(0, (startedAt - request.enqueuedAtUptime) * 1_000)
                 ])
@@ -8796,7 +9062,9 @@ final class TranslationSessionStore {
     }
 
     private func supersedeActivePartialTranslation(with request: TranslationRequest) {
+        // 진행 중인 부분 번역에 같은 원문의 확정이 합쳐지면 요청 생성 당시의 상태만으로 취소할 수 없다.
         guard let active = activeTranslationRequest,
+              !active.hasCoalescedFinal,
               !active.request.line.isFinal,
               active.request.appleIdentity?.isFinal != true,
               active.request.generation == request.generation
@@ -9147,6 +9415,10 @@ final class TranslationSessionStore {
         if finalizesRequest, pendingTranslationSourceText == sourceText {
             pendingTranslationSourceText = ""
         }
+        // 같은 문구가 진행 중 결과로 먼저 왔어도 확정 순간에는 지나간 발화를 한 번만 보완한다.
+        let presentedEarlierFinal = isFloatingCaptionPresentationActive && finalizesRequest
+            && lines[index].isFinal && currentSourceText == sourceText
+            && presentEarlierAppleFinal(organizedTranslatedText, sourceText: sourceText, request: appleIdentity)
         if lines[index].translatedText == organizedTranslatedText,
            lines[index].translatedSourceText == sourceText {
             // 같은 progress/result로 화면과 저장 예약을 다시 만들지 않고 음성의 마지막 조각만 확정한다.
@@ -9172,6 +9444,7 @@ final class TranslationSessionStore {
             usesLongSessionDisplay: usesLongSessionMode
         )
 
+        if !organizedTranslatedText.isEmpty { captionTiming.markTranslation() }
         if let request {
             recordTranslationEvent("translation.apply", request: request)
             if activeTranslationRequest?.didApply == false {
@@ -9181,7 +9454,7 @@ final class TranslationSessionStore {
                 ])
             }
         }
-        if isFloatingCaptionPresentationActive {
+        if isFloatingCaptionPresentationActive && !presentedEarlierFinal {
             updateFloatingTranslationPresentation(
                 organizedTranslatedText,
                 sourceText: sourceText,
@@ -9190,6 +9463,24 @@ final class TranslationSessionStore {
             )
         }
         speakTranslatedDeltaIfNeeded(organizedTranslatedText, isFinal: finalizesRequest, appleLineID: appleIdentity?.lineID)
+    }
+
+    private func presentEarlierAppleFinal(
+        _ translation: String, sourceText: String, request: AppleTranslationRequestIdentity?
+    ) -> Bool {
+        guard let request, let segmentID = request.segmentID,
+              !translation.isEmpty, translation != AppText.translating,
+              !isPreviewingFloatingCaptions, floatingCaptionDisplayMode != .original,
+              floatingRecognitionIdentity != .appleSegment(segmentID),
+              activeAppleCaptionProfile == .realtime,
+              floatingAppleCaptionOrder.takeFinal(for: .appleSegment(segmentID)) else { return false }
+
+        setFloatingDisplayTranslation(
+            translation, sourceText: sourceText, resetsDwell: true,
+            identity: .appleSegment(segmentID), lineID: request.lineID, earlierAppleFinal: true
+        )
+        if isFloatingTranslationDisplayStale { scheduleFloatingTranslationHoldExpiry() }
+        return true
     }
 
     private func appleTranslationLineIdentity(for lineID: UUID) -> AppleTranslationLineIdentity? {
@@ -9299,12 +9590,32 @@ final class TranslationSessionStore {
         }
 
         if shouldUpdateQueuedFloatingTranslationDisplay(for: displaySourceText, identity: identity) {
+            finishQueuedAppleTranslation(before: identity)
             floatingQueuedTranslationText = displayTranslatedText
             floatingQueuedTranslationSourceText = displaySourceText
             floatingQueuedTranslationIdentity = identity
             floatingQueuedTranslationLineID = lineID
             scheduleFloatingPresentationAdvance()
         }
+    }
+
+    // 다음 대사가 자리를 넘겨받기 전에, 읽기 유예 중인 앞 대사의 완성본을 직전 자막에 남긴다.
+    private func finishQueuedAppleTranslation(before next: FloatingCaptionIdentity?) {
+        guard !floatingQueuedTranslationText.isEmpty, case .appleSegment = next,
+              let queued = floatingQueuedTranslationIdentity, case .appleSegment = queued,
+              queued != next, queued == floatingPresentedSourceIdentity,
+              let lineID = floatingQueuedTranslationLineID, let index = lineIndex(for: lineID),
+              lines[index].isFinal, lines[index].sourceText == floatingQueuedTranslationSourceText,
+              lines[index].translatedText == floatingQueuedTranslationText,
+              activeTranslationRequest?.request.line.id != lineID,
+              !unavailableTranslationLineIDs.contains(lineID),
+              !isPreviewingFloatingCaptions, floatingCaptionDisplayMode != .original,
+              activeAppleCaptionProfile == .realtime else { return }
+
+        setFloatingDisplayTranslation(
+            floatingQueuedTranslationText, sourceText: floatingQueuedTranslationSourceText,
+            resetsDwell: true, identity: queued, lineID: lineID, earlierAppleFinal: true
+        )
     }
 
     /// Decides whether a translation for the currently presented source may
@@ -9339,7 +9650,7 @@ final class TranslationSessionStore {
             floatingDisplayTranslationSourceText = sourceText
             floatingDisplayTranslationIdentity = identity
             recordFloatingTranslationHistory()
-            clearQueuedFloatingTranslation()
+            if !translationWaitsForNextSource { clearQueuedFloatingTranslation() }
             return
         }
 
@@ -9365,6 +9676,8 @@ final class TranslationSessionStore {
             return
         }
 
+        // 대기 중인 다음 원문과 번역을 앞 대사의 늦은 재번역으로 덮어쓰지 않는다.
+        guard !translationWaitsForNextSource else { return }
         floatingQueuedTranslationText = translatedText
         floatingQueuedTranslationSourceText = sourceText
         floatingQueuedTranslationIdentity = identity
@@ -9377,7 +9690,8 @@ final class TranslationSessionStore {
         sourceText: String,
         resetsDwell: Bool,
         identity: FloatingCaptionIdentity? = nil,
-        lineID: UUID? = nil
+        lineID: UUID? = nil,
+        earlierAppleFinal: Bool = false
     ) {
         guard isFloatingCaptionPresentationActive else { return }
         if PipelineDiagnostics.isEnabled {
@@ -9398,14 +9712,14 @@ final class TranslationSessionStore {
         floatingDisplayTranslationText = translatedText
         floatingDisplayTranslationSourceText = sourceText
         floatingDisplayTranslationIdentity = identity
-        recordFloatingTranslationHistory()
+        recordFloatingTranslationHistory(earlierAppleFinal: earlierAppleFinal)
         if resetsDwell {
             floatingTranslationPresentedAt = Date()
             floatingTranslationUnreadLength = unreadLength
         } else {
             floatingTranslationUnreadLength += unreadLength
         }
-        clearQueuedFloatingTranslation()
+        if !translationWaitsForNextSource { clearQueuedFloatingTranslation() }
         floatingTranslationHoldTask?.cancel()
         floatingTranslationHoldTask = nil
     }
@@ -9541,7 +9855,7 @@ final class TranslationSessionStore {
 
     private func primeDubbingBaselineToCurrentTranslation() {
         dubbingSpeechProgress.prime(
-            with: lines.last?.translatedText ?? "",
+            with: lines.last?.isTranslationPreview == true ? "" : (lines.last?.translatedText ?? ""),
             languageID: targetLanguage.id
         )
     }
@@ -9652,6 +9966,9 @@ final class TranslationSessionStore {
     private func appendLine(_ line: CaptionLine) {
         lineIndexByID[line.id] = lines.count
         lines.append(line)
+        if captionTiming.firstSource == nil, !line.sourceText.isEmpty, !isUsingProviderRealtimeTranslation {
+            captionTiming.markSource()
+        }
     }
 
     @discardableResult
@@ -9936,6 +10253,9 @@ extension TranslationSessionStore: SystemAudioCaptureDelegate {
 
     private func handleCapturedAudioLevel(count: Int, level: Float?, isSystemAudio: Bool) {
         audioSampleCount = count
+        if isRunning, !isPaused, captionTiming.firstAudio == nil {
+            captionTiming.receive(level: level)
+        }
         updateAudioLevelIfNeeded(level)
         if isSystemAudio, PipelineDiagnostics.isEnabled, let level, level >= -55 {
             PipelineDiagnostics.record(

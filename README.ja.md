@@ -25,12 +25,12 @@ AirTranslateはMacで再生中の音声を取り込み、ライブで文字起�
 
 ## ダウンロード
 
-現在の公開最新版: **v1.27.0**。
+最新リリース **v1.27.1** · [64秒の紹介動画を見る（英語・韓国語字幕付き）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [AirTranslate.dmgをダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.27.0.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.27.0/AirTranslate-1.27.0.zip)
+- [AirTranslate-1.27.1.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1.zip)
 - [AirTranslate.dmg.sha256をダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.27.0 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.0)
+- [AirTranslate 1.27.1 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.1)
 - [バージョン履歴を見る](Release/VERSION-HISTORY.md)
 
 オープンソースのDMGとZIPはad-hoc署名で、Appleの公証を受けていません。初回起動がブロックされた場合は[インストールガイド](docs/GETTING-STARTED.md)を確認してください。DMGのハッシュは次のように確認できます。
@@ -50,17 +50,22 @@ cat AirTranslate.dmg.sha256
 | :---: | :---: |
 | ![AirTranslate workspace](docs/assets/airtranslate-workspace.jpg) | ![AirTranslate Engine Hub](docs/assets/airtranslate-engine-hub.png) |
 
-AirTranslateは原文の文字起こしと翻訳文を1つのワークスペースに保ち、各アイコンにはホバーツールチップとVoiceOverラベルを備え、別のアプリの上にフローティング字幕を表示できます（スクリーンショットは韓国語UI）。
+AirTranslateは原文の文字起こしと翻訳文を1つのワークスペースに保ち、各アイコンにはホバーツールチップとVoiceOverラベルを備え、別のアプリの上にフローティング字幕を表示できます。
 
 ### アイコン一覧
 
 | 操作要素 | 意味 |
 | --- | --- |
-| ヘッダー状態アイコン・`✨ / ⚡` | 待機時の準備バッジ・Apple `品質優先 / 高速字幕` 切り替え |
+| Apple 字幕モード `∿ / ✨ / ⚡` | 波形アイコンで標準の**リアルタイム**に戻ります。高速字幕は短い区間で音声を認識します。品質優先は macOS 26.4 以降で利用できます。キャプチャ中の変更は次回から適用されます。 |
 | 中央の3アイコン準備カプセル | 権限・使用エンジン・フローティング字幕の状態（クリックで設定や切替） |
 | プリセットドック (`Apple · Cohere · Gemini 4 · Transcribe`) | 1行ワンクリックのワークフロー切り替え |
 | 下部コンソール (`▶`, `🔊 / 🎤`, `💬 / 〰`) | 開始/停止(`⌘↩`)、音声入力(`Mac音声 / マイク`)、出力(`翻訳 / 文字起こしのみ`) |
-| Engine Hub (`⊞ · ✓ · 🖥 · ☁️` フィルタ) | 実行可能なエンジンのみ抽出、準備状態アイコン・料金確認・APIキー設定(`🔑`) |
+| Engine Hub (`⊞ · ✓ · 🖥 · ☁️`) | **利用可能** ではモデルのインストール状況、対応言語、プロバイダー設定を確認します。状態アイコンで詳細、下部で分単価を確認し、`🔑` からキーを設定できます。 |
+| 上部の状態アイコン | プレビューを含む最初の原文と翻訳の表示時間、初回の翻訳待ち時間を確認します。未計測の値は — で示します。 |
+| 設定 → 権限 | 実行中のアプリを Finder で表示し、音声が届いているか確認します。 |
+| 設定 → 記録 | 1ページの発話数は標準の12件のほか、30件、60件、すべてから選べます。前の字幕を読んでから最新の字幕に戻れます。 |
+| ライブラリ | 独立したウインドウの幅を狭めると編集欄が縦に並びます。**本文を含む** をオンにして保存済みの原文と訳文を検索し、選択した記録内で ⌘G を押すと次の一致箇所に移ります。 |
+| フローティング字幕 | 映画を見るときは **翻訳** で訳文だけを、**原文 + 翻訳** で両方を表示できます。字幕の安定化を **標準** にすると、次の翻訳を待つ間も字幕が残ります。Apple のリアルタイムモードでは、スペースがあれば短い台詞が新しい字幕の上に2行まで残ります。 |
 
 ## 3ステップで開始
 
@@ -73,7 +78,7 @@ API連携エンジンは、**Settings > API Keys**でキーを設定すると利
 ## 主な機能
 
 - ScreenCaptureKitによるシステムオーディオ取り込みと、内蔵、Bluetooth、AirPodsマイク入力。
-- ローカル優先の標準経路であるApple Speech文字起こしとApple Translation翻訳（Apple Modeで**品質優先 / 高速字幕**の切り替えに対応）。
+- Apple Mode は Apple Speech と Apple Translation を使用します。メイン画面で**リアルタイム**、**品質優先**、**高速字幕**を選べます。
 - APIキー不要で同梱の`llama.cpp`ランタイムによりApple Speech字幕を端末内で翻訳する任意のローカル**Hy-MT2 1.8B**翻訳（設定 > 一般からモデルをダウンロード）。
 - 翻訳なしで原文字幕だけを見る文字起こし専用モード。
 - フローティング字幕、保存済み記録ライブラリ、任意の翻訳音声、ワンクリック言語入れ替え。
@@ -87,10 +92,10 @@ API連携エンジンは、**Settings > API Keys**でキーを設定すると利
 
 | エンジン | 役割 | 必要なもの |
 | --- | --- | --- |
-| Apple Mode | 標準のローカル優先文字起こしと翻訳（**品質優先 / 高速字幕**の切り替え対応）です。 | なし |
-| Cohere Transcribe 2.0 (ローカル) | ライブ音声とローカルファイルを14言語で文字起こしします。ライブ入力言語は自動検出または手動で指定できます。高速字幕と確定字幕のみを選べ、ファイルのClean・Verbatimは個別に設定できます。ライブ字幕はAppleのオンデバイス翻訳に対応します。 | 設定 > 一般でモデルをダウンロード（APIキー不要）。[モデルとファイルのガイド](docs/cohere-transcribe-2.md) |
+| Apple Mode | デバイス上で文字起こしと翻訳を行います。標準はリアルタイムです。入力言語は手動で指定します。 | なし |
+| Cohere Transcribe 2.0 (ローカル) | ライブ音声とローカルファイルを14言語で文字起こしします。ライブ入力言語は自動検出または手動で指定できます。高速字幕と確定字幕のみを選べ、ファイルのClean・Verbatimは個別に設定できます。ライブ字幕はAppleのオンデバイス翻訳に対応します。 入力言語を固定して高速字幕を使う場合、**仮訳** で安定した部分を先に訳せます。既定ではオフです。保存と読み上げには確定した訳文だけを使います。 | 設定 > 一般でモデルをダウンロード（APIキー不要）。[モデルとファイルのガイド](docs/cohere-transcribe-2.md) |
 | Hy-MT2 (ローカル) | 同梱の`llama.cpp`ランタイムでApple Speech字幕を端末内で翻訳します。 | 設定 > 一般でのモデルダウンロード（APIキー不要） |
-| OpenAI 音声 | 1つのプロバイダー内で翻訳または原文文字起こしを選びます。出力アイコンで `gpt-realtime-translate`・`gpt-live-transcribe` を切り替え、ツールチップでモデルと料金を確認できます。 | OpenAI |
+| OpenAI 音声 | 1つのプロバイダー内で翻訳または原文文字起こしを選びます。出力アイコンで `gpt-realtime-translate`・`gpt-live-transcribe` を切り替え、ツールチップでモデルと料金を確認できます。 既知の設定エラーでは、サーバーのメッセージ全文を表示せずに該当する設定項目を示します。 | OpenAI |
 | Gemini Live | Gemini 4 Live Translate によるリアルタイム音声翻訳（標準でリアルタイム話者音声複製、設定でプリセット音声を選択可能）、または音声言語を自動検出する原文文字起こしモデルを選択できます。 原文の文字起こしには `gemini-transcribe-live-1` と利用者自身の Gemini API キーが必要です。 | Gemini |
 | Meta Scribe | AirTranslate翻訳の前段にある、話者ラベル付き多言語文字起こしです。 | Meta |
 | Azure MAI | 5 秒 REST チャンクの MAI-Transcribe-2、または中間字幕付き MAI-Transcribe-2-Streaming と Apple 翻訳。 | リソースキーとエンドポイント。ストリーミングには Foundry デプロイ名も必要 |

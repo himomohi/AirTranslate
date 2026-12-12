@@ -21,7 +21,7 @@ private enum TranscriptLibraryFilter: String, CaseIterable, Identifiable {
 
 struct TranscriptLibraryView: View {
     @Bindable var session: TranslationSessionStore
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var draftEditorTextViews: [DraftEditorField: NSTextView] = [:]
     @State private var isDeleteSelectedConfirmationPresented = false
@@ -29,6 +29,24 @@ struct TranscriptLibraryView: View {
     @State private var isCopyFeedbackVisible = false
     @State private var copyFeedbackToken = 0
     @State private var searchQuery = ""
+    @State private var includesBody = false
+    @State private var searchResults = TranscriptSearch.Results()
+    @State private var completedQuery = ""
+    @State private var libraryRevision = 0
+    @State private var currentMatch: TranscriptSearch.Match?
+
+    private struct SearchRequest: Equatable {
+        let query: String
+        let revision: Int
+    }
+
+    private var bodyQuery: String {
+        includesBody ? searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) : ""
+    }
+    private var isSearching: Bool { !bodyQuery.isEmpty && completedQuery != bodyQuery }
+    private var excerpts: [String: String] {
+        !bodyQuery.isEmpty && completedQuery == bodyQuery ? searchResults.excerpts : [:]
+    }
     @State private var filter: TranscriptLibraryFilter = .all
 
     var body: some View {
@@ -85,8 +103,29 @@ struct TranscriptLibraryView: View {
         .onDisappear {
             session.setTranscriptLibraryPresented(false)
         }
-        .onChange(of: session.savedTranscripts.count) { _, _ in
+        .onChange(of: session.selectedSavedTranscriptID) { _, _ in currentMatch = nil }
+        .onChange(of: session.savedTranscripts) { _, _ in
             ensureSelection()
+            libraryRevision &+= 1
+        }
+        .task(id: SearchRequest(query: bodyQuery, revision: libraryRevision)) {
+            let query = bodyQuery
+            currentMatch = nil
+            searchResults = .init()
+            completedQuery = ""
+            guard !query.isEmpty else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(250))
+                let result = try await session.searchTranscriptContents(query)
+                try Task.checkCancellation()
+                guard query == bodyQuery else { return }
+                searchResults = result
+                completedQuery = query
+            } catch is CancellationError {
+                return
+            } catch {
+                session.transcriptLibraryError = error.localizedDescription
+            }
         }
     }
 
@@ -116,7 +155,7 @@ struct TranscriptLibraryView: View {
                 Spacer(minLength: 12)
 
                 Button(AppText.close) {
-                    dismiss()
+                    dismissWindow(id: AirTranslateWindowID.library)
                 }
                 .buttonStyle(.bordered)
                 .keyboardShortcut(.cancelAction)
@@ -128,10 +167,12 @@ struct TranscriptLibraryView: View {
                         .foregroundStyle(AirTranslateDesign.Palette.textTertiary)
                         .font(.system(size: 12, weight: .medium))
                     TextField(
-                        AppText.localized(english: "Search titles", korean: "기록 제목 검색", japanese: "記録のタイトルを検索", chineseSimplified: "搜索记录标题"),
+                        includesBody ? LibrarySearchCopy.searchAll : LibrarySearchCopy.searchTitles,
                         text: $searchQuery
                     )
                     .textFieldStyle(.plain)
+                    .accessibilityIdentifier("transcriptSearch")
+                    .onSubmit { revealNextMatch() }
                     .font(AirTranslateDesign.Typography.label)
                     if !searchQuery.isEmpty {
                         Button {
@@ -150,6 +191,10 @@ struct TranscriptLibraryView: View {
                 .background(AirTranslateDesign.Palette.raised, in: RoundedRectangle(cornerRadius: AirTranslateDesign.Radius.control, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: AirTranslateDesign.Radius.control, style: .continuous).strokeBorder(AirTranslateDesign.Palette.hairline) }
 
+                Toggle(LibrarySearchCopy.includeBody, isOn: $includesBody)
+                    .toggleStyle(.checkbox)
+                    .fixedSize()
+                    .accessibilityIdentifier("transcriptSearchIncludesBody")
                 Picker(AppText.localized(english: "Filter transcripts", korean: "기록 필터", japanese: "記録を絞り込む", chineseSimplified: "筛选记录"), selection: $filter) {
                     ForEach(TranscriptLibraryFilter.allCases) { item in
                         Text(item.title).tag(item)
@@ -162,6 +207,11 @@ struct TranscriptLibraryView: View {
                 Spacer(minLength: 8)
             }
 
+            if !bodyQuery.isEmpty && !isSearching && searchResults.failedFiles > 0 {
+                Label(LibrarySearchCopy.incomplete, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: AirTranslateDesign.Spacing.sm) {
                     contentModeControl
@@ -249,7 +299,7 @@ struct TranscriptLibraryView: View {
         case .bilingual where !item.isOriginalAndTranslation, .sourceOnly where item.isOriginalAndTranslation:
             return false
         default:
-            return query.isEmpty || item.title.localizedCaseInsensitiveContains(query)
+            return query.isEmpty || item.title.localizedCaseInsensitiveContains(query) || excerpts[item.id] != nil
         }
     }
 
@@ -290,7 +340,10 @@ struct TranscriptLibraryView: View {
         } else {
             let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
             let results = session.savedTranscripts.filter { matches($0, query: query) }
-            if results.isEmpty {
+            if isSearching && results.isEmpty {
+                ProgressView(LibrarySearchCopy.searchAll)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if results.isEmpty {
                 ContentUnavailableView(
                     AppText.localized(english: "No matching transcripts", korean: "조건에 맞는 기록이 없습니다", japanese: "一致する記録がありません", chineseSimplified: "没有匹配的记录"),
                     systemImage: "magnifyingglass"
@@ -298,7 +351,7 @@ struct TranscriptLibraryView: View {
             } else {
                 HStack(spacing: 0) {
                     transcriptList(results)
-                        .frame(width: 260)
+                        .frame(minWidth: 200, idealWidth: 240, maxWidth: 260)
 
                     Rectangle()
                         .fill(AirTranslateDesign.Palette.hairline)
@@ -321,6 +374,7 @@ struct TranscriptLibraryView: View {
                     } label: {
                         TranscriptLibraryRow(
                             transcript: transcript,
+                            excerpt: excerpts[transcript.id],
                             isSelected: session.selectedSavedTranscriptID == transcript.id
                         )
                         .contentShape(RoundedRectangle(cornerRadius: AirTranslateDesign.controlRadius, style: .continuous))
@@ -345,6 +399,17 @@ struct TranscriptLibraryView: View {
                         .foregroundStyle(AirTranslateDesign.Palette.textPrimary)
 
                     Spacer(minLength: 0)
+
+                    if !bodyQuery.isEmpty {
+                        Button(action: revealNextMatch) {
+                            Image(systemName: "text.magnifyingglass")
+                        }
+                        .keyboardShortcut("g", modifiers: .command)
+                        .disabled(excerpts[selectedTranscript.id] == nil)
+                        .help(LibrarySearchCopy.nextMatch)
+                        .accessibilityLabel(LibrarySearchCopy.nextMatch)
+                        .accessibilityIdentifier("transcriptNextMatch")
+                    }
 
                     Button {
                         session.polishSelectedTranscriptDraftWithFoundationModel()
@@ -414,19 +479,17 @@ struct TranscriptLibraryView: View {
     @ViewBuilder
     private func draftEditor(for transcript: SavedTranscript) -> some View {
         if transcript.isOriginalAndTranslation {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 12) {
+            GeometryReader { geometry in
+                // 두 배치가 같은 편집기를 사용해 창 크기를 바꿔도 선택과 실행 취소를 유지한다.
+                let layout = geometry.size.width >= AirTranslateDesign.libraryEditorBreakpoint
+                    ? AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                    : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                layout {
                     sourceEditorPane
                     translationEditorPane
                 }
-                .frame(minWidth: AirTranslateDesign.libraryEditorBreakpoint)
-
-                VStack(alignment: .leading, spacing: 12) {
-                    sourceEditorPane
-                    translationEditorPane
-                }
+                .frame(width: geometry.size.width, height: geometry.size.height)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             draftEditorPane(
                 title: AppText.original,
@@ -484,6 +547,20 @@ struct TranscriptLibraryView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func revealNextMatch() {
+        guard let selected = visibleSelection, !bodyQuery.isEmpty else { return }
+        let fields: [DraftEditorField] = selected.isOriginalAndTranslation ? [.source, .translation] : [.source]
+        let views = fields.compactMap { draftEditorTextViews[$0] }
+        guard views.count == fields.count,
+              let match = TranscriptSearch.nextMatch(in: views.map(\.string), query: bodyQuery, after: currentMatch)
+        else { return }
+        currentMatch = match
+        let view = views[match.field]
+        view.window?.makeFirstResponder(view)
+        view.setSelectedRange(match.range)
+        view.scrollRangeToVisible(match.range)
     }
 
     private func writingToolsButton(for field: DraftEditorField) -> some View {
@@ -689,6 +766,7 @@ private struct WritingToolsTextEditor: NSViewRepresentable {
 
 private struct TranscriptLibraryRow: View {
     let transcript: SavedTranscript
+    let excerpt: String?
     let isSelected: Bool
 
     var body: some View {
@@ -702,6 +780,13 @@ private struct TranscriptLibraryRow: View {
                     .font(AirTranslateDesign.Typography.libraryRowTitle)
                     .lineLimit(2)
                     .foregroundStyle(AirTranslateDesign.Palette.textPrimary)
+
+                if let excerpt {
+                    Text(verbatim: excerpt)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
 
                 HStack(spacing: 5) {
                     if transcript.isOriginalAndTranslation {
@@ -723,4 +808,12 @@ private struct TranscriptLibraryRow: View {
             in: RoundedRectangle(cornerRadius: AirTranslateDesign.controlRadius, style: .continuous)
         )
     }
+}
+
+private enum LibrarySearchCopy {
+    static let searchTitles = AppText.localized(english: "Search titles", korean: "기록 제목 검색", japanese: "記録のタイトルを検索", chineseSimplified: "搜索记录标题")
+    static let searchAll = AppText.localized(english: "Search titles and text", korean: "제목·원문·번역 검색", japanese: "タイトルと本文を検索", chineseSimplified: "搜索标题和正文")
+    static let includeBody = AppText.localized(english: "Include text", korean: "본문 포함", japanese: "本文を含む", chineseSimplified: "包括正文")
+    static let nextMatch = AppText.localized(english: "Find next in this transcript", korean: "이 기록에서 다음 일치 문장 찾기", japanese: "この記録内で次を検索", chineseSimplified: "在此记录中查找下一处")
+    static let incomplete = AppText.localized(english: "Some files could not be searched.", korean: "일부 파일을 검색하지 못했습니다.", japanese: "一部のファイルを検索できませんでした。", chineseSimplified: "部分文件无法搜索。")
 }

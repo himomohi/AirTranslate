@@ -97,7 +97,7 @@ enum AirTranslateDesign {
     static let mainWindowMinimumHeight: CGFloat = 560
     static let settingsWindowMinimumWidth: CGFloat = 900
     static let settingsWindowMinimumHeight: CGFloat = 650
-    static let libraryMinimumWidth: CGFloat = 820
+    static let libraryMinimumWidth: CGFloat = 740
     static let libraryIdealWidth: CGFloat = 960
     static let libraryMinimumHeight: CGFloat = 520
     static let libraryIdealHeight: CGFloat = 620

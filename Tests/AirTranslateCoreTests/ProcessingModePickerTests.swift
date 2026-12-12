@@ -32,6 +32,55 @@ struct ProcessingModePickerTests {
         session.hasQwenAPIKey = enabled
     }
 
+    @Test func readyFilterChecksConfigurationWithoutChangingSelection() throws {
+        try withSession { session in
+            setKeys(session, enabled: true)
+            session.modelAvailabilityByModelID = [
+                IntelligenceModel.appleSystem.id: .init(state: .installed, detail: ""),
+                IntelligenceModel.appleOnDevice.id: .init(state: .downloadRequired, detail: "")
+            ]
+            #expect(session.engineReadiness(for: .apple).canStart)
+            #expect(session.engineReadiness(for: .meta).issue == .localAssetsDownloadRequired)
+            #expect(session.engineReadiness(for: .hyMT).issue == .hyMTModelMissing)
+            #expect(session.engineReadiness(for: .cohere).issue == .cohereModelMissing)
+            #expect(session.engineReadiness(for: .azure).issue == .azureConfigurationMissing)
+            #expect(session.engineReadiness(for: .qwen).issue == .qwenConfigurationMissing)
+            session.qwenWorkspaceID = "sample"
+            #expect(session.engineReadiness(for: .qwen).canStart)
+            #expect(session.engineReadiness(for: .openAI).canStart)
+            #expect(session.engineReadiness(for: .gemini).canStart)
+            #expect(ProcessingEngine.current(for: session) == .apple)
+            session.useTranscribeOnlyMode()
+            session.modelAvailabilityByModelID[IntelligenceModel.appleSpeechOnly.id] = .init(state: .installed, detail: "")
+            #expect(session.engineReadiness(for: .apple) == session.startReadinessAssessment())
+            #expect(session.engineReadiness(for: .apple).canStart)
+        }
+    }
+
+    @Test func inactiveAppleUsesItsOwnLanguagePairWhileCohereIsSelected() async throws {
+        let suite = "AlternateAvailability.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let session = TranslationSessionStore(modelAvailabilityProvider: { source, _ in
+            [IntelligenceModel.appleSystem.id: ModelAvailability(
+                state: source == .english ? .installed : .unsupported, detail: "language"
+            )]
+        }, settingsDefaults: defaults)
+        session.sourceLanguage = .english
+        session.targetLanguage = .korean
+        session.useCohereMode()
+        session.sourceLanguage = try #require(CohereLanguage.languageOptions.first { $0.id == "it-IT" })
+        session.modelAvailabilityByModelID[IntelligenceModel.appleSystem.id] = .init(state: .unsupported, detail: "language")
+        #expect(session.engineReadiness(for: .apple).issue == .localAssetsChecking)
+        await session.refreshAlternateReadiness()
+        #expect(session.engineReadiness(for: .apple).canStart)
+        #expect(session.sourceLanguage.id == "it-IT" && session.isUsingCohere)
+        session.isRunning = true
+        #expect(session.alternateReadinessPairs.isEmpty)
+        session.isRunning = false
+        session.prepareForTermination()
+    }
+
     @Test func keyPresenceEnablesOnlyItsProvider() throws {
         try withSession { session in
             #expect(ProcessingEngine.allCases.filter { $0.canSelect(in: session) } == [.apple, .hyMT, .cohere])

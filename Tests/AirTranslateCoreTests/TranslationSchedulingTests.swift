@@ -557,6 +557,163 @@ struct TranslationSchedulingTests {
     }
 
     @Test
+    func floatingAppleCaptionsKeepFinalsWhenSpeechRunsTwoLinesAhead() async throws {
+        for mode in [FloatingCaptionDisplayMode.translation, .originalAndTranslation] {
+            let fixture = makeFloatingAppleFixture()
+            defer { fixture.cleanup() }
+            let session = fixture.session
+            session.floatingCaptionDisplayMode = mode
+            deliver("Where are we?", segment: 1, revision: 1, final: true, to: session)
+            try #require(await waitUntil { fixture.translator.calls.count == 1 })
+            deliver("This is the last stop.", segment: 2, revision: 1, final: true, to: session)
+            deliver("Already?", segment: 3, revision: 1, final: true, to: session)
+            try #require(session.floatingCaptionHistory.source?.identity == .appleSegment("apple:en:3"))
+
+            fixture.translator.complete(0, with: .success("여긴 어디죠?"))
+            try #require(await waitUntil { fixture.translator.calls.count == 2 })
+            #expect(session.floatingTranslationText == "여긴 어디죠?")
+            fixture.translator.complete(1, with: .success("종점이에요."))
+            try #require(await waitUntil { fixture.translator.calls.count == 3 })
+            #expect(session.floatingTranslationText == "종점이에요.")
+            #expect(session.floatingCaptionHistory.previousTranslation?.caption.text == "여긴 어디죠?")
+            #expect(session.floatingSourceText == "Already?")
+            fixture.translator.complete(2, with: .success("벌써요?"))
+            try #require(await waitUntil { session.lines.last?.translatedText == "벌써요?" })
+            #expect(session.floatingTranslationText == "벌써요?")
+            #expect(session.floatingCaptionHistory.previousTranslation?.caption.text == "여긴 어디죠?\n종점이에요.")
+            #expect(fixture.translator.calls.count == 3)
+            assertCompleteEventAccounting(fixture.recorder)
+        }
+    }
+
+    @Test
+    func floatingAppleFinalMayArriveAfterMinimumReadingTime() async throws {
+        let fixture = makeFloatingAppleFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        session.floatingCaptionStability = .balanced
+        deliver("Can we get off here?", segment: 1, revision: 1, final: true, to: session)
+        try #require(await waitUntil { fixture.translator.calls.count == 1 })
+        deliver("No, the next stop.", segment: 2, revision: 1, final: true, to: session)
+        try await Task.sleep(for: .milliseconds(1300))
+        fixture.translator.complete(0, with: .success("여기서 내려요?"))
+        try #require(await waitUntil { fixture.translator.calls.count == 2 })
+        #expect(session.floatingTranslationText == "여기서 내려요?")
+        fixture.translator.complete(1, with: .success("다음 역에서요."))
+        try #require(await waitUntil { session.floatingTranslationText == "다음 역에서요." })
+        #expect(session.floatingCaptionHistory.previousTranslation?.caption.text == "여기서 내려요?")
+        #expect(fixture.translator.calls.count == 2)
+    }
+
+    @Test
+    func floatingAppleFinalHeldForReadingSurvivesTheNextSource() async throws {
+        let fixture = makeFloatingAppleFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        deliver("The next stop is the terminal.", segment: 1, revision: 1, final: true, to: session)
+        try #require(await waitUntil { fixture.translator.calls.count == 1 })
+        fixture.translator.publish("열차의 다음", from: 0)
+        try #require(session.floatingTranslationText == "열차의 다음")
+        fixture.translator.complete(0, with: .success("다음 역은 종점입니다."))
+        try #require(await waitUntil { session.lines.last?.translatedText == "다음 역은 종점입니다." })
+        try #require(session.floatingTranslationText == "열차의 다음")
+
+        deliver("Already?", segment: 2, revision: 1, final: true, to: session)
+        try #require(await waitUntil { fixture.translator.calls.count == 2 })
+        fixture.translator.complete(1, with: .success("벌써요?"))
+        try #require(await waitUntil { session.floatingTranslationText == "벌써요?" })
+        #expect(session.floatingCaptionHistory.previousTranslation?.caption.text == "다음 역은 종점입니다.")
+        #expect(fixture.translator.calls.count == 2)
+    }
+
+    @Test
+    func floatingAppleProgressWaitsForTheExactFinalOfAnEarlierLine() async throws {
+        let fixture = makeFloatingAppleFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        deliver("Can you see the station?", segment: 1, revision: 1, final: true, to: session)
+        try #require(await waitUntil { fixture.translator.calls.count == 1 })
+        deliver("Yes!", segment: 2, revision: 1, final: true, to: session)
+        fixture.translator.publish("역이 보여요?", from: 0)
+        #expect(session.floatingTranslationText.isEmpty)
+        fixture.translator.complete(0, with: .success("역이 보여요?"))
+        try #require(await waitUntil { fixture.translator.calls.count == 2 })
+        #expect(session.floatingTranslationText == "역이 보여요?")
+        fixture.translator.complete(1, with: .success("네!"))
+        try #require(await waitUntil { session.lines.last?.translatedText == "네!" })
+        #expect(session.floatingTranslationText == "네!")
+        #expect(session.floatingCaptionHistory.previousTranslation?.caption.text == "역이 보여요?")
+    }
+
+    @Test
+    func floatingAppleFinalCannotRewindAnUpdatedOrReopenedWindow() async throws {
+        for reopen in [false, true] {
+            let fixture = makeFloatingAppleFixture()
+            defer { fixture.cleanup() }
+            let session = fixture.session
+            deliver("Where are we?", segment: 1, revision: 1, final: true, to: session)
+            try #require(await waitUntil { fixture.translator.calls.count == 1 })
+            deliver("We are here.", segment: 2, revision: 1, final: true, to: session)
+            if reopen {
+                session.setFloatingCaptionPresentationActive(false)
+                session.setFloatingCaptionPresentationActive(true)
+            } else {
+                session.updateFloatingTranslationPresentation(
+                    "다 왔어요.", sourceText: "We are here.", identity: .appleSegment("apple:en:2")
+                )
+            }
+            fixture.translator.complete(0, with: .success("여긴 어디죠?"))
+            try #require(await waitUntil { fixture.translator.calls.count == 2 })
+            #expect(session.lines.first?.translatedText == "여긴 어디죠?")
+            #expect(session.floatingTranslationText == (reopen ? "" : "다 왔어요."))
+            #expect(session.floatingCaptionHistory.previousTranslation == nil)
+            fixture.translator.complete(1, with: .success("다 왔어요."))
+            try #require(await waitUntil { fixture.recorder.events.filter { $0.stage == "translation.result" }.count == 2 })
+            #expect(session.lines.last?.translatedText == "다 왔어요.")
+            #expect(session.floatingTranslationText == "다 왔어요.")
+            #expect(session.floatingCaptionHistory.previousTranslation == nil)
+        }
+    }
+
+    @Test
+    func nextUtteranceKeepsAnInFlightTranslationThatBecameFinal() async throws {
+        for nextIsFinal in [false, true] {
+            let fixture = makeFixture(cooperatesWithCancellation: true)
+            defer { fixture.cleanup() }
+            let session = fixture.session
+            let first = "This is the last train."
+            let second = "There is another one."
+            deliver(first, segment: 1, revision: 1, final: false, to: session)
+            try #require(await waitUntil { fixture.translator.calls.count == 1 })
+            deliver(first, segment: 1, revision: 2, final: true, to: session)
+            let joined = try #require(fixture.recorder.events.first { $0.stage == "translation.coalesced_final" })
+
+            // 앞 문장의 번역이 끝나기 전에 다음 문장의 부분 인식 또는 확정 인식이 온다.
+            deliver(second, segment: 2, revision: 1, final: nextIsFinal, to: session)
+            try #require(session.lines.count == 2)
+            try #require(terminalEvents(for: joined.id, in: fixture.recorder).isEmpty)
+            fixture.translator.complete(0, with: .success("이게 마지막 열차예요."))
+            try #require(await waitUntil { fixture.translator.calls.count == 2 })
+            #expect(!fixture.translator.calls[0].cancellationObserved)
+            #expect(fixture.translator.calls[1].invocation.text == second)
+            #expect(terminalEvents(for: joined.id, in: fixture.recorder).map(\.stage) == ["translation.result"])
+            #expect(session.lines[0].isFinal)
+            #expect(session.lines[0].translatedSourceText == first)
+            #expect(session.lines[0].translatedText == "이게 마지막 열차예요.")
+            if !nextIsFinal {
+                deliver(second, segment: 2, revision: 2, final: true, to: session)
+            }
+            fixture.translator.complete(1, with: .success("한 대 더 있어요."))
+            try #require(await waitUntil { session.lines.last?.translatedSourceText == second })
+            #expect(session.lines.map(\.translatedText) == ["이게 마지막 열차예요.", "한 대 더 있어요."])
+            #expect(session.lines.map(\.isFinal) == [true, true])
+            #expect(fixture.translator.calls.count == 2)
+            #expect(fixture.translator.maximumActiveCount == 1)
+            assertCompleteEventAccounting(fixture.recorder)
+        }
+    }
+
+    @Test
     func newerSegmentPartialSupersedesInFlightPartialWithoutWaitingForOldCompletion() async throws {
         let fixture = makeFixture(cooperatesWithCancellation: true)
         defer { fixture.cleanup() }
@@ -773,6 +930,15 @@ struct TranslationSchedulingTests {
             translator.releaseAll()
             defaults.removePersistentDomain(forName: suiteName)
         }
+    }
+
+    private func makeFloatingAppleFixture() -> Fixture {
+        let fixture = makeFixture(cooperatesWithCancellation: true)
+        fixture.session.stop()
+        fixture.session.useAppleDefaultMode()
+        _ = fixture.session.activateLiveCallbackPipelineForTesting()
+        fixture.session.setFloatingCaptionPresentationActive(true)
+        return fixture
     }
 
     private func makeFastCaptionFixture() -> Fixture {

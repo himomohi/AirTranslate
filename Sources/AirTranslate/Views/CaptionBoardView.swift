@@ -14,7 +14,6 @@ struct CaptionBoardView: View {
 }
 
 private struct CaptionTranscriptFeed: View {
-    private static let stageVisibleLineLimit = 12
 
     @Bindable var session: TranslationSessionStore
     @Binding var viewportState: CaptionFeedViewportState
@@ -69,55 +68,85 @@ private struct CaptionTranscriptFeed: View {
         return AppText.noCaptionsDescription
     }
 
+    private var visibleRange: Range<Int> {
+        session.captionHistorySize.range(count: session.lines.count, pinned: viewportState.pinnedPage)
+    }
+
+    private func showPage(_ page: Range<Int>) {
+        longSessionAutoScrollTask?.cancel()
+        longSessionAutoScrollTask = nil
+        restorationAnchor = nil
+        viewportState.returnToLatest()
+        let latest = session.captionHistorySize.range(count: session.lines.count, pinned: nil)
+        if page != latest {
+            viewportState.pinnedPage = page
+        }
+        scrollPosition.scrollTo(edge: page == latest ? .bottom : .top)
+    }
+
+    @ViewBuilder
+    private var pageContent: some View {
+        let range = visibleRange
+        if range.lowerBound > 0 {
+            Button {
+                showPage(session.captionHistorySize.earlier(than: range))
+            } label: {
+                Label(CaptionHistorySize.previous, systemImage: "chevron.up")
+            }
+            .controlSize(.small)
+            .accessibilityIdentifier("earlierCaptions")
+            .frame(maxWidth: .infinity)
+        }
+        if session.shouldShowTranscript && session.lines.isEmpty {
+            WaitingForTranscriptBanner(session: session)
+        }
+        ForEach(session.lines[range]) { line in
+            CaptionLineView(
+                line: line,
+                sessionID: session.diagnosticsSessionID,
+                showsTranslationPane: session.shouldShowTranslationPane,
+                isLive: session.isRunning && line.id == session.lines.last?.id && !line.isFinal
+            )
+            .equatable()
+            .id(line.id)
+            .background {
+                if tracksLineFrames {
+                    GeometryReader { lineGeometry in
+                        Color.clear.preference(
+                            key: CaptionFeedLineFramesKey.self,
+                            value: [line.id: lineGeometry.frame(in: .named("captionFeedContent"))]
+                        )
+                    }
+                }
+            }
+            .transition(.opacity)
+        }
+        if range.upperBound < session.lines.count {
+            Button {
+                showPage(session.captionHistorySize.newer(than: range, count: session.lines.count))
+            } label: {
+                Label(CaptionHistorySize.next, systemImage: "chevron.down")
+            }
+            .controlSize(.small)
+            .accessibilityIdentifier("newerCaptions")
+            .frame(maxWidth: .infinity)
+        }
+    }
+
     private var transcriptScrollView: some View {
         GeometryReader { viewport in
             Group {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: AirTranslateDesign.Spacing.xs) {
-                        if session.lines.count > Self.stageVisibleLineLimit {
-                            HStack(spacing: AirTranslateDesign.Spacing.xs) {
-                                Image(systemName: "clock.arrow.circlepath")
-                                    .font(.system(size: 11, weight: .semibold))
-                                Text(
-                                    AppText.localized(
-                                        english: "Showing the latest \(Self.stageVisibleLineLimit) turns",
-                                        korean: "최근 \(Self.stageVisibleLineLimit)개 발화를 표시합니다",
-                                        japanese: "最新 \(Self.stageVisibleLineLimit) 件の発話を表示中",
-                                        chineseSimplified: "正在显示最近 \(Self.stageVisibleLineLimit) 条发言"
-                                    )
-                                )
-                                .font(AirTranslateDesign.Typography.meta)
+                    Group {
+                        if session.captionHistorySize == .all {
+                            LazyVStack(alignment: .leading, spacing: AirTranslateDesign.Spacing.xs) {
+                                pageContent
                             }
-                            .foregroundStyle(AirTranslateDesign.Palette.textTertiary)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                            .padding(.bottom, AirTranslateDesign.Spacing.xxs)
-                        }
-
-                        if session.shouldShowTranscript && session.lines.isEmpty {
-                            WaitingForTranscriptBanner(session: session)
-                        }
-
-                        ForEach(session.lines.suffix(Self.stageVisibleLineLimit)) { line in
-                            CaptionLineView(
-                                line: line,
-                                showsTranslationPane: session.shouldShowTranslationPane,
-                                isLive: session.isRunning
-                                    && line.id == session.lines.last?.id
-                                    && !line.isFinal
-                            )
-                            .equatable()
-                            .id(line.id)
-                            .background {
-                                if tracksLineFrames {
-                                    GeometryReader { lineGeometry in
-                                        Color.clear.preference(
-                                            key: CaptionFeedLineFramesKey.self,
-                                            value: [line.id: lineGeometry.frame(in: .named("captionFeedContent"))]
-                                        )
-                                    }
-                                }
+                            .scrollTargetLayout()
+                        } else {
+                            VStack(alignment: .leading, spacing: AirTranslateDesign.Spacing.xs) {
+                                pageContent
                             }
-                            .transition(.opacity)
                         }
                     }
                     .padding(.vertical, AirTranslateDesign.Spacing.lg)
@@ -161,8 +190,18 @@ private struct CaptionTranscriptFeed: View {
                         break
                     }
                 }
+                .onChange(of: session.captionHistorySize) { _, _ in
+                    viewportState.returnToLatest()
+                    restorationAnchor = nil
+                    scrollPosition.scrollTo(edge: .bottom)
+                }
                 .onChange(of: latestLineKey) { oldValue, newValue in
-                    guard let newValue, viewportState.followState.shouldFollowUpdates else { return }
+                    guard let newValue else {
+                        viewportState.returnToLatest()
+                        restorationAnchor = nil
+                        return
+                    }
+                    guard viewportState.pinnedPage == nil, viewportState.followState.shouldFollowUpdates else { return }
 
                     if newValue.id != oldValue?.id {
                         longSessionAutoScrollTask?.cancel()
@@ -175,7 +214,7 @@ private struct CaptionTranscriptFeed: View {
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {
-                    if !viewportState.followState.isFollowingLatest, !session.lines.isEmpty {
+                    if !session.lines.isEmpty, viewportState.pinnedPage != nil || !viewportState.followState.isFollowingLatest {
                         Button {
                             longSessionAutoScrollTask?.cancel()
                             longSessionAutoScrollTask = nil
@@ -283,6 +322,7 @@ struct CaptionFeedFollowState: Equatable {
 
 struct CaptionFeedViewportState: Equatable {
     var followState = CaptionFeedFollowState()
+    var pinnedPage: Range<Int>?
     private(set) var readingAnchor: CaptionFeedReadingAnchor?
 
     var restorationAnchor: CaptionFeedReadingAnchor? {
@@ -302,6 +342,7 @@ struct CaptionFeedViewportState: Equatable {
 
     mutating func returnToLatest() {
         readingAnchor = nil
+        pinnedPage = nil
         followState.returnToLatest()
     }
 }
@@ -357,6 +398,7 @@ private struct CaptionLineView: View, Equatable {
     }()
 
     let line: CaptionLine
+    let sessionID: UUID
     let showsTranslationPane: Bool
     let isLive: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -366,6 +408,7 @@ private struct CaptionLineView: View, Equatable {
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.line.id == rhs.line.id
+            && lhs.sessionID == rhs.sessionID
             && lhs.line.revision == rhs.line.revision
             && lhs.showsTranslationPane == rhs.showsTranslationPane
             && lhs.isLive == rhs.isLive
@@ -387,7 +430,13 @@ private struct CaptionLineView: View, Equatable {
                     .accessibilityLabel(AppText.speakerLabel(speakerLabel))
                 }
 
-                if isLive {
+                if line.isTranslationPreview {
+                    Text(CohereCopy.previewTranslation)
+                        .font(AirTranslateDesign.Typography.meta.weight(.medium))
+                        .foregroundStyle(AirTranslateDesign.Palette.accent)
+                        .lineLimit(1)
+                        .accessibilityHidden(true)
+                } else if isLive {
                     Circle()
                         .fill(AirTranslateDesign.Palette.accent)
                         .frame(width: 6, height: 6)
@@ -421,6 +470,7 @@ private struct CaptionLineView: View, Equatable {
 
             if showsTranslationPane {
                 TurnTranscriptText(
+                    sessionID: sessionID,
                     lineID: line.id,
                     title: AppText.original,
                     text: line.sourceText,
@@ -432,8 +482,9 @@ private struct CaptionLineView: View, Equatable {
                 )
 
                 TurnTranscriptText(
+                    sessionID: sessionID,
                     lineID: line.id,
-                    title: AppText.translation,
+                    title: line.isTranslationPreview ? CohereCopy.previewTranslation : AppText.translation,
                     text: line.translatedText,
                     displayText: line.translatedDisplayText,
                     holdsLiveRewrites: isLive,
@@ -443,6 +494,7 @@ private struct CaptionLineView: View, Equatable {
                 )
             } else {
                 TurnTranscriptText(
+                    sessionID: sessionID,
                     lineID: line.id,
                     title: AppText.original,
                     text: line.sourceText,
@@ -498,6 +550,7 @@ private struct CaptionLineView: View, Equatable {
 }
 
 private struct TurnTranscriptText: View {
+    let sessionID: UUID
     let lineID: UUID
     let title: String
     let text: String
@@ -506,7 +559,6 @@ private struct TurnTranscriptText: View {
     let font: Font
     let lineSpacing: CGFloat
     let color: Color
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var displayState = CaptionDisplayUpdatePolicy.State()
     @State private var didInitializeDisplayState = false
     @State private var displayHoldTask: Task<Void, Never>?
@@ -539,8 +591,7 @@ private struct TurnTranscriptText: View {
                     text: visibleDisplayText,
                     font: font,
                     foregroundColor: color,
-                    streamsAppendedTextInChunks: false,
-                    replacementCrossfadeDuration: reduceMotion ? 0 : 0.1
+                    streamsAppendedTextInChunks: false
                 )
                 .lineSpacing(lineSpacing)
                 .accessibilityRepresentation {
@@ -598,11 +649,10 @@ private struct TurnTranscriptText: View {
     }
 
     private func scheduleDisplayFlush(at holdUntil: Date) {
-        let delay = max(0, holdUntil.timeIntervalSinceNow)
-        let nanoseconds = UInt64((delay * 1_000_000_000).rounded(.up))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(max(0, holdUntil.timeIntervalSinceNow)))
 
         displayHoldTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: nanoseconds)
+            try? await Task.sleep(until: deadline, clock: .continuous)
             guard !Task.isCancelled else { return }
 
             let previousText = displayState.visibleText
@@ -614,13 +664,15 @@ private struct TurnTranscriptText: View {
 
     private func recordDisplayChange(from previousText: String) {
         guard PipelineDiagnostics.isEnabled,
-              previousText != displayState.visibleText,
+              previousText != displayState.visibleText, !displayState.visibleText.isEmpty,
               displayState.visibleText != AppText.translating else { return }
         let replacesReadableText = !previousText.isEmpty && previousText != AppText.translating
             && !displayState.visibleText.hasPrefix(previousText)
         PipelineDiagnostics.record(
-            title == AppText.translation ? "board.translation" : "board.source",
+            title == AppText.original ? "board.source" : "board.translation",
             id: lineID.uuidString,
+            sessionID: sessionID,
+            lineID: lineID,
             values: [
                 "characters": Double(displayState.visibleText.count),
                 "rewrite": replacesReadableText ? 1 : 0

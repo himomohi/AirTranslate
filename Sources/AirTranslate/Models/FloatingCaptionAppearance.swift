@@ -10,7 +10,9 @@ enum FloatingCaptionAppearance {
     static let opacityRange: ClosedRange<Double> = 0...1
     static let captionLineSpacing: CGFloat = 5
     static let captionBlockSpacing: CGFloat = 8
-    static let windowVerticalPadding: CGFloat = 32
+    static let textVerticalInset: CGFloat = 10
+    static let outerVerticalInset: CGFloat = 6
+    static let windowVerticalPadding = (textVerticalInset + outerVerticalInset) * 2
 
     static func clampedCustomPointSize(_ value: CGFloat) -> CGFloat {
         guard value.isFinite, value > 0 else { return defaultCustomPointSize }

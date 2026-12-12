@@ -36,8 +36,10 @@ struct CohereSessionTests {
         #expect(session.isUsingAppleTextTranslation)
         #expect(!session.capturePermissionSteps.contains(.speechRecognition))
         #expect(session.startReadinessAssessment().issue == .cohereModelMissing)
+        #expect(session.statusMessage(for: session.startReadinessAssessment()) == CohereCopy.checking)
 
         #expect(await waitUntil { !session.isCohereModelChecking })
+        #expect(session.statusMessage(for: session.startReadinessAssessment()) == CohereCopy.required)
         session.cohereModelAvailabilityForTesting = { _ in true }
         session.refreshCohereModel()
         #expect(await waitUntil { session.startReadinessAssessment().canStart })
@@ -50,6 +52,29 @@ struct CohereSessionTests {
         ProcessingEngine.cohere.requestSettings(in: session)
         #expect(session.requestedSettingsCategoryID == "general")
         #expect(session.requestedAPIKeyProvider == nil)
+    }
+
+    @Test func failedRecheckDoesNotKeepAStaleReadyModel() async throws {
+        let fixture = try CohereSessionFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        session.cohereModelAvailabilityForTesting = { _ in true }
+        session.useCohereMode()
+        #expect(await waitUntil { !session.isCohereModelChecking && session.isCohereModelInstalled })
+
+        session.cohereModelAvailabilityForTesting = { _ in throw CocoaError(.fileReadCorruptFile) }
+        session.refreshCohereModel()
+        let state = WorkspaceReadinessSurfaceBuilder.build(session: session, permissionReader: { _ in .allowed })
+        #expect(state.checklist.first { $0.id == "engine" }?.detail == CohereCopy.checking)
+        #expect(await waitUntil { !session.isCohereModelChecking })
+        #expect(!session.isCohereModelInstalled)
+        #expect(session.engineReadiness(for: .cohere).issue == .cohereModelMissing)
+        #expect(session.cohereModelMessage != nil)
+
+        session.cohereModelAvailabilityForTesting = { _ in true }
+        session.refreshCohereModel()
+        #expect(await waitUntil { !session.isCohereModelChecking && session.isCohereModelInstalled })
+        #expect(session.cohereModelMessage == nil)
     }
 
     @Test func selectedEngineModelModeAutoDetectAndTranscribeOnlySurviveRelaunch() async throws {
@@ -205,6 +230,129 @@ struct CohereSessionTests {
         let translation = try #require(files.first { $0.lastPathComponent.contains("translation") })
         #expect(try String(contentsOf: original, encoding: .utf8) == "Hello world.")
         #expect(try String(contentsOf: translation, encoding: .utf8) == "번역: Hello world.")
+    }
+
+    @Test func previewRequiresConsistentWordsAndManualLanguage() throws {
+        let fixture = try CohereSessionFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        session.useCohereMode()
+        #expect(!session.coherePreviewTranslationEnabled)
+        session.coherePreviewTranslationEnabled = true
+        #expect(fixture.makeSession().coherePreviewTranslationEnabled)
+        #expect(session.supportsCoherePreviewTranslation)
+        session.isCohereSourceAutoDetectionEnabled = true
+        #expect(!session.supportsCoherePreviewTranslation)
+        session.isCohereSourceAutoDetectionEnabled = false
+        session.cohereCaptionPacing = .confirmed
+        #expect(!session.supportsCoherePreviewTranslation)
+        session.isStarting = true
+        session.coherePreviewTranslationEnabled = false
+        #expect(session.coherePreviewTranslationEnabled)
+        session.isStarting = false
+
+        func stable(_ old: String, _ new: String) -> String? {
+            CohereTranslationPreview.stablePrefix(previous: old, current: new, language: .english)
+        }
+        #expect(stable("We are go", "We are going home") == nil)
+        #expect(stable("Welcome to the book", "Welcome to the bookstore") == "Welcome to the")
+        #expect(stable("Ready to go", "Ready to go now") == "Ready to go")
+        #expect(stable("I came here", "Today I came here") == nil)
+        let japanese = try #require(LanguageOption.supported.first { $0.id == "ja-JP" })
+        #expect(CohereTranslationPreview.stablePrefix(
+            previous: "本日は晴れ", current: "本日は晴れです", language: japanese
+        ) == "本日は晴れ")
+    }
+
+    @Test func stableTranslationIsProvisionalAndOnlyFinalTextIsSaved() async throws {
+        let fixture = try CohereSessionFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        session.sourceLanguage = .english
+        session.targetLanguage = .korean
+        session.useCohereMode()
+        session.coherePreviewTranslationEnabled = true
+        session.isDubbingEnabled = false
+        session.isTranscriptPersistenceEnabled = true
+        session.savedTranscriptContentMode = .originalAndTranslation
+        var calls: [String] = []
+        session.cohereTranslationForTesting = { text in
+            calls.append(text)
+            return text == "Ready to go" ? "출발 준비" : "지금 출발할 준비가 됐어요."
+        }
+        let generation = session.activateLiveCallbackPipelineForTesting().generation
+        session.setFloatingCaptionPresentationActive(true)
+        session.deliverCohereTranscriptForTesting("Ready to go", isFinal: false, generation: generation)
+        #expect(session.lines.last?.translatedText == "")
+        session.deliverCohereTranscriptForTesting("Ready to go now", isFinal: false, generation: generation)
+        #expect(await waitUntil { session.lines.last?.isTranslationPreview == true })
+        let preview = try #require(session.lines.last)
+        #expect(!preview.isFinal && preview.translatedSourceText.isEmpty)
+        #expect(preview.translatedText == "출발 준비")
+        #expect(session.floatingTranslationText == "출발 준비")
+        session.deliverCohereTranscriptForTesting("Ready to go now please", isFinal: false, generation: generation)
+        #expect(session.lines.last?.translatedText == "출발 준비")
+        #expect(calls == ["Ready to go"])
+        session.deliverCohereTranscriptForTesting("Ready to go now.", generation: generation)
+        #expect(await waitUntil { session.lines.last?.translatedText == "지금 출발할 준비가 됐어요." })
+        #expect(session.lines.count == 1 && session.lines.last?.id == preview.id)
+        #expect(session.lines.last?.isTranslationPreview == false)
+        #expect(calls == ["Ready to go", "Ready to go now."])
+        session.finishCoherePipelineForTesting()
+        session.prepareForTermination()
+        let files = try FileManager.default.contentsOfDirectory(at: fixture.directory, includingPropertiesForKeys: nil)
+        let saved = try files.filter { $0.pathExtension == "txt" }.map { try String(contentsOf: $0, encoding: .utf8) }
+        #expect(Set(saved) == ["Ready to go now.", "지금 출발할 준비가 됐어요."])
+    }
+
+    @Test func delayedPreviewNeverBlocksOrReplacesTheFinalTranslation() async throws {
+        let fixture = try CohereSessionFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        session.sourceLanguage = .english
+        session.targetLanguage = .korean
+        session.useCohereMode()
+        session.coherePreviewTranslationEnabled = true
+        session.isDubbingEnabled = false
+        var pending: CheckedContinuation<String, Never>?
+        session.cohereTranslationForTesting = { text in
+            if text == "This is the first" { return await withCheckedContinuation { pending = $0 } }
+            return "확정 번역"
+        }
+        let generation = session.activateLiveCallbackPipelineForTesting().generation
+        session.deliverCohereTranscriptForTesting("This is the first", isFinal: false, generation: generation)
+        session.deliverCohereTranscriptForTesting("This is the first part", isFinal: false, generation: generation)
+        #expect(await waitUntil { pending != nil })
+        session.deliverCohereTranscriptForTesting("This is the first section.", generation: generation)
+        #expect(await waitUntil { session.lines.last?.translatedText == "확정 번역" })
+        pending?.resume(returning: "늦은 임시 번역")
+        await Task.yield()
+        await Task.yield()
+        #expect(session.lines.last?.translatedText == "확정 번역")
+        #expect(session.lines.last?.isFinal == true)
+        session.finishCoherePipelineForTesting()
+    }
+
+    @Test func inconsistentPreviewAndEmptyFinalClearTemporaryTranslation() async throws {
+        let fixture = try CohereSessionFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        session.sourceLanguage = .english
+        session.targetLanguage = .korean
+        session.useCohereMode()
+        session.coherePreviewTranslationEnabled = true
+        session.cohereTranslationForTesting = { _ in "미리보기" }
+        let generation = session.activateLiveCallbackPipelineForTesting().generation
+        session.setFloatingCaptionPresentationActive(true)
+        session.deliverCohereTranscriptForTesting("Change the date", isFinal: false, generation: generation)
+        session.deliverCohereTranscriptForTesting("Change the date", isFinal: false, generation: generation)
+        #expect(await waitUntil { session.floatingTranslationText == "미리보기" })
+        session.deliverCohereTranscriptForTesting("Cancel the trip", isFinal: false, generation: generation)
+        #expect(session.lines.last?.translatedText == "")
+        #expect(session.floatingTranslationText.isEmpty)
+        session.deliverCohereTranscriptForTesting("", generation: generation)
+        #expect(session.lines.isEmpty && session.floatingTranslationText.isEmpty)
+        session.finishCoherePipelineForTesting()
     }
 
     @Test func emptyFinalRemovesUnconfirmedPreview() throws {

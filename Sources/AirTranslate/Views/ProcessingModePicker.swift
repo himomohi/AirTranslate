@@ -27,9 +27,11 @@ struct ProcessingModePicker: View {
     @Environment(\.openSettings) private var openSettings
     @State private var isPresented = false
     @State private var filter: EngineHubFilter = .all
+    @State private var providerListHeight: CGFloat = ProcessingModePicker.maximumListHeight
 
     private var currentEngine: ProcessingEngine { .current(for: session) }
 
+    nonisolated private static let maximumListHeight: CGFloat = 375
     private static let onDeviceEngines: [ProcessingEngine] = [.apple, .hyMT, .cohere]
     private static let cloudRealtimeEngines: [ProcessingEngine] = [.openAI, .gemini, .qwen]
     private static let cloudTranscribeEngines: [ProcessingEngine] = [.azure, .grok, .nari, .meta]
@@ -95,11 +97,16 @@ struct ProcessingModePicker: View {
                         let visibleCloudRealtime = visibleEngines(from: Self.cloudRealtimeEngines)
                         let visibleCloudTranscribe = visibleEngines(from: Self.cloudTranscribeEngines)
 
+                        if filter == .ready && visibleOnDevice.isEmpty && visibleCloudRealtime.isEmpty && visibleCloudTranscribe.isEmpty {
+                            Text(ModePickerCopy.noneReady)
+                                .foregroundStyle(.secondary)
+                                .padding(.vertical)
+                        }
                         if filter != .cloud && !visibleOnDevice.isEmpty {
                             engineSection(title: ModePickerCopy.onDeviceSection) {
                                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                                     ForEach(visibleOnDevice) { engine in
-                                        engineCard(engine, compact: true)
+                                        engineCard(engine)
                                     }
                                 }
                             }
@@ -109,7 +116,7 @@ struct ProcessingModePicker: View {
                             engineSection(title: ModePickerCopy.cloudRealtimeSection) {
                                 VStack(spacing: 6) {
                                     ForEach(visibleCloudRealtime) { engine in
-                                        engineCard(engine, compact: false)
+                                        engineCard(engine)
                                     }
                                 }
                             }
@@ -119,15 +126,21 @@ struct ProcessingModePicker: View {
                             engineSection(title: ModePickerCopy.cloudTranscribeSection) {
                                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                                     ForEach(visibleCloudTranscribe) { engine in
-                                        engineCard(engine, compact: true)
+                                        engineCard(engine)
                                     }
                                 }
                             }
                         }
                     }
                     .padding(.vertical, 2)
+                    .onGeometryChange(for: CGFloat.self) { geometry in
+                        min(Self.maximumListHeight, geometry.size.height.rounded(.up))
+                    } action: { height in
+                        if height > 0 { providerListHeight = height }
+                    }
                 }
-                .frame(maxHeight: 375)
+                .frame(height: providerListHeight)
+                .scrollBounceBehavior(.basedOnSize)
                 .accessibilityIdentifier("processingProviderList")
 
                 Divider()
@@ -202,13 +215,18 @@ struct ProcessingModePicker: View {
             }
             .padding(14)
             .frame(width: 520)
+            .onAppear {
+                guard !session.isRunning, !session.isStarting else { return }
+                if !session.isUsingHyMT && !session.isHyMTModelInstalled { session.refreshHyMTModel() }
+                if !session.isUsingCohere && !session.isCohereModelInstalled { session.refreshCohereModel() }
+            }
             .background(AirTranslateDesign.Palette.raised)
         }
     }
 
     private func visibleEngines(from engines: [ProcessingEngine]) -> [ProcessingEngine] {
         guard filter == .ready else { return engines }
-        return engines.filter { $0.hasRequiredKey(in: session) }
+        return engines.filter { session.engineReadiness(for: $0).canStart }
     }
 
     private func engineSection<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -220,14 +238,16 @@ struct ProcessingModePicker: View {
         }
     }
 
-    private func engineCard(_ engine: ProcessingEngine, compact: Bool) -> some View {
-        ProcessingModeRow(
+    private func engineCard(_ engine: ProcessingEngine) -> some View {
+        let readiness = session.engineReadiness(for: engine)
+        return ProcessingModeRow(
             engine: engine,
             information: engine.information(in: session),
             isSelected: engine == currentEngine,
             hasKey: engine.hasRequiredKey(in: session),
+            blockingReason: readiness.canStart ? nil : session.statusMessage(for: readiness),
             canSelect: engine.canSelect(in: session),
-            compact: compact,
+            displayTitle: engine == .cohere ? session.cohereTranscribeModel.shortTitle : engine.title,
             select: {
                 guard engine.select(in: session) else { return }
                 isPresented = false
@@ -495,25 +515,27 @@ private struct ProcessingModeRow: View {
     let information: ProcessingModeInfo
     let isSelected: Bool
     let hasKey: Bool
+    let blockingReason: String?
     let canSelect: Bool
-    let compact: Bool
+    let displayTitle: String
     let select: () -> Void
     let settings: () -> Void
     @State private var isHovered = false
 
     private var status: String {
         if !hasKey { return ModePickerCopy.keyRequired }
+        if let blockingReason { return blockingReason }
         return engine.credentialProvider == nil ? ModePickerCopy.noKeyRequired : ModePickerCopy.keySaved
     }
 
     private var statusColor: Color {
-        if engine.credentialProvider == nil { return AirTranslateDesign.Palette.live }
-        return hasKey ? AirTranslateDesign.Palette.live : AirTranslateDesign.Palette.warning
+        blockingReason == nil ? AirTranslateDesign.Palette.live : AirTranslateDesign.Palette.warning
     }
 
     private var statusSymbol: String {
-        if engine.credentialProvider == nil { return "desktopcomputer" }
-        return hasKey ? "checkmark.circle.fill" : "key.fill"
+        if !hasKey { return "key.fill" }
+        if blockingReason != nil { return "exclamationmark.triangle.fill" }
+        return engine.credentialProvider == nil ? "desktopcomputer" : "checkmark.circle.fill"
     }
 
     var body: some View {
@@ -525,18 +547,17 @@ private struct ProcessingModeRow: View {
                         .frame(width: 7, height: 7)
                         .accessibilityHidden(true)
 
-                    Text(engine.title)
+                    Text(displayTitle)
                         .font(.system(size: 13, weight: .semibold))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.9)
 
                     Spacer(minLength: 4)
 
                     Image(systemName: statusSymbol)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(
-                            isSelected
-                                ? AirTranslateDesign.Palette.accent
-                                : (engine.credentialProvider == nil ? AirTranslateDesign.Palette.textTertiary : statusColor)
+                            blockingReason == nil && isSelected ? AirTranslateDesign.Palette.accent : statusColor
                         )
                         .accessibilityHidden(true)
                 }
@@ -553,7 +574,7 @@ private struct ProcessingModeRow: View {
             .accessibilityHint(information.tooltip)
             .accessibilityValue(isSelected ? "\(ModePickerCopy.selected), \(status)" : status)
             .accessibilityIdentifier("processingMode.\(engine.rawValue)")
-            .help(information.tooltip)
+            .help(status + "\n" + information.tooltip)
 
             Button(action: settings) {
                 Image(systemName: "gearshape")
@@ -590,6 +611,12 @@ private struct ModeSelectionButtonStyle: ButtonStyle {
 }
 
 private enum ModePickerCopy {
+    static let noneReady = AppText.localized(
+        english: "No engines are ready. Choose All to check setup.",
+        korean: "준비된 엔진이 없습니다. 전체에서 필요한 설정을 확인하세요.",
+        japanese: "利用可能なエンジンがありません。「すべて」で設定をご確認ください。",
+        chineseSimplified: "暂无可用引擎。请选择“全部”检查设置。"
+    )
     static let chooseProviderAndModel = AppText.localized(english: "Choose Provider and Model", korean: "공급자와 모델 선택", japanese: "プロバイダーとモデルを選択", chineseSimplified: "选择提供商和模型")
     static let model = AppText.localized(english: "Model", korean: "모델", japanese: "モデル", chineseSimplified: "模型")
     static let speechModel = AppText.localized(english: "Text Translation Voice", korean: "텍스트 번역 음성", japanese: "テキスト翻訳の音声", chineseSimplified: "文本翻译语音")

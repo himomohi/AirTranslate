@@ -33,6 +33,14 @@ struct AirTranslateApp: App {
         .restorationBehavior(.disabled)
         .defaultLaunchBehavior(.suppressed)
 
+        Window(AppText.savedTranscripts, id: AirTranslateWindowID.library) {
+            TranscriptLibraryView(session: session)
+        }
+        .defaultSize(width: AirTranslateDesign.libraryIdealWidth, height: AirTranslateDesign.libraryIdealHeight)
+        .windowResizability(.contentMinSize)
+        .restorationBehavior(.disabled)
+        .defaultLaunchBehavior(.suppressed)
+
         Settings {
             SettingsView(session: session)
                 .tint(AirTranslateDesign.Palette.accent)

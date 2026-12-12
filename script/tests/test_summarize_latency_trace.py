@@ -149,6 +149,21 @@ class LatencyTraceTests(unittest.TestCase):
         ])
         self.assertEqual(summary["first_source_to_translation_ms"], 250.0)
 
+    def test_cohere_preview_is_correlated_without_counting_an_extra_final_request(self):
+        events = [
+            event("cohere.preview.displayed", 12.0, session_id="s1", line_id="l1"),
+            event("cohere.final.displayed", 16.0, session_id="s1", line_id="l1"),
+            event("translation.first_apply", 16.25, session_id="s1", line_id="l1", id="final"),
+        ]
+        confirmed = TRACE.summarize(events)
+        self.assertEqual(confirmed["first_source_to_translation_ms"], 4250.0)
+        preview = TRACE.summarize(events + [
+            event("cohere.preview.translation", 14.125, session_id="s1", line_id="l1"),
+            event("cohere.preview.translation", 12.2, session_id="s2", line_id="l1"),
+        ])
+        self.assertEqual(preview["first_source_to_translation_ms"], 2125.0)
+        self.assertEqual(preview["translation_requests"], confirmed["translation_requests"])
+
     def test_first_source_to_translation_skips_unmatched_earlier_line(self):
         summary = TRACE.summarize([
             event("caption.present", 10.0, session_id="s1", line_id="l1"),

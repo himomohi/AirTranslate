@@ -36,6 +36,7 @@ struct HyMTSessionTests {
         // 다운로드 전에도 옵션 선택은 허용하고, 시작은 모델 준비 상태로 막는다.
         #expect(!session.isHyMTModelInstalled)
         #expect(session.startReadinessAssessment().issue == .hyMTModelMissing)
+        #expect(session.statusMessage(for: session.startReadinessAssessment()) == HyMTCopy.checking)
         ProcessingEngine.hyMT.requestSettings(in: session)
         #expect(session.requestedSettingsCategoryID == "general")
         #expect(session.requestedAPIKeyProvider == nil)
@@ -183,6 +184,22 @@ struct HyMTSessionTests {
         session.hyMTTerminologyText = String(repeating: "😀", count: 4_010)
         #expect(session.hyMTTerminologyText.count == 4_000)
         #expect(fixture.defaults.string(forKey: "hyMTTerminologyText") == String(repeating: "😀", count: 4_000))
+    }
+
+    @Test func appleSkipsStoredHyMTOptionsAndSwitchingBackKeepsTheGlossary() throws {
+        let fixture = try HyMTSessionFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        session.hyMTTerminologyText = "ProductKit = 제품 키트\nMCP"
+        func options() -> HyMTTranslationOptions {
+            session.hyMTOptionsForTesting(source: .english, target: .korean, currentText: "Next sentence.")
+        }
+        #expect(options() == HyMTTranslationOptions())
+        session.useHyMTMode()
+        #expect(options().terminology == ["ProductKit = 제품 키트", "MCP"])
+        session.useAppleDefaultMode()
+        #expect(options() == HyMTTranslationOptions())
+        #expect(session.hyMTTerminologyText == "ProductKit = 제품 키트\nMCP")
     }
 
     @Test func contextUsesOnlyTwoPriorCompletedCaptionsAndRepeatedTextIsNotCached() async throws {

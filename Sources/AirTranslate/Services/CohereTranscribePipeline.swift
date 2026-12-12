@@ -252,20 +252,28 @@ final class CohereMelSpectrogram: @unchecked Sendable {
         return Output(mel: mel, validFrames: validFrames)
     }
 
-    static func padOrTruncate(
-        mel: [[Float]],
-        validFrames: Int,
-        fixedFrames: Int = 3_500
-    ) -> (mel: [[Float]], featureLength: Int) {
-        guard !mel.isEmpty else { return (mel, 0) }
-        let cur = mel[0].count
-        if cur == fixedFrames { return (mel, min(validFrames, fixedFrames)) }
-        if cur > fixedFrames {
-            return (mel.map { Array($0.prefix(fixedFrames)) }, min(validFrames, fixedFrames))
+    // 기존 128 × 3,500 행렬을 한 번 더 만들지 않고 Core ML 입력에 바로 패딩한다.
+    static func encoderInput(mel: [[Float]], fixedFrames: Int = 3_500) throws -> MLMultiArray {
+        guard !mel.isEmpty, fixedFrames > 0 else {
+            throw CohereTranscribeError.invalidInput("Empty Cohere encoder input.")
         }
-        let padLen = fixedFrames - cur
-        let padded = mel.map { $0 + [Float](repeating: 0, count: padLen) }
-        return (padded, min(validFrames, fixedFrames))
+        let features = try MLMultiArray(
+            shape: [1, NSNumber(value: mel.count), NSNumber(value: fixedFrames)], dataType: .float32
+        )
+        let output = features.dataPointer.bindMemory(to: Float.self, capacity: features.count)
+        for (index, row) in mel.enumerated() {
+            let destination = output.advanced(by: index * fixedFrames)
+            let frames = min(row.count, fixedFrames)
+            row.withUnsafeBufferPointer { buffer in
+                if let base = buffer.baseAddress {
+                    destination.update(from: base, count: frames)
+                }
+            }
+            if frames < fixedFrames {
+                destination.advanced(by: frames).update(repeating: 0, count: fixedFrames - frames)
+            }
+        }
+        return features
     }
 
     private static func slaneyMelFilter(
@@ -570,19 +578,12 @@ actor CohereTranscribePipeline {
         try Task.checkCancellation()
         let prompt = CoherePromptBuilder.promptSequence(language: language, mode: transcriptMode)
         let melOut = melExtractor.compute(audio: audio)
-        let (paddedMel, featureLength) = CohereMelSpectrogram.padOrTruncate(
-            mel: melOut.mel,
-            validFrames: melOut.validFrames,
-            fixedFrames: 3_500
-        )
-        guard featureLength > 0 else {
-            return ([], false)
-        }
-
+        guard melOut.validFrames > 0 else { return ([], false) }
         try Task.checkCancellation()
+        let features = try CohereMelSpectrogram.encoderInput(mel: melOut.mel)
         let (encoderHidden, encoderValid) = try await runEncoder(
-            paddedMel: paddedMel,
-            featureLength: featureLength,
+            features: features,
+            featureLength: min(melOut.validFrames, features.shape[2].intValue),
             encoder: models.encoder
         )
 
@@ -598,28 +599,15 @@ actor CohereTranscribePipeline {
     }
 
     private func runEncoder(
-        paddedMel: [[Float]],
+        features: MLMultiArray,
         featureLength: Int,
         encoder: MLModel
     ) async throws -> (hidden: MLMultiArray, encoderValidFrames: Int) {
-        let nMels = melExtractor.config.nMels
-        let nFrames = 3_500
-
-        let mel = try MLMultiArray(shape: [1, NSNumber(value: nMels), NSNumber(value: nFrames)], dataType: .float32)
-        let melPtr = mel.dataPointer.bindMemory(to: Float.self, capacity: nMels * nFrames)
-        for m in 0..<nMels {
-            let row = paddedMel[m]
-            row.withUnsafeBufferPointer { buf in
-                guard let base = buf.baseAddress else { return }
-                memcpy(melPtr.advanced(by: m * nFrames), base, nFrames * MemoryLayout<Float>.size)
-            }
-        }
-
         let featLen = try MLMultiArray(shape: [1], dataType: .int32)
         featLen[0] = NSNumber(value: featureLength)
 
         let provider = try MLDictionaryFeatureProvider(dictionary: [
-            "input_features": MLFeatureValue(multiArray: mel),
+            "input_features": MLFeatureValue(multiArray: features),
             "feature_length": MLFeatureValue(multiArray: featLen),
         ])
         let out = try await encoder.prediction(from: provider)
@@ -670,27 +658,26 @@ actor CohereTranscribePipeline {
         var sawEos = false
         let effectiveMax = max(0, min(maxNewTokens + prompt.count - 1, models.cacheLength))
 
+        // 각 창의 예측은 순차 실행한다. 이전 호출이 끝난 뒤 이번 위치의 마스크만 연다.
+        let inputId = try MLMultiArray(shape: [1, 1], dataType: .int32)
+        let positionId = try MLMultiArray(shape: [1, 1], dataType: .int32)
+        let selfMask = try Self.buildSelfAttentionMask(
+            step: 0, length: models.cacheLength, dtype: models.cacheDataType
+        )
+        let hiddenValue = MLFeatureValue(multiArray: encoderHidden)
+        let crossMaskValue = MLFeatureValue(multiArray: crossMask)
         for step in 0..<effectiveMax {
             try Task.checkCancellation()
             if step < prompt.count { currentToken = prompt[step] }
-
-            let inputId = try MLMultiArray(shape: [1, 1], dataType: .int32)
             inputId[0] = NSNumber(value: currentToken)
-
-            let positionId = try MLMultiArray(shape: [1, 1], dataType: .int32)
             positionId[0] = NSNumber(value: step)
-
-            let selfMask = try Self.buildSelfAttentionMask(
-                step: step,
-                length: models.cacheLength,
-                dtype: models.cacheDataType
-            )
+            if step > 0 { selfMask[step] = 0 }
 
             var inputs: [String: MLFeatureValue] = [
                 "input_id": MLFeatureValue(multiArray: inputId),
                 "position_id": MLFeatureValue(multiArray: positionId),
-                "encoder_hidden_states": MLFeatureValue(multiArray: encoderHidden),
-                "cross_attention_mask": MLFeatureValue(multiArray: crossMask),
+                "encoder_hidden_states": hiddenValue,
+                "cross_attention_mask": crossMaskValue,
                 "attention_mask": MLFeatureValue(multiArray: selfMask),
             ]
             for i in 0..<models.numDecoderLayers {
@@ -704,15 +691,15 @@ actor CohereTranscribePipeline {
                 throw CohereTranscribeError.decodingFailed("Cohere decoder output missing 'logits'.")
             }
 
-            let logitBuf = Self.copyLogitsFloat32(logits)
-            let nextToken = Self.argmax(logitBuf)
-
-            if step >= prompt.count - 1, nextToken == CoherePromptBuilder.SpecialTokens.eosToken {
-                sawEos = true
-                break
-            }
+            // 고정 프롬프트 중에는 다음 입력 토큰이 이미 정해져 있다. KV 캐시는 매번 갱신한다.
             if step >= prompt.count - 1 {
+                let nextToken = Self.argmax(logits)
+                if nextToken == CoherePromptBuilder.SpecialTokens.eosToken {
+                    sawEos = true
+                    break
+                }
                 outputTokens.append(nextToken)
+                currentToken = nextToken
             }
 
             for i in 0..<models.numDecoderLayers {
@@ -723,8 +710,6 @@ actor CohereTranscribePipeline {
                 kCaches[i] = kOut
                 vCaches[i] = vOut
             }
-
-            currentToken = (step < prompt.count - 1) ? prompt[step + 1] : nextToken
         }
 
         return (outputTokens, !sawEos)
@@ -1010,16 +995,26 @@ actor CohereTranscribePipeline {
         return dst
     }
 
-    private static func copyLogitsFloat32(_ logits: MLMultiArray) -> [Float] {
-        let count = logits.shape.last?.intValue ?? logits.count
-        var out = [Float](repeating: 0, count: count)
-        switch logits.dataType {
-        case .float32:
-            let src = logits.dataPointer.bindMemory(to: Float.self, capacity: count)
-            out.withUnsafeMutableBufferPointer { buf in
-                _ = memcpy(buf.baseAddress, src, count * MemoryLayout<Float>.size)
+    static func argmax(_ logits: MLMultiArray) -> Int {
+        guard let count = logits.shape.last?.intValue, count > 0, count <= logits.count else { return 0 }
+
+        func maximumIndex(_ base: UnsafePointer<Float>) -> Int {
+            var index: vDSP_Length = 0
+            var maximum: Float = 0
+            vDSP_maxvi(base, 1, &maximum, &index, vDSP_Length(count))
+            return Int(index)
+        }
+
+        // 기본 모델의 연속 Float32 출력을 토큰마다 복사하지 않는다.
+        let contiguousRow = logits.strides.last?.intValue == 1
+        if logits.dataType == .float32 && contiguousRow {
+            return withExtendedLifetime(logits) {
+                maximumIndex(logits.dataPointer.assumingMemoryBound(to: Float.self))
             }
-        case .float16:
+        }
+
+        var out = [Float](repeating: 0, count: count)
+        if logits.dataType == .float16 && contiguousRow {
             let src = logits.dataPointer.bindMemory(to: UInt16.self, capacity: count)
             out.withUnsafeMutableBufferPointer { buf in
                 var srcBuf = vImage_Buffer(
@@ -1036,21 +1031,14 @@ actor CohereTranscribePipeline {
                 )
                 _ = vImageConvert_Planar16FtoPlanarF(&srcBuf, &dstBuf, 0)
             }
-        default:
-            for i in 0..<count { out[i] = logits[i].floatValue }
+        } else {
+            var indices = [NSNumber](repeating: 0, count: logits.shape.count)
+            for i in 0..<count {
+                indices[indices.count - 1] = NSNumber(value: i)
+                out[i] = logits[indices].floatValue
+            }
         }
-        return out
-    }
-
-    private static func argmax(_ logits: [Float]) -> Int {
-        guard !logits.isEmpty else { return 0 }
-        var maxIdx: vDSP_Length = 0
-        var maxVal: Float = 0
-        logits.withUnsafeBufferPointer { buf in
-            guard let base = buf.baseAddress else { return }
-            vDSP_maxvi(base, 1, &maxVal, &maxIdx, vDSP_Length(logits.count))
-        }
-        return Int(maxIdx)
+        return out.withUnsafeBufferPointer { $0.baseAddress.map(maximumIndex) ?? 0 }
     }
 
     private static func zeroFill(_ array: MLMultiArray) {

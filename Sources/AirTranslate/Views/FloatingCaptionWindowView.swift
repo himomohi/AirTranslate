@@ -95,7 +95,6 @@ struct FloatingCaptionWindowView: View {
     @Bindable var session: TranslationSessionStore
 
     private static let horizontalPadding: CGFloat = AirTranslateDesign.Spacing.lg * 2
-    private static let verticalPadding: CGFloat = AirTranslateDesign.Spacing.md * 2
 
     var body: some View {
         FloatingCaptionInteractiveShell(session: session) {
@@ -113,7 +112,7 @@ struct FloatingCaptionWindowView: View {
             proxy.size
         } action: { size in
             let textWidth = max(0, size.width - Self.horizontalPadding - 24)
-            let contentHeight = max(0, size.height - Self.verticalPadding - 12)
+            let contentHeight = max(0, size.height - FloatingCaptionAppearance.windowVerticalPadding)
             if session.floatingCaptionMeasuredTextWidth != textWidth {
                 session.floatingCaptionMeasuredTextWidth = textWidth
             }
@@ -208,7 +207,7 @@ private struct FloatingCaptionStageView: View {
                     captionContent(sourceText: textSnapshot.source, translationText: textSnapshot.translation)
                 }
                 .padding(.horizontal, AirTranslateDesign.Spacing.lg)
-                .padding(.vertical, AirTranslateDesign.Spacing.md)
+                .padding(.vertical, FloatingCaptionAppearance.textVerticalInset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background {
                     if hasVisibleCaption {
@@ -218,7 +217,7 @@ private struct FloatingCaptionStageView: View {
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .padding(.vertical, FloatingCaptionAppearance.outerVerticalInset)
         }
     }
 

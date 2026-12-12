@@ -21,7 +21,10 @@ package enum TranscriptTextProcessor {
     private static let minimumCommittedReplayPrefixUnits = 2
     private static let sentenceBoundaryRegex = try! NSRegularExpression(pattern: #"([.!?。！？]+)\s+"#)
     private static let koreanSentenceBoundaryRegex = try! NSRegularExpression(
-        pattern: #"(습니다|니다|어요|아요|세요|군요|네요|죠|지요|다)\s+"#
+        pattern: #"(습니다|니다|어요|아요|세요|군요|네요|죠|지요|(?<=[가-힣])다)\s+"#
+    )
+    private static let koreanPoliteEndingRegex = try! NSRegularExpression(
+        pattern: #"(습니다|니다|어요|아요|세요|군요|네요|죠|지요)\s+"#
     )
     private static let paragraphSeparatorRegex = try! NSRegularExpression(pattern: #"[ \t]*\n{2,}[ \t]*"#)
     private static let lettersAndDigits = CharacterSet.letters.union(.decimalDigits)
@@ -47,7 +50,10 @@ package enum TranscriptTextProcessor {
         )
 
         if languageID == "ko-KR" {
-            organized = Self.koreanSentenceBoundaryRegex.stringByReplacingMatches(
+            // 문장 부호가 있는 대사에서 '바다 위', '어제보다 더'를 종결 어미로 오인하지 않는다.
+            let hasTerminator = organized.last.map { ".!?。！？".contains($0) } == true
+            let boundary = hasTerminator ? Self.koreanPoliteEndingRegex : Self.koreanSentenceBoundaryRegex
+            organized = boundary.stringByReplacingMatches(
                 in: organized,
                 range: NSRange(organized.startIndex..., in: organized),
                 withTemplate: "$1\n"

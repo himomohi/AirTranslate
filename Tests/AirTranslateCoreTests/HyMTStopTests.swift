@@ -29,6 +29,10 @@ struct HyMTStopTests {
         #expect(result.contains("MCP"))
         #expect(try fixture.savedOriginal() == source)
         #expect(try fixture.savedTranslation() == result)
+        // 실제 앱처럼 중지와 앱 종료를 구분하고, Metal 자원 해제가 끝난 뒤 저장 결과를 재확인한다.
+        await session.finishApplicationTermination()
+        #expect(try fixture.savedOriginal() == source)
+        #expect(try fixture.savedTranslation() == result)
         print("HyMT native stop completed and saved: \(result)")
     }
 

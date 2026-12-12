@@ -29,12 +29,12 @@ AirTranslate captures audio playing on your Mac, transcribes it live, translates
 
 ## Download
 
-Latest public release: **v1.27.0**.
+Latest release **v1.27.1** · [Watch the 64-second walkthrough with English and Korean captions](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [Download AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [Download AirTranslate-1.27.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.27.0/AirTranslate-1.27.0.zip)
+- [Download AirTranslate-1.27.1.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1.zip)
 - [Download AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.27.0 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.0)
+- [AirTranslate 1.27.1 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.1)
 - [View release history](Release/VERSION-HISTORY.md)
 
 The open-source DMG and ZIP are ad-hoc signed and not Apple-notarized. If macOS blocks the first launch, follow the [installation guide](docs/GETTING-STARTED.md). Check the DMG hash with:
@@ -60,11 +60,16 @@ AirTranslate keeps the source transcript and translated text in one workspace, w
 
 | Control | Meaning |
 | --- | --- |
-| Header status icon & `✨ / ⚡` | Idle readiness indicator & Apple `Quality First / Fast Captions` switch |
+| Apple caption mode `∿ / ✨ / ⚡` | Choose the waveform for **Realtime**, the default. Fast Captions uses shorter speech context. Quality first is available on macOS 26.4 and later. Changes during capture apply to the next session. |
 | 3-icon status capsule | Live permission, active engine, and floating caption status (click to configure or toggle) |
 | Preset dock (`Apple · Cohere · Gemini 4 · Transcribe`) | Single-row one-click workflow switch |
 | Bottom console (`▶`, `🔊 / 🎤`, `💬 / 〰`) | Start/stop (`⌘↩`), audio source (`Mac Audio / Microphone`), and output (`Translation / Transcribe Only`) |
-| Engine Hub (`⊞ · ✓ · 🖥 · ☁️` filters) | Filter ready engines, inspect per-minute pricing, and jump straight to API Key Settings (`🔑`) |
+| Engine Hub (`⊞ · ✓ · 🖥 · ☁️`) | **Ready** checks installed models, language support and provider settings. Use the status icon for details or `🔑` to configure a key. Pricing is shown per minute. |
+| Status icon | See time to the first caption and translation, including previews, and the first local queue wait. A dash means no measurement. |
+| Settings → Permissions | Locate the running app in Finder and check whether audio is arriving. |
+| Settings → Transcript | Show 12 turns per page by default, 30, 60 or all. Browse earlier turns and jump back to live captions. |
+| Library | Resize the window or stack editors by narrowing it. Enable **Include text** to search saved source and translated text, then use ⌘G in the selected record. |
+| Floating captions | For a film, choose **Translation** for translated dialogue alone or **Original + Translation** for both languages. **Balanced** keeps the current line visible while you wait. In Apple Realtime, two short replies can stay above the next line when there’s room. |
 
 ## Start In 3 Steps
 
@@ -77,7 +82,7 @@ API-backed engines become available after you configure their keys in **Settings
 ## Core Features
 
 - System-audio capture through ScreenCaptureKit, plus built-in, Bluetooth, and AirPods microphone input.
-- Apple Speech transcription and Apple Translation output as the default local-first path, with **Quality First / Fast Captions** switching in Apple Mode.
+- Apple Mode uses Apple Speech and Apple Translation. Select **Realtime**, **Quality first** or **Fast Captions** in the main window.
 - Optional local **Hy-MT2 1.8B** translation (`Settings > General` model download) using Apple Speech and the bundled `llama.cpp` runtime with no API key.
 - Original-only transcription for source captions without translation.
 - Floating captions, saved transcript library, optional translated speech, and one-click language swap.
@@ -91,10 +96,10 @@ API-backed engines become available after you configure their keys in **Settings
 
 | Engine | Role | Requires |
 | --- | --- | --- |
-| Apple Mode | Default local-first transcription and translation, with **Quality First** and **Fast Captions** modes. Apple basic-mode source-language auto-detect remains disabled while language-switch handling is improved. | None |
-| Cohere Transcribe 2.0 (Local) | Transcribes live audio and local files in 14 languages. Choose automatic live input detection or set the language manually. Choose Fast Captions or Final Captions Only and set Clean or Verbatim separately for files. Live captions can use Apple on-device translation. | Download a model in Settings > General (no API key). [Model and file guide](docs/cohere-transcribe-2.md) |
+| Apple Mode | Local transcription and translation with Realtime selected by default. Choose your source language manually. Automatic source language detection is currently disabled in Apple Mode. | None |
+| Cohere Transcribe 2.0 (Local) | Transcribes live audio and local files in 14 languages. Choose automatic live input detection or set the language manually. Choose Fast Captions or Final Captions Only and set Clean or Verbatim separately for files. Live captions can use Apple on-device translation. With a fixed input language and fast captions, **Translation preview** can translate stable words early. It starts off. Only confirmed translations are saved or spoken. | Download a model in Settings > General (no API key). [Model and file guide](docs/cohere-transcribe-2.md) |
 | Hy-MT2 (Local) | Local on-device translation for Apple Speech captions via the bundled `llama.cpp` runtime. | Opt-in model download in Settings > General (no API key) |
-| OpenAI Audio | Choose translation or source transcription within one provider. The output icons select `gpt-realtime-translate` or `gpt-live-transcribe`; tooltips show the active model and rate. | OpenAI |
+| OpenAI Audio | Choose translation or source transcription within one provider. The output icons select `gpt-realtime-translate` or `gpt-live-transcribe`; tooltips show the active model and rate. For recognized setup errors, the app can display the affected field without exposing the raw server message. | OpenAI |
 | Gemini Live | Realtime speech translation with Gemini 4 Live Translate (instant voice replication by default or optional preset voice in Settings) or source-only transcription with automatic spoken-language detection. Source-only transcription uses `gemini-transcribe-live-1` and requires a user-provided Gemini API key. | Gemini |
 | Meta Scribe | Speaker-labeled multilingual transcription before AirTranslate translation. | Meta |
 | Azure MAI | MAI-Transcribe-2 via five-second REST chunks, or MAI-Transcribe-2-Streaming with partial captions and Apple translation. | Resource key and endpoint; Foundry deployment name for streaming |

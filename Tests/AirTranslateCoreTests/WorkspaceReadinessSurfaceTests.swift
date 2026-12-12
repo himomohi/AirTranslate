@@ -62,6 +62,18 @@ struct WorkspaceReadinessSurfaceTests {
         }
     }
 
+    @Test func applePresetChecksTranslationAssetsEvenInTranscriptionMode() throws {
+        try withSession { session in
+            session.useTranscribeOnlyMode()
+            session.modelAvailabilityByModelID[IntelligenceModel.appleSpeechOnly.id] = .init(state: .installed, detail: "")
+            session.modelAvailabilityByModelID[IntelligenceModel.appleSystem.id] = .init(state: .downloadRequired, detail: "")
+            let spec = WorkspaceReadinessSurfaceBuilder.build(session: session, permissionReader: { _ in .allowed })
+            #expect(session.startReadinessAssessment().canStart)
+            #expect(spec.presets.first(where: { $0.kind == .appleOnDevice })?.isReady == false)
+            #expect(spec.presets.first(where: { $0.kind == .appleOnDevice })?.isEnabled == true)
+        }
+    }
+
     @Test func blockedPermissionElevatesSetupPermissionsToPrimaryAction() throws {
         try withSession { session in
             session.useAppleDefaultMode()

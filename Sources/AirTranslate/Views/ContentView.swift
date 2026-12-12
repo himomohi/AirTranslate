@@ -3,7 +3,6 @@ import SwiftUI
 struct ContentView: View {
     @Bindable var session: TranslationSessionStore
     @Environment(\.openWindow) private var openWindow
-    @State private var isLibraryPresented = false
     @State private var isFloatingCaptionVisible = FloatingCaptionWindowController.isOpen
     @State private var isMainCaptionVisible = false
     @State private var captionViewport = CaptionFeedViewportState()
@@ -44,7 +43,7 @@ struct ContentView: View {
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Button {
-                    isLibraryPresented = true
+                    openWindow(id: AirTranslateWindowID.library)
                 } label: {
                     Image(systemName: "tray.full")
                 }
@@ -78,8 +77,11 @@ struct ContentView: View {
             }
         }
         .controlSize(.regular)
-        .sheet(isPresented: $isLibraryPresented) {
-            TranscriptLibraryView(session: session)
+        .task(id: session.alternateReadinessPairs, priority: .utility) {
+            await session.refreshAlternateReadiness()
+        }
+        .onChange(of: session.isRunning) { _, running in
+            if running { captionViewport.returnToLatest() }
         }
         .onAppear {
             syncFloatingCaptionVisibility()

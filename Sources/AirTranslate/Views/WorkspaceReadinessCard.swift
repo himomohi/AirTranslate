@@ -102,6 +102,9 @@ struct WorkspaceReadinessCard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
             syncVisibilityAndPermissions()
+            if !session.isRunning, !session.isStarting, !session.isUsingCohere, !session.isCohereModelInstalled {
+                session.refreshCohereModel()
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {

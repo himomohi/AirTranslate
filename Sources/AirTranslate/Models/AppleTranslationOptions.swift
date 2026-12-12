@@ -1,6 +1,7 @@
 import Foundation
 
 enum AppleCaptionProfile: Hashable {
+    case realtime
     case quality
     case fast
 }

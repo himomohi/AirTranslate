@@ -42,11 +42,18 @@ Screen Recording is required because ScreenCaptureKit provides the system-audio 
 
 To check audio input, choose **Mac Audio** in the main window, start capture, and play a video with speech. Before the first caption, AirTranslate shows **Waiting for Mac audio** while the input is quiet and **Receiving Mac audio** when it detects sound. If it keeps waiting, check the player's mute and volume controls. Captions appear once speech is recognized.
 
-When troubleshooting permissions, check which app copy is running. Older or differently signed builds can share `dev.appcaster.AirTranslate` while macOS keeps separate permission identities for them. Launch the intended copy before checking its permissions.
+Open **Settings → Permissions** and choose **Show in Finder** to locate the running app. The input status distinguishes waiting for samples from quiet audio. When troubleshooting permissions, check which app copy is running. Older or differently signed builds can share `dev.appcaster.AirTranslate` while macOS keeps separate permission identities for them. Launch the intended copy before checking its permissions.
 
 ## Choose A Workflow
 
-- **Apple Mode:** default local-first transcription and translation path. Choose the source language manually; Apple source-language auto-detection is currently disabled while language-switch handling is improved. Choose **Quality First** or **Fast Captions** in the main window. A selection made during capture applies to the next capture. Fast Captions uses shorter recognition context and realtime translation, which can reduce accuracy.
+The **Ready** filter checks the local model, relevant language assets and provider configuration. Account access is checked when a provider session starts.
+
+During capture, select the status icon to see the time from the first audible input (at least −55 dB) to the first caption and translation. Previews count. The queue value covers the first queued translation request until work starts. A dash means that interval was unavailable. These timings stay in memory.
+
+Under **Settings → Transcript**, keep the default 12 turns per page or choose 30, 60 or all. Use **Earlier captions** and **Newer captions** to browse during capture. The jump-to-latest button resumes following new turns.
+
+- **Apple Mode** uses local transcription and translation. Choose the source language manually. For films, start with **Realtime** (the waveform icon) and set floating captions to **Translation**. Choose **Original + Translation** to see both languages. **Quality first** is available on macOS 26.4 and later. **Fast Captions** uses shorter recognition context and realtime translation, which can reduce accuracy. A selection made during capture applies to the next capture.
+- **Cohere Transcribe 2.0** runs locally. With fast captions and a fixed input language, **Translation preview** can show a phrase that matched two successive recognition results. Leave it off for confirmed translations only. The app saves and speaks only confirmed translations.
 - **Transcribe Only:** source captions without translation.
 - **OpenAI Audio, Gemini, Meta, Azure, or Nari:** optional provider modes that require user-supplied keys.
 - **Grok STT (1.10.0+):** Grok Voice Transcribe 2.0 transcription with your own SpaceXAI (xAI) key. Select Grok STT after adding the key in API Keys. See [Grok STT notes](grok-stt.md).
@@ -86,3 +93,6 @@ Transcript file saving is off by default. Enable **Save Transcript Files** in Se
 ```
 
 When file saving is off, transcript text stays in memory for the current session and Stop or app quit does not create transcript files.
+
+
+Open **Library** to edit saved text in a separate window. The source and translation stack when space is limited. Search looks at titles by default. Turn on **Include text** to search the saved source and translation files locally. Choose a matching transcript and press ⌘G to move through matches in both editors.

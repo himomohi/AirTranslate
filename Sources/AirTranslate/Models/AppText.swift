@@ -1297,6 +1297,12 @@ enum AppText {
         japanese: "OpenAI Realtimeへの接続に失敗しました。ネットワークとAPIキーを確認して、もう一度お試しください。",
         chineseSimplified: "OpenAI Realtime 连接失败。请检查网络和 API key 后重试。"
     )
+    static let openAIRealtimeServerRejected = localized(
+        english: "OpenAI rejected the realtime request. Check the configuration and try again.",
+        korean: "OpenAI가 실시간 요청을 거부했습니다. 설정을 확인한 뒤 다시 시도하세요.",
+        japanese: "OpenAIがリアルタイムリクエストを拒否しました。設定を確認して再試行してください。",
+        chineseSimplified: "OpenAI 拒绝了实时请求。请检查设置后重试。"
+    )
     static let openAIEmptyOutput = localized(
         english: "OpenAI returned no translated text.",
         korean: "OpenAI가 번역 텍스트를 반환하지 않았습니다."

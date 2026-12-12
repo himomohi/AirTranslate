@@ -180,7 +180,9 @@ enum WorkspaceReadinessSurfaceBuilder {
             return ReadinessChecklistItem(
                 id: "engine",
                 title: title,
-                detail: copy("Add API key", "API 키 입력 필요", "APIキーが必要", "需填写 API 密钥"),
+                detail: engine.hasRequiredKey(in: session)
+                    ? session.statusMessage(for: assessment)
+                    : copy("Add API key", "API 키 입력 필요", "APIキーが必要", "需填写 API 密钥"),
                 status: .blocked,
                 systemImage: "key.fill",
                 action: .openAPIKeySettings(engine.credentialProvider)
@@ -190,7 +192,7 @@ enum WorkspaceReadinessSurfaceBuilder {
             return ReadinessChecklistItem(
                 id: "engine",
                 title: title,
-                detail: copy("Setup in General", "일반 설정 확인", "一般設定を確認", "检查通用设置"),
+                detail: session.statusMessage(for: assessment),
                 status: .attention,
                 systemImage: "arrow.down.circle.fill",
                 action: .openGeneralSettings
@@ -308,6 +310,8 @@ enum WorkspaceReadinessSurfaceBuilder {
         let engine = ProcessingEngine.current(for: session)
         let canSwitch = !session.isRunning && !session.isStarting
         let appleActive = engine == .apple && !session.isTranscribeOnlyMode
+        let appleReadiness = session.engineReadiness(for: .apple, usePreset: true)
+        let cohereReadiness = session.engineReadiness(for: .cohere)
         let cohereActive = engine == .cohere
         let geminiTranslateActive = engine == .gemini && session.geminiTranslationModel == .gemini4LiveTranslate
         let geminiTranscribeActive = engine == .gemini && session.geminiTranslationModel == .geminiTranscribeLive1
@@ -317,10 +321,12 @@ enum WorkspaceReadinessSurfaceBuilder {
                 kind: .appleOnDevice,
                 title: copy("Apple On-Device", "Apple 온디바이스", "Apple オンデバイス", "Apple 本地"),
                 compactTitle: "Apple",
-                subtitle: copy("Free · private", "무료 · 오프라인", "無料 · オフライン", "免费 · 离线"),
+                subtitle: appleReadiness.canStart
+                    ? copy("Free · private", "무료 · 오프라인", "無料 · オフライン", "免费 · 离线")
+                    : session.statusMessage(for: appleReadiness),
                 systemImage: "desktopcomputer",
                 isActive: appleActive,
-                isReady: true,
+                isReady: appleReadiness.canStart,
                 isEnabled: canSwitch,
                 action: .selectPreset(.appleOnDevice)
             ),
@@ -328,12 +334,12 @@ enum WorkspaceReadinessSurfaceBuilder {
                 kind: .cohereLocal,
                 title: "Cohere 2.0",
                 compactTitle: "Cohere",
-                subtitle: session.isCohereModelInstalled
+                subtitle: cohereReadiness.canStart
                     ? copy("Local · 14 langs", "로컬 · 14개 언어", "ローカル · 14言語", "本地 · 14 种语言")
-                    : copy("Download model", "모델 다운로드", "モデル取得", "下载模型"),
+                    : session.statusMessage(for: cohereReadiness),
                 systemImage: "waveform.badge.magnifyingglass",
                 isActive: cohereActive,
-                isReady: session.isCohereModelInstalled,
+                isReady: cohereReadiness.canStart,
                 isEnabled: canSwitch,
                 action: session.isCohereModelInstalled ? .selectPreset(.cohereLocal) : .openGeneralSettings
             ),

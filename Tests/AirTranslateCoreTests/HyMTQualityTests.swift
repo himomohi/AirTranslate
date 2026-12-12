@@ -59,6 +59,6 @@ struct HyMTQualityTests {
         #expect(!output.contains("농양"))
         #expect(output.localizedCaseInsensitiveContains("SDK") || output.contains("에스디케이"))
         #expect(output.contains("MCP"))
-        await service.unload()
+        await service.shutdown()
     }
 }

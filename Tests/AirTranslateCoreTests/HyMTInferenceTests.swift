@@ -28,7 +28,7 @@ struct HyMTInferenceTests {
         print("Hy-MT2 local inference: cold=\(coldDuration), warm=\(warmDuration)")
         print("English → Korean: \(korean)")
         print("Korean → English: \(english)")
-        await service.unload()
+        await service.shutdown()
     }
 
     @Test func cancellationDoesNotStartLoadingWeights() async {

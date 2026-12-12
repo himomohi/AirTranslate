@@ -25,12 +25,12 @@ AirTranslate 会捕获 Mac 正在播放的音频，实时转写；当你选择�
 
 ## 下载
 
-当前公开最新版：**v1.27.0**。
+最新版本 **v1.27.1** · [观看 64 秒介绍视频（英韩双语字幕）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [下载 AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [下载 AirTranslate-1.27.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.27.0/AirTranslate-1.27.0.zip)
+- [下载 AirTranslate-1.27.1.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1.zip)
 - [下载 AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.27.0 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.0)
+- [AirTranslate 1.27.1 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.1)
 - [查看版本历史](Release/VERSION-HISTORY.md)
 
 开源 DMG 和 ZIP 使用 ad-hoc 签名，尚未经过 Apple 公证。若首次启动被阻止，请参阅[安装指南](docs/GETTING-STARTED.md)。可用以下命令检查 DMG 哈希：
@@ -50,17 +50,22 @@ cat AirTranslate.dmg.sha256
 | :---: | :---: |
 | ![AirTranslate workspace](docs/assets/airtranslate-workspace.jpg) | ![AirTranslate Engine Hub](docs/assets/airtranslate-engine-hub.png) |
 
-AirTranslate 在一个工作区中保留原文转写和译文，每个图标控件都带有悬停提示和 VoiceOver 标签，并支持在其他应用上方固定悬浮字幕（截图为韩语 UI）。
+AirTranslate 在一个工作区中保留原文转写和译文，每个图标控件都带有悬停提示和 VoiceOver 标签，并支持在其他应用上方固定悬浮字幕。
 
 ### 界面图标一览
 
 | 控件位置 | 说明 |
 | --- | --- |
-| 顶栏状态图标与 `✨ / ⚡` | 空闲就绪指示徽标及 Apple `质量优先 / 快速字幕` 切换 |
+| Apple 字幕模式 `∿ / ✨ / ⚡` | 点击波形图标可返回默认的**实时**模式。快速字幕按较短的语音片段识别。质量优先需要 macOS 26.4 或更高版本。采集期间的更改将在下次采集时生效。 |
 | 中央 3 图标状态胶囊 | 音频权限、当前引擎与悬浮字幕状态（点击直达设置或开关） |
 | 预设栏 (`Apple · Cohere · Gemini 4 · Transcribe`) | 单行一键工作流切换 |
 | 底部控制台 (`▶`, `🔊 / 🎤`, `💬 / 〰`) | 开始/停止(`⌘↩`)、音频输入(`Mac 音频 / 麦克风`)、输出(`翻译 / 仅转写`) |
-| 引擎中心 (`⊞ · ✓ · 🖥 · ☁️` 筛选) | 筛选已就绪引擎、查看每分钟估算费用并直达 API 密钥设置(`🔑`) |
+| 引擎中心 (`⊞ · ✓ · 🖥 · ☁️`) | **可用** 筛选会检查模型安装状态、语言支持和提供方配置。可查看状态图标、每分钟费用，或通过 `🔑` 设置密钥。 |
+| 顶栏状态图标 | 查看首次原文和译文的显示时间（含预览）以及首次翻译排队时间。未测量时显示 —。 |
+| 设置 → 权限 | 在访达中定位正在运行的应用，检查是否收到音频信号。 |
+| 设置 → 记录 | 每页默认显示 12 条发言，也可选择 30 条、60 条或全部。可浏览之前的字幕并跳回最新位置。 |
+| 资料库 | 缩窄独立窗口时，两个编辑区上下排列。启用 **包括正文** 可搜索已保存的原文和译文，在选中的记录内按 ⌘G 可跳至下一处匹配。 |
+| 悬浮字幕 | 看电影时，选择 **译文** 只显示翻译，选择 **原文 + 译文** 同时显示两种语言。字幕稳定设为 **均衡** 时，等待下一句翻译期间会保留当前字幕。使用 Apple 实时模式时，如果空间足够，新字幕上方还能保留两行简短的对话。 |
 
 ## 3 步开始
 
@@ -73,7 +78,7 @@ API 驱动的引擎在 **Settings > API Keys** 中配置密钥后即可使用。
 ## 核心功能
 
 - 通过 ScreenCaptureKit 捕获系统音频，并支持内置、Bluetooth、AirPods 麦克风输入。
-- 以 Apple Speech 转写和 Apple Translation 翻译作为默认本地优先路径，并在 Apple Mode 中支持**质量优先 / 快速字幕**切换。
+- Apple Mode 使用 Apple Speech 和 Apple Translation。可在主窗口选择**实时**、**质量优先**或**快速字幕**。
 - 可选本地 **Hy-MT2 1.8B** 翻译（在设置 > 通用中下载模型），无需 API 密钥即可通过内置 `llama.cpp` 运行时在本地翻译 Apple Speech 字幕。
 - 无需翻译时可使用只显示原文字幕的转写模式。
 - 悬浮字幕、已保存记录库、可选译文朗读和一键切换语言方向。
@@ -87,10 +92,10 @@ API 驱动的引擎在 **Settings > API Keys** 中配置密钥后即可使用。
 
 | 引擎 | 作用 | 需要 |
 | --- | --- | --- |
-| Apple Mode | 默认本地优先转写与翻译（支持**质量优先 / 快速字幕**切换）。 | 无 |
-| Cohere Transcribe 2.0（本地） | 支持 14 种语言的实时音频和本地文件转写。实时输入语言可自动检测或手动选择。可选择快速字幕或仅显示最终字幕，文件转写可单独设置 Clean 或 Verbatim。实时字幕支持 Apple 设备端翻译。 | 在设置 > 通用中下载模型（无需 API 密钥）。[模型与文件转写指南](docs/cohere-transcribe-2.md) |
+| Apple Mode | 在设备上转写和翻译。默认为实时模式，请手动指定输入语言。 | 无 |
+| Cohere Transcribe 2.0（本地） | 支持 14 种语言的实时音频和本地文件转写。实时输入语言可自动检测或手动选择。可选择快速字幕或仅显示最终字幕，文件转写可单独设置 Clean 或 Verbatim。实时字幕支持 Apple 设备端翻译。 使用固定输入语言和快速字幕时，可开启 **翻译预览** 提前翻译稳定的片段。此功能默认关闭，仅保存和朗读已确认的译文。 | 在设置 > 通用中下载模型（无需 API 密钥）。[模型与文件转写指南](docs/cohere-transcribe-2.md) |
 | Hy-MT2（本地） | 通过内置 `llama.cpp` 运行时在本地翻译 Apple Speech 字幕。 | 在设置 > 通用中下载模型（无需 API 密钥） |
-| OpenAI 语音 | 在同一提供方内选择翻译或原文转写。通过输出图标切换 `gpt-realtime-translate` 与 `gpt-live-transcribe`，并在提示中查看模型和费用。 | OpenAI |
+| OpenAI 语音 | 在同一提供方内选择翻译或原文转写。通过输出图标切换 `gpt-realtime-translate` 与 `gpt-live-transcribe`，并在提示中查看模型和费用。 遇到已知配置错误时，应用会指出相应的设置项，并隐藏服务器消息原文。 | OpenAI |
 | Gemini Live | 使用 Gemini 4 Live Translate 进行实时语音翻译（默认实时说话人声音复刻，可在设置中选择预设语音），或选择支持自动语音语言检测的原文转写模型。 源语音转写使用 `gemini-transcribe-live-1`，需要用户自备 Gemini API 密钥。 | Gemini |
 | Meta Scribe | 在 AirTranslate 翻译前生成带说话人标签的多语言转写。 | Meta |
 | Azure MAI | 5 秒 REST 分段 MAI-Transcribe-2，或提供中间字幕的 MAI-Transcribe-2-Streaming，并使用 Apple 翻译。 | 资源密钥和终结点；流式转写还需要 Foundry 部署名称 |

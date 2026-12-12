@@ -4,6 +4,33 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.27.1 - 2026-12-12
+
+### Fixed
+
+- The Apple Mode picker now shows Realtime as selected when it is active. Select the waveform to return to Realtime after using Quality first or Fast Captions.
+- Floating captions keep the next translation when a late correction arrives for the previous line. Withdrawn speech corrections no longer return after the reading interval.
+- When Apple confirms the words of a line while its translation is still in progress, the next speaker can start without cutting off the end of that translation.
+- Floating captions in Apple Realtime can show recently completed lines in order when speech recognition runs ahead of translation.
+- The default floating window fits two lines of previous dialogue at the same window height. A completed translation waiting for a reading pause can move into that space when the next speaker starts.
+- Korean captions keep “다 왔어요.” on one line when it fits and avoid splitting phrases such as “바다 위” in punctuated sentences.
+- Apple’s default realtime mode can request a short question or exclamation as soon as a clear ending arrives and the translation queue is free. The final recognition still takes precedence.
+- Time spent redrawing the window now counts toward the wait for a pause in speech and the reading interval between captions.
+- The main caption view displays new words at full contrast without a second animation delay.
+- OpenAI realtime translation sends the supported input transcription, noise reduction and target language fields. When a provider rejects a recognized setting, the app can identify that setting without displaying raw server text. Source-only transcription keeps its existing configuration. [#29](https://github.com/himomohi/AirTranslate/issues/29)
+- The Engine Hub **Ready** filter and workspace presets account for the selected model, local assets, language support and provider configuration.
+- Saved Transcripts opens in a resizable window. The two editors stack when the window is narrow. [#27](https://github.com/himomohi/AirTranslate/issues/27)
+
+### Changed
+
+- The main window still shows 12 turns by default. Choose 30, 60 or all turns in Transcript settings, browse earlier pages during capture and return to live captions. [#26](https://github.com/himomohi/AirTranslate/issues/26)
+- Search saved titles or include source and translated text. Use ⌘G to jump to the next match in the selected transcript.
+- The status control shows elapsed time to the first source caption and translation, plus the first local translation queue wait. Permissions settings identify the running app and distinguish silent input from missing samples.
+- For long OpenAI, Gemini and Qwen captions, the app can reuse the visible portion of the unchanged language when the other language updates.
+- Long sessions skip Hy-MT2 glossary and history processing when another engine is selected. Hy-MT2 still uses the two most recent matching sentences in their original order.
+- Cohere writes audio features directly into the Core ML input, reuses decoder buffers and skips token selection during fixed prompt steps. Audio windows and final decoding rules are unchanged.
+- Cohere can optionally preview stable words with Apple translation when using fast captions and a fixed input language. The option starts off. Saving and speech output still use confirmed translations only.
+
 ## 1.27.0 - 2026-12-11
 
 ### Changed

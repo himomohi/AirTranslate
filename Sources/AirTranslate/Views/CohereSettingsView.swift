@@ -84,6 +84,18 @@ struct CohereSettingsView: View {
                 .accessibilityIdentifier("cohereCaptionPacingPicker")
             }
 
+            SettingsControlRow(
+                title: CohereCopy.previewTranslation,
+                detail: CohereCopy.previewTranslationDetail,
+                systemImage: "character.bubble"
+            ) {
+                Toggle(CohereCopy.previewTranslation, isOn: $session.coherePreviewTranslationEnabled)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .disabled(session.isRunning || session.isStarting || !session.supportsCoherePreviewTranslation)
+                    .accessibilityIdentifier("coherePreviewTranslation")
+            }
+
             CohereModelManagementRow(session: session, confirmsRemoval: $confirmsRemoval)
 
             if session.isCohereModelInstalled {

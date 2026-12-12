@@ -76,10 +76,22 @@ enum ProcessingEngine: String, CaseIterable, Identifiable {
 struct StageHeaderView: View {
     @Bindable var session: TranslationSessionStore
     @Environment(\.openSettings) private var openSettings
+    @State private var showsTiming = false
 
     var body: some View {
         HStack(spacing: AirTranslateDesign.Spacing.sm) {
-            SessionStatusPill(session: session)
+            Button {
+                showsTiming.toggle()
+            } label: {
+                SessionStatusPill(session: session)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("sessionTiming")
+            .accessibilityHint(DiagnosticsCopy.title)
+            .help(session.statusMessage + " · " + DiagnosticsCopy.title)
+            .popover(isPresented: $showsTiming) {
+                SessionDiagnosticsView(timing: session.captionTiming)
+            }
 
             Rectangle()
                 .fill(AirTranslateDesign.Palette.hairline)
@@ -140,28 +152,43 @@ struct StageHeaderView: View {
     }
 
     private var appleCaptionProfilePicker: some View {
-        let qualityTitle = AppleTranslationCopy.title(for: session.supportsAppleTranslationOptions ? .highQuality : .realtime)
+        let canSelectQuality = session.supportsAppleTranslationOptions
+        let realtimeTitle = AppleTranslationCopy.title(for: .realtime)
+        let qualityTitle = AppleTranslationCopy.title(for: .highQuality)
         let fastTitle = AppleTranslationCopy.fastCaptions
         let activeProfile = session.nextAppleCaptionProfile ?? session.activeAppleCaptionProfile
+        let activeTitle = switch activeProfile {
+        case .fast: fastTitle
+        case .quality where canSelectQuality: qualityTitle
+        default: realtimeTitle
+        }
         return VStack(spacing: 2) {
             Picker(AppleTranslationCopy.captionProfile, selection: Binding<AppleCaptionProfile?>(
                 get: { session.nextAppleCaptionProfile ?? session.activeAppleCaptionProfile },
                 set: { if let profile = $0 { session.selectAppleCaptionProfile(profile) } }
             )) {
-                Image(systemName: "sparkles")
-                    .accessibilityLabel(qualityTitle)
-                    .tag(AppleCaptionProfile.quality as AppleCaptionProfile?)
+                Image(systemName: "waveform.path")
+                    .accessibilityLabel(realtimeTitle)
+                    .help(realtimeTitle)
+                    .tag((canSelectQuality ? AppleCaptionProfile.realtime : .quality) as AppleCaptionProfile?)
+                if canSelectQuality {
+                    Image(systemName: "sparkles")
+                        .accessibilityLabel(qualityTitle)
+                        .help(qualityTitle)
+                        .tag(AppleCaptionProfile.quality as AppleCaptionProfile?)
+                }
                 Image(systemName: "bolt.fill")
                     .accessibilityLabel(fastTitle)
+                    .help(fastTitle)
                     .tag(AppleCaptionProfile.fast as AppleCaptionProfile?)
             }
             .labelsHidden()
             .pickerStyle(.segmented)
             .controlSize(.small)
-            .frame(width: 72)
-            .help(activeProfile == .fast ? fastTitle : qualityTitle)
+            .frame(width: canSelectQuality ? 106 : 72)
+            .help(activeTitle)
             .accessibilityLabel(AppleTranslationCopy.captionProfile)
-            .accessibilityValue(activeProfile == .fast ? fastTitle : qualityTitle)
+            .accessibilityValue(activeTitle)
             .accessibilityIdentifier("appleCaptionProfilePicker")
 
             if session.nextAppleCaptionProfile != nil {

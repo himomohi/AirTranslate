@@ -6,6 +6,53 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct AppleTranslationSettingsTests {
+    @Test func defaultAppleCaptionModeHasASelectedControl() throws {
+        let fixture = try AppleSettingsFixture()
+        defer { fixture.cleanUp() }
+        let session = fixture.session
+        session.useAppleDefaultMode()
+        #expect(session.appleTranslationQuality == .realtime)
+        #expect(!session.appleFastCaptionsEnabled)
+        #expect(session.activeAppleCaptionProfile != nil)
+        if session.supportsAppleTranslationOptions {
+            #expect(session.activeAppleCaptionProfile == .realtime)
+        }
+        session.useTranscribeOnlyMode()
+        #expect(session.activeAppleCaptionProfile == nil)
+    }
+
+    @Test func returningToRealtimeKeepsTheCurrentCaptureAndRestoresTheChoice() throws {
+        guard AppleTranslationOptions.supportsStrategySelection else { return }
+        let fixture = try AppleSettingsFixture()
+        defer { fixture.cleanUp() }
+        let session = fixture.session
+        session.useAppleDefaultMode()
+        session.appleProtectedTermsText = "AirTranslate"
+        session.selectAppleCaptionProfile(.quality)
+        session.selectAppleCaptionProfile(.fast)
+        #expect(session.appleTranslationQuality == .highQuality)
+        _ = session.activateLiveCallbackPipelineForTesting()
+        session.selectAppleCaptionProfile(.realtime)
+        #expect(session.activeAppleCaptionProfile == .fast)
+        #expect(session.nextAppleCaptionProfile == .realtime)
+        session.selectAppleCaptionProfile(.fast)
+        #expect(session.nextAppleCaptionProfile == nil)
+        session.selectAppleCaptionProfile(.realtime)
+        session.stop()
+        #expect(session.activeAppleCaptionProfile == .realtime)
+        #expect(session.nextAppleCaptionProfile == nil)
+        #expect(!session.appleFastCaptionsEnabled)
+        #expect(session.appleTranslationQuality == .realtime)
+
+        let restored = fixture.makeSession()
+        defer { restored.prepareForTermination() }
+        #expect(restored.activeAppleCaptionProfile == .realtime)
+        #expect(restored.appleTranslationOptions.normalizedProtectedTerms == ["AirTranslate"])
+        restored.selectAppleCaptionProfile(.quality)
+        restored.selectAppleCaptionProfile(.realtime)
+        #expect(restored.appleTranslationOptions.quality == .realtime)
+    }
+
     @Test func fastCaptionsUsesRealtimeForAppleTranslationAndPreservesSavedQuality() throws {
         let fixture = try AppleSettingsFixture()
         defer { fixture.cleanUp() }

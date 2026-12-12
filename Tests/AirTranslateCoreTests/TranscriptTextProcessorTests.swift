@@ -198,6 +198,16 @@ struct TranscriptTextProcessorTests {
     }
 
     @Test
+    func koreanAdverbsAndNounsDoNotSplitCompleteDialogue() {
+        let dialogue = "다 왔어요. 이 바다 너머에 있어요! 어제보다 더 따뜻해요."
+        #expect(TranscriptTextProcessor.organizeTranscript(dialogue, languageID: "ko-KR")
+                == "다 왔어요.\n이 바다 너머에 있어요!\n어제보다 더 따뜻해요.")
+        #expect(TranscriptTextProcessor.organizeTranscript("다 왔어", languageID: "ko-KR") == "다 왔어")
+        #expect(TranscriptTextProcessor.organizeTranscript("비가 온다 역에 도착했습니다 문이 열려요", languageID: "ko-KR")
+                == "비가 온다\n역에 도착했습니다\n문이 열려요")
+    }
+
+    @Test
     func organizeTranscriptSplitsEnglishLivePartialIntoStableSegments() {
         let text = """
         It's built on top of the responses API that hundreds of thousands of developers already use. So most of you who have used our platform before should be familiar with the foundation. The second thing is ChatKit. We've heard this one loud and clear, and we're making it easy to bring great chat experiences right into your own apps.

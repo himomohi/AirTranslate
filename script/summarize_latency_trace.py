@@ -153,7 +153,7 @@ def summarize(events, *, malformed_json_lines=0, ignored_lines=0):
     speech_dispatch["legacy_missing_events"] = legacy_dispatch
     first_source_to_translation_ms = compute_first_source_to_translation_ms(events)
     first_s2t_boundary = (
-        "first_source_to_translation_ms는 동일한 (session_id, line_id)를 가진 최초 원문 표시와 번역 적용 시각(translation_uptime >= source_uptime)의 차이이다."
+        "first_source_to_translation_ms는 동일한 (session_id, line_id)를 가진 최초 원문 표시와 첫 번역 적용 시각(임시 번역 포함)(translation_uptime >= source_uptime)의 차이이다."
         if first_source_to_translation_ms is not None
         else "동일한 (session_id, line_id)로 연결된 원문·번역 이벤트가 없으면 first_source_to_translation_ms는 미측정(null)이다."
     )
@@ -196,8 +196,12 @@ def summarize(events, *, malformed_json_lines=0, ignored_lines=0):
     }
 
 
-SOURCE_CORRELATION_STAGES = {"caption.present", "floating.source", "board.source"}
+SOURCE_CORRELATION_STAGES = {
+    "caption.present", "floating.source", "board.source",
+    "cohere.preview.displayed", "cohere.final.displayed",
+}
 TRANSLATION_CORRELATION_STAGES = {
+    "cohere.preview.translation",
     "translation.first_apply",
     "translation.apply",
     "floating.translation",

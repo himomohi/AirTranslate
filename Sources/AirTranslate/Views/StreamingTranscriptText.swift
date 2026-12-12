@@ -12,8 +12,7 @@ struct StreamingTranscriptText: View {
     var textAlignment: TextAlignment = .leading
     var frameAlignment: Alignment = .topLeading
     var truncationMode: Text.TruncationMode = .head
-    /// When false, appended text lands in a single faded chunk instead of the
-    /// multi-chunk typewriter, so a centered caption re-lays out once per update.
+    /// 자막 보드에서는 이미 정리된 문장을 한 번에, 첫 화면부터 온전한 대비로 그린다.
     var streamsAppendedTextInChunks = true
     /// Crossfade duration applied when the text is replaced rather than extended.
     var replacementCrossfadeDuration: Double = 0
@@ -26,18 +25,23 @@ struct StreamingTranscriptText: View {
     @State private var streamTask: Task<Void, Never>?
 
     var body: some View {
-        textView
-            .onAppear {
-                stream(to: text)
-            }
-            .onChange(of: text) { _, newText in
-                stream(to: newText)
-            }
-            .onDisappear {
-                streamTask?.cancel()
-                streamTask = nil
-                settle(to: text)
-            }
+        if streamsAppendedTextInChunks {
+            textView
+                .onAppear {
+                    stream(to: text)
+                }
+                .onChange(of: text) { _, newText in
+                    stream(to: newText)
+                }
+                .onDisappear {
+                    streamTask?.cancel()
+                    streamTask = nil
+                    settle(to: text)
+                }
+        } else {
+            // 상위 스크롤 애니메이션이 글자까지 흐리게 만들지 않도록 텍스트만 분리한다.
+            textView.transaction { $0.animation = nil }
+        }
     }
 
     @ViewBuilder
@@ -49,8 +53,13 @@ struct StreamingTranscriptText: View {
         }
     }
 
+    private var displayedText: Text {
+        guard streamsAppendedTextInChunks else { return Text(verbatim: text) }
+        return Text("\(Text(settledText))\(Text(appearingText).foregroundStyle(foregroundColor.opacity(appearingOpacity)))")
+    }
+
     private var baseText: some View {
-        Text("\(Text(settledText))\(Text(appearingText).foregroundStyle(foregroundColor.opacity(appearingOpacity)))")
+        displayedText
             .font(font)
             .foregroundStyle(foregroundColor)
             .lineLimit(lineLimit)
@@ -100,12 +109,8 @@ struct StreamingTranscriptText: View {
             return
         }
 
-        let chunks = streamsAppendedTextInChunks
-            ? StreamingChunkPolicy.chunks(for: remainingText)
-            : [remainingText]
-        let delay = streamsAppendedTextInChunks
-            ? StreamingChunkPolicy.chunkDelayNanoseconds(chunkCount: chunks.count)
-            : StreamingChunkPolicy.singleChunkFadeNanoseconds
+        let chunks = StreamingChunkPolicy.chunks(for: remainingText)
+        let delay = StreamingChunkPolicy.chunkDelayNanoseconds(chunkCount: chunks.count)
         let fadeDuration = Double(delay) / 1_000_000_000
 
         streamTask = Task { @MainActor in
@@ -162,7 +167,6 @@ enum StreamingChunkPolicy {
     static let minimumChunkCharacters = 4
     static let maxChunkDelayNanoseconds: UInt64 = 18_000_000
     static let totalAnimationBudgetNanoseconds: UInt64 = 200_000_000
-    static let singleChunkFadeNanoseconds: UInt64 = 120_000_000
 
     static func chunks(for text: String) -> [String] {
         guard !text.isEmpty else { return [] }

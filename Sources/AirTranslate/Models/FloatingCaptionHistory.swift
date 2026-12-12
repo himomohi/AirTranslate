@@ -6,6 +6,42 @@ enum FloatingCaptionIdentity: Hashable, Sendable {
     case line(UUID)
 }
 
+/// 음성 인식이 번역보다 먼저 여러 대사를 넘길 때, 직전 두 발화의 순서만 잠시 기억한다.
+struct FloatingAppleCaptionOrder {
+    private var pending: [(identity: FloatingCaptionIdentity, expiry: ContinuousClock.Instant)] = []
+
+    mutating func advance(
+        from previous: FloatingCaptionIdentity?, to current: FloatingCaptionIdentity?,
+        window: TimeInterval, now: ContinuousClock.Instant = .now
+    ) {
+        guard previous != current else { return }
+        guard let previous, case .appleSegment = previous, case .appleSegment = current else {
+            pending.removeAll()
+            return
+        }
+        pending.removeAll { $0.identity == current || $0.identity == previous || $0.expiry <= now }
+        if pending.count == 2 { pending.removeFirst() }
+        pending.append((previous, now.advanced(by: .seconds(window))))
+    }
+
+    mutating func didDisplay(_ identity: FloatingCaptionIdentity?, latest: FloatingCaptionIdentity?) {
+        if identity == nil || identity == latest {
+            pending.removeAll()
+        } else if let index = pending.firstIndex(where: { $0.identity == identity }) {
+            // 중간 번역까지 도착했다면 같은 발화의 확정본만 여전히 유효하다.
+            pending.removeFirst(index)
+        }
+    }
+
+    mutating func takeFinal(for identity: FloatingCaptionIdentity, now: ContinuousClock.Instant = .now) -> Bool {
+        guard let index = pending.firstIndex(where: { $0.identity == identity }) else { return false }
+        // 더 최신 번역을 표시한 뒤 앞 문장으로 돌아가지 않는다.
+        let isRecent = pending[index].expiry > now
+        pending.removeFirst(index + 1)
+        return isRecent
+    }
+}
+
 struct FloatingCaptionHistory: Equatable {
     static let retention: TimeInterval = 8
     static let maximumCharacters = 576
@@ -14,10 +50,12 @@ struct FloatingCaptionHistory: Equatable {
     struct Caption: Hashable {
         let identity: FloatingCaptionIdentity?
         let text: String
+        let keepLineUntil: Date?
 
-        init(identity: FloatingCaptionIdentity?, text: String) {
+        init(identity: FloatingCaptionIdentity?, text: String, keepLineUntil: Date? = nil) {
             self.identity = identity
             self.text = String(text.suffix(FloatingCaptionHistory.maximumCharacters))
+            self.keepLineUntil = keepLineUntil
         }
     }
 
@@ -42,9 +80,26 @@ struct FloatingCaptionHistory: Equatable {
         Self.present(text, identity: identity, current: &source, previous: &previousSource, keepsHistory: keepsHistory, now: now)
     }
 
-    mutating func presentTranslation(_ text: String, identity: FloatingCaptionIdentity?, keepsHistory: Bool, now: Date) {
+    mutating func presentTranslation(
+        _ text: String, identity: FloatingCaptionIdentity?, keepsHistory: Bool, now: Date,
+        keepLineUntil: Date? = nil
+    ) {
         expire(at: now)
-        Self.present(text, identity: identity, current: &translation, previous: &previousTranslation, keepsHistory: keepsHistory, now: now)
+        let earlier = previousTranslation
+        let retiring = translation
+        Self.present(text, identity: identity, current: &translation, previous: &previousTranslation,
+                     keepsHistory: keepsHistory, now: now, keepLineUntil: keepLineUntil)
+
+        // 연달아 뒤늦게 도착한 짧은 완성본은 직전 두 줄을 나눠 쓴다. 먼저 온 대사의 만료는 연장하지 않는다.
+        guard keepsHistory, let earlier, let retiring, let identity, !text.isEmpty,
+              retiring.identity != identity, let firstDeadline = earlier.caption.keepLineUntil,
+              let secondDeadline = retiring.keepLineUntil, now < min(firstDeadline, secondDeadline)
+        else { return }
+        let pair = earlier.caption.text + "\n" + retiring.text
+        guard pair.count <= Self.maximumCharacters else { return }
+        previousTranslation = Previous(
+            caption: Caption(identity: retiring.identity, text: pair), retiredAt: earlier.retiredAt
+        )
     }
 
     mutating func expire(at now: Date) {
@@ -54,7 +109,7 @@ struct FloatingCaptionHistory: Equatable {
 
     private static func present(
         _ text: String, identity: FloatingCaptionIdentity?, current: inout Caption?,
-        previous: inout Previous?, keepsHistory: Bool, now: Date
+        previous: inout Previous?, keepsHistory: Bool, now: Date, keepLineUntil: Date? = nil
     ) {
         guard !text.isEmpty else { current = nil; return }
         if keepsHistory, let current, let oldIdentity = current.identity,
@@ -62,7 +117,7 @@ struct FloatingCaptionHistory: Equatable {
             previous = Previous(caption: current, retiredAt: now)
         }
         // 같은 발화의 확장·교정과 식별자 없는 누적 스트림은 기록을 만들지 않는다.
-        current = Caption(identity: identity, text: text)
+        current = Caption(identity: identity, text: text, keepLineUntil: keepLineUntil)
         if !keepsHistory { previous = nil }
     }
 }
