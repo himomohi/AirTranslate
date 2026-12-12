@@ -4,6 +4,36 @@ import Testing
 @MainActor
 struct CapturePermissionSetupTests {
     @Test
+    func speechUsesCurrentDecisionWithoutPromptingAgain() async {
+        let access = SpeechRecognitionAccess()
+        for decision: CapturePermissionStatus in [.allowed, .allowed, .denied, .restricted, .unknown, .notGranted, .allowed] {
+            let result = await access.authorize(status: { decision }) {
+                Issue.record("이미 결정된 권한을 다시 요청했습니다")
+                return false
+            }
+            #expect(result == (decision == .allowed))
+        }
+    }
+
+    @Test
+    func simultaneousSpeechRequestsShareOnePrompt() async {
+        let access = SpeechRecognitionAccess()
+        var count = 0
+        let prompt: @MainActor () async -> Bool = {
+            count += 1
+            await Task.yield()
+            return true
+        }
+        let first = Task { await access.authorize(status: { .notDetermined }, request: prompt) }
+        let second = await access.authorize(status: { .notDetermined }, request: prompt)
+        #expect(await first.value)
+        #expect(second)
+        #expect(count == 1)
+        #expect(await !access.authorize(status: { .denied }, request: prompt))
+        #expect(count == 1)
+    }
+
+    @Test
     func requestsOnlyPermissionsForTheSelectedInputAndTranscriber() {
         #expect(CapturePermissionSetup.steps(usesMicrophone: true, usesAppleSpeech: false) == [.microphone])
         #expect(CapturePermissionSetup.steps(usesMicrophone: false, usesAppleSpeech: false) == [.screenRecording])

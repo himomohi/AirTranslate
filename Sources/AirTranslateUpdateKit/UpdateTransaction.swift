@@ -8,6 +8,7 @@ package struct UpdateTransaction: Codable, Sendable {
     let id: UUID
     package let original: UpdateBundle
     let replacement: UpdateBundle
+    private let confirmedIdentityChange: Bool
 
     // 설치 대상은 실행 중인 앱으로 고정하고, 그 옆의 전용 폴더만 교체에 사용한다.
     func stagingDirectory(for app: URL) -> URL {
@@ -19,7 +20,8 @@ package struct UpdateTransaction: Codable, Sendable {
     }
 
     package static func prepare(
-        at app: URL, from source: URL, release: String, quarantine: [String: Any]
+        at app: URL, from source: URL, release: String, quarantine: [String: Any],
+        confirmIdentityChange: Bool = false
     ) throws -> Self {
         let files = FileManager.default
         guard !app.path.hasPrefix("/Volumes/"), !app.pathComponents.contains("AppTranslocation"),
@@ -30,7 +32,9 @@ package struct UpdateTransaction: Codable, Sendable {
         let current = try UpdateBundle.read(app)
         let candidate = try UpdateBundle.read(source)
         guard current.accepts(candidate, release: release) else { throw UpdateError.invalidVersion }
-        let transaction = Self(id: UUID(), original: current, replacement: candidate)
+        let transaction = Self(
+            id: UUID(), original: current, replacement: candidate, confirmedIdentityChange: confirmIdentityChange
+        )
         let directory = transaction.stagingDirectory(for: app)
         try files.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         do {
@@ -54,6 +58,11 @@ package struct UpdateTransaction: Codable, Sendable {
               try UpdateBundle.read(app) == original, try UpdateBundle.read(staged) == replacement,
               try staged.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties != nil else {
             throw UpdateError.invalidBundle
+        }
+        do {
+            try UpdateBundle.checkSigningContinuity(from: app, to: staged)
+        } catch UpdateError.signingIdentityChanged where confirmedIdentityChange {
+            // 사용자가 이번 교체에 한해 동의했다. 두 앱의 서명 무결성과 해시는 위에서 별도로 검증한다.
         }
     }
 

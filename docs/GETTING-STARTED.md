@@ -14,15 +14,17 @@ The current public DMG and ZIP are ad-hoc signed and not Apple-notarized. macOS 
 ## Update AirTranslate
 
 1. Select the version at the bottom left of the main window. The panel shows the installed build and lets you check for the latest stable GitHub release.
-2. Choose **Download Update**. AirTranslate checks the official disk image against the size and SHA-256 digest published with the release.
-3. Save any captions you want to keep. Stop translation, including paused sessions, and let pending work finish.
-4. Choose **Update and Restart**. AirTranslate checks the new app, quits normally and opens the replacement at the same location. The update helper runs only when you choose this action.
+2. With translation stopped and the caption board empty, choose **Update and Restart** to download, verify and install. AirTranslate checks the official disk image’s size and SHA-256 and opens one copy after the existing app quits.
+3. To keep working, choose **Download Only**. If you start translating or captions appear during the download, installation waits. Save any captions you need, stop translation and choose **Update and Restart**.
+4. If a certificate-signed installation has a different signing identity from the update, choose **Keep Current Version** or **Update and Restart Anyway**. The decision applies only to this download. macOS can request permissions again.
 
 **Upgrading from 1.27.1 or earlier?** Install the current version manually once. Choose **Open Installer** or [download the DMG](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg), quit AirTranslate, and drag the new app into Applications. Launch it from Applications. Follow the same steps if the app is on a disk image, you lack write access, or macOS prevents the restart.
 
 If macOS blocks the replacement, the helper offers **Restore Previous Version** and **Retry**. Follow [Apple’s guidance](https://support.apple.com/guide/mac-help/mh40616/mac) before retrying. If you choose to restore, or the retry fails and no copy is running, the helper tries to reopen the previous version. It removes the old copy after a confirmed launch. Check the version in the main window after restarting.
 
 The update check uses public GitHub release metadata and requires no API key.
+
+**Keeping permissions across local builds.** Keep the same bundle identifier and use the same Apple signing identity for each build. On a certificate-signed installation, AirTranslate checks the incoming app against the installed app’s [macOS designated requirement](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/). If the signing identity changes, the current app stays open until you decide. An Apple developer account is optional for open-source builds.
 
 ## Verify The Download
 

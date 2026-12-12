@@ -4,6 +4,14 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.27.3 - 2026-12-12
+
+### Changed
+
+- Choose **Update and Restart** to download, verify and install in one action when idle with an empty caption board. **Download Only** keeps translation running. New captions or an active session stop the automatic restart.
+- AirTranslate checks the current speech recognition permission before requesting it. Simultaneous requests share one prompt. Revoked permissions remain revoked.
+- If an update changes a certificate-signed app’s signing identity, choose whether to keep the current version or continue once. Open-source builds still work without a developer account. macOS may request access again after a build changes.
+
 ## 1.27.2 - 2026-12-12
 
 ### Added

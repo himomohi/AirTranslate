@@ -871,11 +871,7 @@ final class LiveSpeechTranscriber: @unchecked Sendable {
     }
 
     static func requestAuthorization() async -> Bool {
-        await withCheckedContinuation { continuation in
-            SFSpeechRecognizer.requestAuthorization { status in
-                continuation.resume(returning: status == .authorized)
-            }
-        }
+        await SpeechRecognitionAccess.shared.authorize()
     }
 
     private func makeInputQueue<Element: Sendable>(

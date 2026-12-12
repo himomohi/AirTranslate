@@ -30,6 +30,35 @@ enum CapturePermissionStatus: Equatable {
     }
 }
 
+// 승인 결과는 저장하지 않는다. macOS의 현재 결정이 미정일 때만 진행 중인 요청을 공유한다.
+@MainActor
+final class SpeechRecognitionAccess {
+    static let shared = SpeechRecognitionAccess()
+    private var pending: Task<Bool, Never>?
+
+    func authorize(
+        status: () -> CapturePermissionStatus = { CapturePermissionStatus.read(.speechRecognition) },
+        request: @escaping @MainActor () async -> Bool = {
+            await withCheckedContinuation { continuation in
+                SFSpeechRecognizer.requestAuthorization { result in
+                    continuation.resume(returning: result == .authorized)
+                }
+            }
+        }
+    ) async -> Bool {
+        switch status() {
+        case .allowed: return true
+        case .denied, .restricted, .notGranted, .unknown: return false
+        case .notDetermined:
+            if let pending { return await pending.value }
+            let task = Task { await request() }
+            pending = task
+            defer { pending = nil }
+            return await task.value
+        }
+    }
+}
+
 @MainActor
 @Observable
 final class CapturePermissionSetup {

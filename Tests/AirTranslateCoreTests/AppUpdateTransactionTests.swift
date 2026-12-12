@@ -6,6 +6,49 @@ import Testing
 
 @Suite @MainActor
 struct AppUpdateTransactionTests {
+    @Test func downloadOnlyAndRestartAreDistinctAndRespectNewWork() throws {
+        let name = "AppUpdateTransactionTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let session = TranslationSessionStore(modelAvailabilityProvider: { _, _ in [:] }, settingsDefaults: defaults)
+        let model = session.appUpdate
+        let url = URL(fileURLWithPath: "/fixture.dmg")
+        let image = AppUpdateRelease.DiskImage(url: url, size: 1, sha256: String(repeating: "0", count: 64))
+        let release = AppUpdateRelease(version: "1.0.2", notesURL: url, diskImage: image)
+        model.status = .available(release, downloadFailed: false)
+        model.startDownload(restart: true, session: session)
+        #expect(model.status.work == .download(release, image, restart: true))
+        session.isRunning = true
+        model.status = .ready(release, url, failure: nil)
+        model.install(session: session, fromDownload: true)
+        guard case .ready = model.status else { Issue.record("번역 시작 후 재시작을 시도했습니다"); return }
+        model.status = .available(release, downloadFailed: false)
+        model.startDownload(restart: true, session: session)
+        #expect(model.status.work == nil)
+        model.startDownload(restart: false, session: session)
+        #expect(model.status.work == .download(release, image, restart: false))
+        session.isRunning = false
+        session.lines = [CaptionLine(sourceText: "보관할 자막", translatedText: "", createdAt: Date(), isFinal: true)]
+        #expect(!session.canDownloadAndRestart)
+        model.status = .ready(release, url, failure: nil)
+        model.install(session: session, fromDownload: true)
+        guard case .ready = model.status else { Issue.record("사용 중인 자막을 덮어썼습니다"); return }
+        session.lines.removeAll()
+        model.status = .ready(release, url, failure: .signingIdentityChanged)
+        model.install(session: session)
+        guard case .ready = model.status else { Issue.record("서명 변경을 확인 없이 진행했습니다"); return }
+        model.keepCurrentVersion()
+        guard case .available = model.status else { Issue.record("이전 앱 유지 후 대기로 돌아오지 않았습니다"); return }
+    }
+
+    @Test func certificateSignedAppRequiresSameDesignatedRequirement() throws {
+        let original = URL(fileURLWithPath: "/usr/bin/true")
+        try UpdateBundle.checkSigningContinuity(from: original, to: original)
+        #expect(throws: UpdateError.signingIdentityChanged) {
+            try UpdateBundle.checkSigningContinuity(from: original, to: URL(fileURLWithPath: "/usr/bin/false"))
+        }
+    }
+
     @Test func activeOrFinishingWorkBlocksRestart() throws {
         let name = "AppUpdateTransactionTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))

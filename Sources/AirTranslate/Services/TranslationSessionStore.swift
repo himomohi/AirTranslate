@@ -1764,6 +1764,10 @@ final class TranslationSessionStore {
     @ObservationIgnored private var isPreparingApplicationTermination = false
     @ObservationIgnored let appUpdate = AppUpdateModel()
 
+    var canDownloadAndRestart: Bool {
+        canRestartForUpdate && !hasTranscriptContent
+    }
+
     var canRestartForUpdate: Bool {
         !isPreparingApplicationTermination && !isRunning && !isStarting && !isPaused
             && !isFinishingHyMT && !isFinishingCohere && !isFinishingNariSTT

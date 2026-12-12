@@ -38,7 +38,7 @@ struct AppUpdateFooter: View {
             updatePanel
         }
         .task(id: work) {
-            if let work { await model.perform(work) }
+            if let work { await model.perform(work, session: session) }
         }
     }
 
@@ -62,17 +62,27 @@ struct AppUpdateFooter: View {
             case .available(let release, let downloadFailed):
                 Text(AppUpdateCopy.available(release.version)).fontWeight(.semibold)
                 if downloadFailed { Text(AppUpdateCopy.downloadFailed) }
-                if let image = release.diskImage {
-                    Button(downloadFailed ? AppText.retry : AppUpdateCopy.download) {
-                        status = .downloading(release, image)
+                if release.diskImage != nil {
+                    if session.canDownloadAndRestart {
+                        Button(AppUpdateCopy.install) {
+                            model.startDownload(restart: true, session: session)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("downloadAndRestart")
+                    } else {
+                        Text(session.canRestartForUpdate ? AppUpdateCopy.review : AppUpdateCopy.busy)
                     }
-                    .buttonStyle(.borderedProminent)
+                    Button(AppUpdateCopy.download) {
+                        model.startDownload(restart: false, session: session)
+                    }
+                    .accessibilityIdentifier("downloadOnly")
+                    Text(AppUpdateCopy.permissionNotice).font(.caption).foregroundStyle(.secondary)
                 } else {
                     Text(AppUpdateCopy.manualDownload)
                 }
                 Link(AppUpdateCopy.releaseNotes, destination: release.notesURL)
-            case .downloading(let release, _):
-                progress(AppUpdateCopy.downloading)
+            case .downloading(let release, _, let restart):
+                progress(restart ? AppUpdateCopy.downloadingToRestart : AppUpdateCopy.downloading)
                 Button(AppUpdateCopy.cancel) { status = .available(release, downloadFailed: false) }
             case .installing:
                 progress(AppUpdateCopy.preparing)
@@ -85,22 +95,34 @@ struct AppUpdateFooter: View {
                     Text(AppUpdateCopy.openFailed)
                 } else if failure == .install {
                     Text(AppUpdateCopy.installFailed)
+                } else if failure == .signingIdentityChanged {
+                    Text(AppUpdateCopy.signingIdentityChanged)
                 }
                 if !session.canRestartForUpdate {
                     Text(AppUpdateCopy.busy)
                 } else if session.hasTranscriptContent && !session.isTranscriptPersistenceEnabled {
                     Text(AppUpdateCopy.unsaved)
                 }
-                Button(AppUpdateCopy.install) { model.install(session: session) }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!session.canRestartForUpdate)
-                    .accessibilityIdentifier("installAndRestart")
-                Button(AppUpdateCopy.openInstaller) {
-                    if !NSWorkspace.shared.open(file) {
-                        status = .ready(release, file, failure: .open)
+                if failure == .signingIdentityChanged {
+                    Button(AppUpdateCopy.keepCurrent) { model.keepCurrentVersion() }
+                        .accessibilityIdentifier("keepCurrentVersion")
+                    Button(AppUpdateCopy.confirmChange) {
+                        model.install(session: session, confirmIdentityChange: true)
                     }
+                    .disabled(!session.canRestartForUpdate)
+                    .accessibilityIdentifier("confirmSigningChange")
+                } else {
+                    Button(AppUpdateCopy.install) { model.install(session: session) }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!session.canRestartForUpdate)
+                        .accessibilityIdentifier("installAndRestart")
+                    Button(AppUpdateCopy.openInstaller) {
+                        if !NSWorkspace.shared.open(file) {
+                            status = .ready(release, file, failure: .open)
+                        }
+                    }
+                    .help(AppUpdateCopy.installInstructions)
                 }
-                .help(AppUpdateCopy.installInstructions)
                 Link(AppUpdateCopy.releaseNotes, destination: release.notesURL)
             }
         }
@@ -141,7 +163,19 @@ private enum AppUpdateCopy {
         japanese: "アップデートを確認できませんでした。もう一度試すか、GitHub をご覧ください。", chineseSimplified: "无法检查更新。请重试或前往 GitHub 查看。"
     )
     static let download = AppText.localized(
-        english: "Download Update", korean: "업데이트 다운로드", japanese: "アップデートをダウンロード", chineseSimplified: "下载更新"
+        english: "Download Only", korean: "다운로드만", japanese: "ダウンロードのみ", chineseSimplified: "仅下载"
+    )
+    static let downloadingToRestart = AppText.localized(
+        english: "Verifying download before restart…", korean: "재시작 전 다운로드 및 검증 중…",
+        japanese: "再起動前にダウンロードして検証中…", chineseSimplified: "正在下载并验证，随后重新启动…"
+    )
+    static let review = AppText.localized(
+        english: "Download now and review your captions before restarting.", korean: "먼저 다운로드하고 재시작 전에 자막을 확인하세요.",
+        japanese: "ダウンロード後、再起動前に字幕を確認してください。", chineseSimplified: "先下载，重新启动前请检查字幕。"
+    )
+    static let permissionNotice = AppText.localized(
+        english: "macOS may ask for permissions again after updating.", korean: "업데이트 후 macOS가 권한을 다시 요청할 수 있습니다.",
+        japanese: "更新後に macOS が再度許可を求める場合があります。", chineseSimplified: "更新后 macOS 可能会再次请求权限。"
     )
     static let downloading = AppText.localized(
         english: "Downloading and verifying…", korean: "다운로드 및 검증 중…", japanese: "ダウンロードと検証中…", chineseSimplified: "正在下载和验证…"
@@ -177,6 +211,18 @@ private enum AppUpdateCopy {
         korean: "업데이트를 준비할 수 없습니다. 다시 시도하거나 설치 파일을 열어 직접 설치하세요.",
         japanese: "準備できませんでした。再試行するか、インストーラーを開いて手動で更新してください。",
         chineseSimplified: "无法准备更新。请重试或打开安装文件手动更新。"
+    )
+    static let signingIdentityChanged = AppText.localized(
+        english: "The signing identity will change. macOS may ask for permissions again. The current app is still installed.",
+        korean: "앱의 서명이 달라져 macOS가 권한을 다시 요청할 수 있습니다. 아직 교체하지 않았습니다.",
+        japanese: "署名が変わるため、再度許可を求められる場合があります。まだ更新していません。",
+        chineseSimplified: "签名身份将更改，macOS 可能会再次请求权限。当前应用尚未替换。"
+    )
+    static let keepCurrent = AppText.localized(
+        english: "Keep Current Version", korean: "현재 버전 유지", japanese: "現在のバージョンを維持", chineseSimplified: "保留当前版本"
+    )
+    static let confirmChange = AppText.localized(
+        english: "Update and Restart Anyway", korean: "이대로 업데이트 및 재시작", japanese: "このまま更新して再起動", chineseSimplified: "仍要更新并重新启动"
     )
 
     static func verified(_ version: String) -> String {

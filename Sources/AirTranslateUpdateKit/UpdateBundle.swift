@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 package enum UpdateError: Error {
-    case invalidBundle, invalidVersion, unavailable, invalidHandoff, replacementFailed
+    case invalidBundle, invalidVersion, unavailable, invalidHandoff, replacementFailed, signingIdentityChanged
 }
 
 package struct UpdateBundle: Equatable, Codable, Sendable {
@@ -68,5 +68,28 @@ package struct UpdateBundle: Equatable, Codable, Sendable {
         return ProcessInfo.processInfo.isOperatingSystemAtLeast(
             OperatingSystemVersion(majorVersion: numbers[0], minorVersion: numbers[1], patchVersion: numbers[2])
         )
+    }
+
+    // 인증서로 서명한 설치본은 macOS가 기존 권한을 연결하는 지정 요구사항을 유지한다.
+    // 임시 서명에는 빌드별 해시만 있으므로 기존 공개판의 첫 전환은 허용한다.
+    static func checkSigningContinuity(from installed: URL, to candidate: URL) throws {
+        var original: SecStaticCode?
+        var replacement: SecStaticCode?
+        var details: CFDictionary?
+        guard SecStaticCodeCreateWithPath(installed as CFURL, [], &original) == errSecSuccess, let original,
+              SecCodeCopySigningInformation(original, [], &details) == errSecSuccess,
+              let flags = (details as? [String: Any])?[kSecCodeInfoFlags as String] as? NSNumber else {
+            throw UpdateError.invalidBundle
+        }
+        if SecCodeSignatureFlags(rawValue: flags.uint32Value).contains(.adhoc) { return }
+
+        var requirement: SecRequirement?
+        guard SecCodeCopyDesignatedRequirement(original, [], &requirement) == errSecSuccess, let requirement,
+              SecStaticCodeCreateWithPath(candidate as CFURL, [], &replacement) == errSecSuccess, let replacement else {
+            throw UpdateError.invalidBundle
+        }
+        let result = SecStaticCodeCheckValidity(replacement, SecCSFlags(rawValue: kSecCSCheckAllArchitectures), requirement)
+        if result == errSecCSReqFailed { throw UpdateError.signingIdentityChanged }
+        guard result == errSecSuccess else { throw UpdateError.invalidBundle }
     }
 }

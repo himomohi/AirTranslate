@@ -15,7 +15,7 @@ enum AppUpdateInstaller {
     }
 
     @concurrent
-    static func prepare(release: AppUpdateRelease, file: URL) async throws -> Handoff {
+    static func prepare(release: AppUpdateRelease, file: URL, confirmIdentityChange: Bool = false) async throws -> Handoff {
         let app = Bundle.main.bundleURL.resolvingSymlinksInPath()
         guard let image = release.diskImage, file.lastPathComponent == image.url.lastPathComponent,
               let quarantine = try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties else {
@@ -23,7 +23,10 @@ enum AppUpdateInstaller {
         }
         try image.verify(file: file)
         try Task.checkCancellation()
-        let update = try stage(app: app, file: file, release: release.version, quarantine: quarantine)
+        let update = try stage(
+            app: app, file: file, release: release.version, quarantine: quarantine,
+            confirmIdentityChange: confirmIdentityChange
+        )
         do {
             try Task.checkCancellation()
             guard update.original.identifier == Bundle.main.bundleIdentifier,
@@ -38,7 +41,9 @@ enum AppUpdateInstaller {
         }
     }
 
-    static func stage(app: URL, file: URL, release: String, quarantine: [String: Any]) throws -> UpdateTransaction {
+    static func stage(
+        app: URL, file: URL, release: String, quarantine: [String: Any], confirmIdentityChange: Bool = false
+    ) throws -> UpdateTransaction {
         let mount = file.deletingLastPathComponent().appending(path: "mount-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         // 분리하지 못한 볼륨을 재귀 삭제하지 않는다.
@@ -47,7 +52,8 @@ enum AppUpdateInstaller {
         defer { try? diskImageTool(["detach", mount.path]) }
         try Task.checkCancellation()
         return try UpdateTransaction.prepare(
-            at: app, from: mount.appending(path: "AirTranslate.app"), release: release, quarantine: quarantine
+            at: app, from: mount.appending(path: "AirTranslate.app"), release: release, quarantine: quarantine,
+            confirmIdentityChange: confirmIdentityChange
         )
     }
 

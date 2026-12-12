@@ -25,12 +25,12 @@ AirTranslate는 Mac에서 재생되는 소리를 캡처해 실시간으로 전�
 
 ## 다운로드
 
-최신 릴리스 **v1.27.2** · [64초 소개 영상 보기 · 영어와 한국어 자막](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+최신 릴리스 **v1.27.3** · [64초 소개 영상 보기 · 영어와 한국어 자막](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [AirTranslate.dmg 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.27.2.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.27.2/AirTranslate-1.27.2.zip)
+- [AirTranslate-1.27.3.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.27.3/AirTranslate-1.27.3.zip)
 - [AirTranslate.dmg.sha256 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.27.2 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.2)
+- [AirTranslate 1.27.3 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.3)
 - [버전 이력 보기](Release/VERSION-HISTORY.md)
 
 오픈소스 DMG와 ZIP은 ad-hoc 서명 빌드이며 Apple 공증을 받지 않았습니다. 첫 실행이 차단되면 [설치 안내](docs/GETTING-STARTED.md)를 확인하세요. DMG 해시는 다음처럼 확인합니다.
@@ -42,7 +42,9 @@ cat AirTranslate.dmg.sha256
 
 ## 앱 업데이트
 
-왼쪽 아래 버전을 누르고 **업데이트 다운로드**를 선택하세요. AirTranslate가 공식 DMG의 크기와 SHA-256을 확인합니다. 필요한 자막을 저장하고 번역을 중지한 뒤 **업데이트 및 재시작**을 누르면 현재 앱이 종료되고 새 버전으로 교체됩니다. 새 앱은 하나만 실행됩니다.
+왼쪽 아래 버전을 누르세요. 번역이 멈춰 있고 확인할 자막이 없으면 **업데이트 및 재시작** 한 번으로 설치할 수 있습니다. 공식 DMG의 크기와 SHA-256을 확인하고, 기존 앱이 종료된 뒤 새 앱을 하나만 실행합니다. 계속 작업하려면 **다운로드만**을 선택하세요. 다운로드 중 번역을 시작하거나 자막이 생기면 직접 재시작할 때까지 기다립니다.
+
+업데이트 후 macOS가 권한을 다시 요청할 수 있습니다. 인증서로 서명된 앱에서 서명이 바뀌면 현재 버전을 유지하거나 이번 업데이트만 진행할 수 있습니다.
 
 재시작 버튼이 없거나 읽기 전용 위치에서 실행 중이라면 **설치 파일 열기**를 선택하세요. AirTranslate를 종료하고 새 앱을 응용 프로그램 폴더로 옮기세요.
 
@@ -58,7 +60,7 @@ AirTranslate는 원문 기록과 번역문을 한 작업 공간에 유지하며,
 
 | 제어 위치 | 의미 |
 | --- | --- |
-| 버전과 다운로드 화살표 | 최신 안정판과 릴리즈 노트를 확인하고 업데이트를 설치합니다. |
+| 버전과 다운로드 화살표 | 업데이트를 확인하고 바로 설치하거나 다운로드만 해 둡니다. |
 | Apple 자막 모드 `∿ / ✨ / ⚡` | 파형 아이콘을 누르면 기본값인 **실시간**으로 돌아갑니다. 빠른 자막은 더 짧은 구간을 인식합니다. 품질 우선은 macOS 26.4 이상에서 지원합니다. 캡처 중 변경은 다음 캡처에 적용됩니다. |
 | 중앙 3아이콘 상태 캡슐 | PC 소리 권한·활성 엔진·플로팅 자막 상태 (클릭 시 설정 또는 토글) |
 | 프리셋 도크 (`Apple · Cohere · Gemini 4 · Transcribe`) | 한 줄 원클릭 워크플로 전환 |

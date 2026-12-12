@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.27.3 - 2026-12-12
+
+Build **1273** combines download and restart when idle, keeps download-only available during translation, and avoids duplicate speech permission requests. A change of signing identity on certificate-signed installations requires a choice before replacement.
+
 ## 1.27.2 - 2026-12-12
 
 Build **1272** adds **Update and Restart** for future updates. A one-time helper waits for the current app to quit, swaps the verified app into place and opens one copy. If launch fails, it attempts to restore the previous version. Manual installation remains available.

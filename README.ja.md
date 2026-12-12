@@ -25,12 +25,12 @@ AirTranslateはMacで再生中の音声を取り込み、ライブで文字起�
 
 ## ダウンロード
 
-最新リリース **v1.27.2** · [64秒の紹介動画を見る（英語・韓国語字幕付き）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+最新リリース **v1.27.3** · [64秒の紹介動画を見る（英語・韓国語字幕付き）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [AirTranslate.dmgをダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.27.2.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.27.2/AirTranslate-1.27.2.zip)
+- [AirTranslate-1.27.3.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.27.3/AirTranslate-1.27.3.zip)
 - [AirTranslate.dmg.sha256をダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.27.2 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.2)
+- [AirTranslate 1.27.3 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.3)
 - [バージョン履歴を見る](Release/VERSION-HISTORY.md)
 
 オープンソースのDMGとZIPはad-hoc署名で、Appleの公証を受けていません。初回起動がブロックされた場合は[インストールガイド](docs/GETTING-STARTED.md)を確認してください。DMGのハッシュは次のように確認できます。
@@ -42,7 +42,9 @@ cat AirTranslate.dmg.sha256
 
 ## アプリのアップデート
 
-左下のバージョンを選び、**アップデートをダウンロード** をクリックします。公式 DMG のサイズと SHA-256 を確認した後、必要な字幕を保存し、翻訳を停止してください。**アップデートして再起動** を選ぶと、AirTranslate が終了し、アプリを入れ替えて新版を1つだけ起動します。
+左下のバージョンを選びます。翻訳が停止し、確認する字幕がない場合は、**アップデートして再起動** を選びます。公式 DMG のサイズと SHA-256 を確認し、終了後にアプリを入れ替えて新版を1つだけ起動します。作業を続けるには **ダウンロードのみ** を選びます。途中で翻訳を開始したり字幕が表示されたりすると、手動で再起動するまで待機します。
+
+更新後に macOS が再度許可を求める場合があります。証明書で署名されたアプリの署名が変わる場合は、現在のバージョンを維持するか、今回だけ更新するかを選べます。
 
 再起動ボタンがない場合や読み取り専用の場所で実行している場合は、**インストーラーを開く** を選択します。AirTranslate を終了し、新しいアプリを「アプリケーション」に移動します。
 
@@ -58,7 +60,7 @@ AirTranslateは原文の文字起こしと翻訳文を1つのワークスペー�
 
 | 操作要素 | 意味 |
 | --- | --- |
-| バージョンとダウンロード矢印 | 最新の安定版とリリースノートを確認し、アップデートをインストールします。 |
+| バージョンとダウンロード矢印 | 更新を確認し、すぐにインストールするか、ダウンロードだけを行います。 |
 | Apple 字幕モード `∿ / ✨ / ⚡` | 波形アイコンで標準の**リアルタイム**に戻ります。高速字幕は短い区間で音声を認識します。品質優先は macOS 26.4 以降で利用できます。キャプチャ中の変更は次回から適用されます。 |
 | 中央の3アイコン準備カプセル | 権限・使用エンジン・フローティング字幕の状態（クリックで設定や切替） |
 | プリセットドック (`Apple · Cohere · Gemini 4 · Transcribe`) | 1行ワンクリックのワークフロー切り替え |

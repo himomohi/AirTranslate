@@ -4,18 +4,18 @@ import Observation
 
 @MainActor @Observable
 final class AppUpdateModel {
-    enum Failure { case install, open }
+    enum Failure { case install, open, signingIdentityChanged }
 
     enum Status {
         case checking, current, checkFailed
         case available(AppUpdateRelease, downloadFailed: Bool)
-        case downloading(AppUpdateRelease, AppUpdateRelease.DiskImage)
+        case downloading(AppUpdateRelease, AppUpdateRelease.DiskImage, restart: Bool)
         case installing(AppUpdateRelease)
         case ready(AppUpdateRelease, URL, failure: Failure?)
 
         var release: AppUpdateRelease? {
             switch self {
-            case .available(let release, _), .downloading(let release, _), .ready(let release, _, _), .installing(let release): release
+            case .available(let release, _), .downloading(let release, _, _), .ready(let release, _, _), .installing(let release): release
             default: nil
             }
         }
@@ -23,7 +23,7 @@ final class AppUpdateModel {
         var work: Work? {
             switch self {
             case .checking: .check
-            case .downloading(let release, let image): .download(release, image)
+            case .downloading(let release, let image, let restart): .download(release, image, restart: restart)
             default: nil
             }
         }
@@ -31,7 +31,7 @@ final class AppUpdateModel {
 
     enum Work: Equatable {
         case check
-        case download(AppUpdateRelease, AppUpdateRelease.DiskImage)
+        case download(AppUpdateRelease, AppUpdateRelease.DiskImage, restart: Bool)
     }
 
     static let installed = RunningAppVersion.current()
@@ -42,16 +42,34 @@ final class AppUpdateModel {
     var isFinishingUpdate: Bool { handoff != nil }
     @ObservationIgnored private var installation: Task<Void, Never>?
 
-    func install(session: TranslationSessionStore) {
-        guard case .ready(let release, let file, _) = status,
+    func startDownload(restart: Bool, session: TranslationSessionStore) {
+        guard case .available(let release, _) = status, let image = release.diskImage,
+              !restart || session.canDownloadAndRestart else { return }
+        status = .downloading(release, image, restart: restart)
+    }
+
+    func keepCurrentVersion() {
+        guard case .ready(let release, let file, .signingIdentityChanged) = status else { return }
+        AppUpdateService.discardDownload(file)
+        installerFile = nil
+        status = .available(release, downloadFailed: false)
+    }
+
+    func install(session: TranslationSessionStore, fromDownload: Bool = false, confirmIdentityChange: Bool = false) {
+        guard case .ready(let release, let file, let failure) = status,
+              (failure == .signingIdentityChanged) == confirmIdentityChange,
+              !fromDownload || (!confirmIdentityChange && session.canDownloadAndRestart),
               session.canRestartForUpdate, installation == nil, handoff == nil else { return }
         status = .installing(release)
         installation = Task {
             defer { installation = nil }
             do {
-                let helper = try await AppUpdateInstaller.prepare(release: release, file: file)
+                let helper = try await AppUpdateInstaller.prepare(
+                    release: release, file: file, confirmIdentityChange: confirmIdentityChange
+                )
                 // 준비 중 번역이 시작되거나 사용자가 취소했다면 현재 앱을 그대로 둔다.
-                guard !Task.isCancelled, session.canRestartForUpdate, helper.process.isRunning else {
+                guard !Task.isCancelled, session.canRestartForUpdate,
+                      !fromDownload || session.canDownloadAndRestart, helper.process.isRunning else {
                     helper.finish(install: false)
                     status = .ready(release, file, failure: nil)
                     return
@@ -62,6 +80,8 @@ final class AppUpdateModel {
                 await session.finishApplicationTermination()
                 isReadyToTerminate = true
                 NSApp.terminate(nil)
+            } catch UpdateError.signingIdentityChanged {
+                status = .ready(release, file, failure: .signingIdentityChanged)
             } catch {
                 status = .ready(release, file, failure: Task.isCancelled ? nil : .install)
             }
@@ -81,7 +101,8 @@ final class AppUpdateModel {
         handoff = nil
     }
 
-    func perform(_ work: Work) async {
+    func perform(_ work: Work, session: TranslationSessionStore) async {
+        guard status.work == work else { return }
         switch work {
         case .check:
             do {
@@ -92,7 +113,7 @@ final class AppUpdateModel {
                 guard !Task.isCancelled, status.work == work else { return }
                 status = .checkFailed
             }
-        case .download(let release, let image):
+        case .download(let release, let image, let restart):
             do {
                 let file = try await AppUpdateService.download(image)
                 guard !Task.isCancelled, status.work == work else {
@@ -101,6 +122,7 @@ final class AppUpdateModel {
                 }
                 installerFile = file
                 status = .ready(release, file, failure: nil)
+                if restart { install(session: session, fromDownload: true) }
             } catch {
                 guard !Task.isCancelled, status.work == work else { return }
                 status = .available(release, downloadFailed: true)

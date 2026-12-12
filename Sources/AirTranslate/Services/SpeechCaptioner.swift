@@ -15,7 +15,7 @@ final class SpeechCaptioner: @unchecked Sendable {
     private var currentLocale: Locale?
 
     func start(locale: Locale) async throws {
-        let authorized = await requestAuthorization()
+        let authorized = await LiveSpeechTranscriber.requestAuthorization()
         guard authorized else { throw SpeechError.notAuthorized }
 
         stop()
@@ -66,13 +66,6 @@ final class SpeechCaptioner: @unchecked Sendable {
         recognizer = nil
     }
 
-    private func requestAuthorization() async -> Bool {
-        await withCheckedContinuation { continuation in
-            SFSpeechRecognizer.requestAuthorization { status in
-                continuation.resume(returning: status == .authorized)
-            }
-        }
-    }
 }
 
 enum SpeechError: LocalizedError {
