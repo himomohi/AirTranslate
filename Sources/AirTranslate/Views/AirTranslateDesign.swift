@@ -93,8 +93,11 @@ enum AirTranslateDesign {
         static let enter = Animation.easeOut(duration: 0.22)
     }
 
-    static let mainWindowMinimumWidth: CGFloat = 900
-    static let mainWindowMinimumHeight: CGFloat = 560
+    static let mainWindowMinimumWidth: CGFloat = 1140
+    static let mainWindowMinimumHeight: CGFloat = 600
+    static let mainWindowDefaultWidth: CGFloat = 1200
+    static let mainWindowDefaultHeight: CGFloat = 680
+    static let consoleBarMaximumWidth: CGFloat = 1240
     static let settingsWindowMinimumWidth: CGFloat = 900
     static let settingsWindowMinimumHeight: CGFloat = 650
     static let libraryMinimumWidth: CGFloat = 740

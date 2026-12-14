@@ -19,6 +19,10 @@ struct AirTranslateApp: App {
                 .tint(AirTranslateDesign.Palette.accent)
                 .background(MenuBarPanelInstaller(session: session, controller: menuBarPanelController))
         }
+        .defaultSize(
+            width: AirTranslateDesign.mainWindowDefaultWidth,
+            height: AirTranslateDesign.mainWindowDefaultHeight
+        )
         .commands {
             CommandGroup(after: .appInfo) {
                 Button(AppUpdateCopy.checkForUpdatesMenuItem) {

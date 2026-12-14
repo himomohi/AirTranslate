@@ -580,12 +580,12 @@ struct SettingsView: View {
                     systemImage: "speaker.wave.3"
                 ) {
                     SettingsVolumeSlider(
-                        value: lockedSessionConfigurationBinding($session.translatedVoiceVolume),
+                        value: $session.translatedVoiceVolume,
                         range: 0...1,
                         accessibilityLabel: SettingsCopy.liveTranslationVolume
                     )
                 }
-                .disabled(isSessionConfigurationLocked || !session.isDubbingEnabled)
+                .disabled(!session.isDubbingEnabled)
             }
         }
     }
@@ -607,9 +607,8 @@ struct SettingsView: View {
                     title: AppText.voiceOutput,
                     detail: SettingsCopy.dubbingDetail,
                     systemImage: "speaker.wave.2",
-                    isOn: lockedSessionConfigurationBinding($session.isDubbingEnabled)
+                    isOn: $session.isDubbingEnabled
                 )
-                .disabled(isSessionConfigurationLocked)
 
                 SettingsControlRow(
                     title: SettingsCopy.translatedSpeechModel,

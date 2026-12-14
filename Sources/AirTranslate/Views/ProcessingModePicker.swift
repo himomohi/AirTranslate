@@ -53,11 +53,12 @@ struct ProcessingModePicker: View {
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
             }
-            .padding(.horizontal, AirTranslateDesign.Spacing.xs)
-            .frame(minWidth: 100, maxWidth: 210, minHeight: 32)
+            .padding(.horizontal, AirTranslateDesign.Spacing.sm)
+            .frame(minHeight: 32)
             .background(AirTranslateDesign.Palette.raisedHover, in: Capsule())
             .overlay { Capsule().strokeBorder(AirTranslateDesign.Palette.hairline) }
             .contentShape(Capsule())
+            .frame(maxWidth: 220)
         }
         .buttonStyle(.plain)
         .airFocusRing(cornerRadius: 16)

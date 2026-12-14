@@ -194,7 +194,20 @@ private enum SettingsKey {
         cohereSourceLanguageID,
         cohereSourceAutoDetectionEnabled,
         speechOutputDeviceID,
-        speechOutputDeviceName
+        speechOutputDeviceName,
+        "hyMTEnabled",
+        "hyMTTerminologyText",
+        "azureMAIEnabled",
+        "azureSpeechEndpoint",
+        "azureTranscriptionModel",
+        "maiStreamingEndpoint",
+        "maiStreamingDeployment",
+        "maiVoiceName",
+        "geminiTTSVoiceName",
+        "qwenTranslationModelID",
+        "preferredQwenTranslationModelID",
+        "qwenWorkspaceID",
+        "qwenVoiceOutputEnabled"
     ]
 }
 
@@ -264,7 +277,6 @@ struct StartConfiguration: Equatable {
     let grokTranscriptionModel: GrokTranscriptionModel
     let qwenTranslationModel: QwenTranslationModel
     let qwenWorkspaceID: String
-    let qwenAudioOutputEnabled: Bool
     let usesNariSourceAutoDetection: Bool
     let usesGrokSourceAutoDetection: Bool
     let azureMAIEnabled: Bool
@@ -298,7 +310,6 @@ struct StartConfiguration: Equatable {
         metaTranscriptionModel: MetaTranscriptionModel = .off,
         qwenTranslationModel: QwenTranslationModel = .off,
         qwenWorkspaceID: String = "",
-        qwenAudioOutputEnabled: Bool = false,
         grokTranscriptionModel: GrokTranscriptionModel = .off,
         usesGrokSourceAutoDetection: Bool = true,
         nariTranscriptionModel: NariTranscriptionModel = .off,
@@ -333,7 +344,6 @@ struct StartConfiguration: Equatable {
         self.metaTranscriptionModel = metaTranscriptionModel
         self.qwenTranslationModel = qwenTranslationModel
         self.qwenWorkspaceID = qwenWorkspaceID
-        self.qwenAudioOutputEnabled = qwenAudioOutputEnabled
         self.grokTranscriptionModel = grokTranscriptionModel
         self.usesGrokSourceAutoDetection = usesGrokSourceAutoDetection
         self.nariTranscriptionModel = nariTranscriptionModel
@@ -774,6 +784,8 @@ final class TranslationSessionStore {
             } else {
                 stopSpeaking()
                 dubbingSpeechProgress.reset()
+                appleDubbingProgressByLineID.removeAll()
+                appleDubbingLineOrder.removeAll()
             }
         }
     }
@@ -2946,7 +2958,6 @@ final class TranslationSessionStore {
             metaTranscriptionModel: metaTranscriptionModel,
             qwenTranslationModel: qwenTranslationModel,
             qwenWorkspaceID: qwenWorkspaceID,
-            qwenAudioOutputEnabled: isUsingQwenTranslation && isDubbingEnabled,
             grokTranscriptionModel: grokTranscriptionModel,
             usesGrokSourceAutoDetection: isGrokSourceAutoDetectionEnabled,
             nariTranscriptionModel: nariTranscriptionModel,
@@ -4764,7 +4775,7 @@ final class TranslationSessionStore {
             qwenTranslator = QwenRealtimeTranslationService()
             configureQwenCallbacks(service: qwenTranslator, generation: generation)
             try await qwenTranslator.start(workspaceID: configuration.qwenWorkspaceID,
-                targetLanguage: configuration.targetLanguage, audioOutputEnabled: configuration.qwenAudioOutputEnabled,
+                targetLanguage: configuration.targetLanguage, audioOutputEnabled: isDubbingEnabled,
                 model: configuration.qwenTranslationModel)
         } else if configuration.nariTranscriptionModel.isEnabled {
             nariTranscriber = NariRealtimeTranscriber()
@@ -5456,7 +5467,7 @@ final class TranslationSessionStore {
                 try await service.start(
                     workspaceID: configuration.qwenWorkspaceID,
                     targetLanguage: configuration.targetLanguage,
-                    audioOutputEnabled: configuration.qwenAudioOutputEnabled,
+                    audioOutputEnabled: isDubbingEnabled,
                     model: configuration.qwenTranslationModel
                 )
                 guard !Task.isCancelled, service === qwenTranslator,
@@ -10510,10 +10521,20 @@ final class TranslationSessionStore {
     }
 
     private func primeDubbingBaselineToCurrentTranslation() {
+        let lastLine = lines.last
+        let translatedText = lastLine?.isTranslationPreview == true ? "" : (lastLine?.translatedText ?? "")
         dubbingSpeechProgress.prime(
-            with: lines.last?.isTranslationPreview == true ? "" : (lines.last?.translatedText ?? ""),
+            with: translatedText,
             languageID: targetLanguage.id
         )
+        if let lastLine {
+            var progress = appleDubbingProgressByLineID[lastLine.id] ?? DubbingSpeechProgress()
+            progress.prime(with: translatedText, languageID: targetLanguage.id)
+            appleDubbingProgressByLineID[lastLine.id] = progress
+            if !appleDubbingLineOrder.contains(lastLine.id) {
+                appleDubbingLineOrder.append(lastLine.id)
+            }
+        }
     }
 
     private func stopSpeaking() {
@@ -10900,12 +10921,13 @@ extension TranslationSessionStore {
         ) { $0.createdAt }
     }
 
-    /// Starts the microphone pipeline of a meeting, set up like this one but on the microphone.
-    private func startMeetingMicLaneIfNeeded(for source: AudioInputSource) {
-        meetingMicLane = nil
+    /// Builds the microphone pipeline for a meeting, mirroring this session's engine and
+    /// already-verified readiness state so it can start immediately without re-checking local assets.
+    func makeMeetingMicLane(for source: AudioInputSource) -> TranslationSessionStore? {
         guard source == .meeting, !isMeetingMicLane,
               let defaults = UserDefaults(suiteName: Self.meetingMicLaneSuiteName)
-        else { return }
+        else { return nil }
+        persistSelectedSettings()
         defaults.removePersistentDomain(forName: Self.meetingMicLaneSuiteName)
         for key in SettingsKey.all {
             if let value = settingsDefaults.object(forKey: key) { defaults.set(value, forKey: key) }
@@ -10913,13 +10935,42 @@ extension TranslationSessionStore {
         defaults.set(AudioInputSource.microphone.rawValue, forKey: SettingsKey.audioInputSource)
         defaults.set(false, forKey: SettingsKey.isTranscriptPersistenceEnabled)
 
-        let lane = TranslationSessionStore(settingsDefaults: defaults)
+        let lane = TranslationSessionStore(
+            modelAvailabilityProvider: modelAvailabilityProvider,
+            modelAssetDownloader: modelAssetDownloader,
+            translationSessionPreparer: translationSessionPreparer,
+            settingsDefaults: defaults,
+            transcriptsDirectoryURL: transcriptsDirectoryOverride
+        )
         lane.isMeetingMicLane = true
         lane.isDubbingEnabled = false
         lane.isTranscriptPersistenceEnabled = false
+        lane.modelAvailabilityTask?.cancel()
+        lane.modelAvailabilityTask = nil
+        lane.modelAvailabilityByModelID = modelAvailabilityByModelID
+        lane.hyMTModelTask?.cancel()
+        lane.hyMTModelTask = nil
+        lane.isHyMTModelChecking = false
+        lane.isHyMTModelInstalled = isHyMTModelInstalled
+        lane.hasOpenAIAPIKey = hasOpenAIAPIKey
+        lane.hasGeminiAPIKey = hasGeminiAPIKey
+        lane.hasMetaAPIKey = hasMetaAPIKey
+        lane.hasAzureSpeechAPIKey = hasAzureSpeechAPIKey
+        lane.hasNariAPIKey = hasNariAPIKey
+        lane.hasGrokAPIKey = hasGrokAPIKey
+        lane.hasQwenAPIKey = hasQwenAPIKey
+        lane.hasJevAPIKey = hasJevAPIKey
         lane.onMeetingMicLaneFailure = { [weak self] message in
             self?.showToast(AppText.meetingMicrophoneFailed(message))
         }
+        return lane
+    }
+
+    /// Starts the microphone pipeline of a meeting, set up like this one but on the microphone.
+    private func startMeetingMicLaneIfNeeded(for source: AudioInputSource) {
+        meetingMicLane?.stop()
+        meetingMicLane = nil
+        guard let lane = makeMeetingMicLane(for: source) else { return }
         meetingMicLane = lane
         lane.start()
     }

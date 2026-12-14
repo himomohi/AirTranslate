@@ -16,21 +16,29 @@ struct ContentView: View {
                 if isMainCaptionVisible {
                     VStack(spacing: 0) {
                         StageHeaderView(session: session)
-                        CaptionBoardView(session: session, viewportState: $captionViewport)
-                    }
 
-                    ContentStatusOverlaysView(session: session)
-                }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isMainCaptionVisible {
-                    VStack(alignment: .leading, spacing: AirTranslateDesign.Spacing.xs) {
-                        ConsoleBarView(session: session, isCompact: geometry.size.width < 840)
-                        AppUpdateFooter(session: session)
+                        ZStack(alignment: .top) {
+                            CaptionBoardView(session: session, viewportState: $captionViewport)
+                            ContentStatusOverlaysView(session: session)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                        VStack(alignment: .leading, spacing: AirTranslateDesign.Spacing.xs) {
+                            ConsoleBarView(
+                                session: session,
+                                isCompact: ConsoleBarLayout.isCompact(
+                                    width: geometry.size.width,
+                                    usesMicrophone: session.audioInputSource.usesMicrophone
+                                )
+                            )
+                            AppUpdateFooter(session: session)
+                        }
+                        .frame(maxWidth: AirTranslateDesign.consoleBarMaximumWidth, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.horizontal, AirTranslateDesign.Spacing.lg)
+                        .padding(.top, AirTranslateDesign.Spacing.xs)
+                        .padding(.bottom, AirTranslateDesign.Spacing.sm)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, AirTranslateDesign.Spacing.lg)
-                    .padding(.vertical, AirTranslateDesign.Spacing.sm)
                 }
             }
         }

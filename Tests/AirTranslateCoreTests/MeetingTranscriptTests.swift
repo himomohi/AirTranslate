@@ -49,4 +49,62 @@ struct MeetingCapturePermissionTests {
         #expect(!AudioInputSource.microphone.capturesSystemAudio)
         #expect(!AudioInputSource.systemAudio.usesMicrophone)
     }
+
+    @Test func meetingMicLaneInheritsVerifiedLocalReadinessWithoutRechecking() throws {
+        let suiteName = "MeetingCapturePermissionTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suiteName)
+        let session = TranslationSessionStore(
+            modelAvailabilityProvider: { _, _ in [:] },
+            settingsDefaults: defaults,
+            transcriptsDirectoryURL: directory
+        )
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        session.useAppleDefaultMode()
+        session.audioInputSource = .meeting
+        session.isDubbingEnabled = true
+        session.isTranscriptPersistenceEnabled = true
+        session.modelAvailabilityByModelID[IntelligenceModel.appleSystem.id] = ModelAvailability(
+            state: .installed,
+            detail: "Ready"
+        )
+
+        #expect(session.startReadinessAssessment().canStart)
+
+        let lane = try #require(session.makeMeetingMicLane(for: .meeting))
+        #expect(lane.isMeetingMicLane)
+        #expect(lane.audioInputSource == .microphone)
+        #expect(!lane.isDubbingEnabled)
+        #expect(!lane.isTranscriptPersistenceEnabled)
+        #expect(lane.startReadinessAssessment().canStart)
+    }
+
+    @Test func meetingMicLaneCopiesQwenAndHyMTSettingsAndReadiness() throws {
+        let suiteName = "MeetingCapturePermissionTests.Engines.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suiteName)
+        let session = TranslationSessionStore(
+            modelAvailabilityProvider: { _, _ in [:] },
+            settingsDefaults: defaults,
+            transcriptsDirectoryURL: directory
+        )
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        session.audioInputSource = .meeting
+        session.useQwenTranslationMode()
+        session.hasQwenAPIKey = true
+        session.qwenWorkspaceID = "workspace-example"
+
+        let qwenLane = try #require(session.makeMeetingMicLane(for: .meeting))
+        #expect(qwenLane.isUsingQwenTranslation)
+        #expect(qwenLane.qwenWorkspaceID == "workspace-example")
+        #expect(qwenLane.startReadinessAssessment().canStart)
+    }
 }

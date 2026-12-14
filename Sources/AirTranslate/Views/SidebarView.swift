@@ -27,6 +27,15 @@ enum SidebarSegmentedControlPresentation: Equatable {
     case lockedSummary
 }
 
+enum ConsoleBarLayout {
+    static let standardCompactThreshold: CGFloat = 1100
+    static let microphoneCompactThreshold: CGFloat = 1240
+
+    static func isCompact(width: CGFloat, usesMicrophone: Bool) -> Bool {
+        width < (usesMicrophone ? microphoneCompactThreshold : standardCompactThreshold)
+    }
+}
+
 enum ProcessingEngine: String, CaseIterable, Identifiable {
     case apple
     case hyMT
@@ -344,7 +353,7 @@ struct ConsoleBarView: View {
     @State private var showsVolume = false
 
     var body: some View {
-        HStack(spacing: AirTranslateDesign.Spacing.sm) {
+        HStack(spacing: AirTranslateDesign.Spacing.xs) {
             ConsoleCaptureControls(session: session)
             screenTextButton
 
@@ -363,15 +372,17 @@ struct ConsoleBarView: View {
             } else {
                 consoleDivider
                 outputControl
-                voiceControl
             }
+
+            voiceControl
 
             Spacer(minLength: 0)
             engineButton
+                .layoutPriority(1)
         }
         .padding(.horizontal, AirTranslateDesign.Spacing.sm)
         .padding(.vertical, AirTranslateDesign.Spacing.xs)
-        .frame(maxWidth: 960)
+        .frame(maxWidth: AirTranslateDesign.consoleBarMaximumWidth)
         .airConsoleSurface()
         .onAppear {
             session.refreshModelAvailability()
@@ -381,7 +392,12 @@ struct ConsoleBarView: View {
                 session.usePreferredLanguageForOpenAIOutput()
             }
         }
-        .popover(isPresented: $showsVolume, arrowEdge: .bottom) {
+        .onChange(of: session.isDubbingEnabled) { _, isEnabled in
+            if !isEnabled {
+                showsVolume = false
+            }
+        }
+        .popover(isPresented: $showsVolume, arrowEdge: .top) {
             volumePopover
         }
     }
@@ -427,7 +443,7 @@ struct ConsoleBarView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 112)
+            .fixedSize()
             .allowsHitTesting(isConfigurationAvailable)
             .accessibilityRespondsToUserInteraction(isConfigurationAvailable)
             .help(session.audioInputSource == .meeting
@@ -590,7 +606,7 @@ struct ConsoleBarView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 82)
+            .fixedSize()
             .allowsHitTesting(isConfigurationAvailable)
             .accessibilityRespondsToUserInteraction(isConfigurationAvailable)
             .help("\(AppText.outputMode): \(session.liveOutputMode.title)")
@@ -602,47 +618,35 @@ struct ConsoleBarView: View {
     @ViewBuilder
     private var voiceControl: some View {
         if !session.isTranscribeOnlyMode {
-            if segmentedControlPresentation == .lockedSummary {
-                LockedConsoleSummary(
-                    title: AppText.voiceOutput,
-                    value: AppText.voiceShort,
-                    systemImage: session.isDubbingEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill",
-                    spokenValue: session.isDubbingEnabled
-                        ? AppText.floatingCaptionPowerOn
-                        : AppText.floatingCaptionPowerOff
-                )
-            } else {
-                HStack(spacing: AirTranslateDesign.Spacing.xxs) {
-                    Button {
-                        guard isConfigurationAvailable else { return }
-                        session.isDubbingEnabled.toggle()
-                    } label: {
-                        Image(systemName: session.isDubbingEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                    }
-                    .buttonStyle(AirIconButton())
-                    .airFocusRing(cornerRadius: 18)
-                    .allowsHitTesting(isConfigurationAvailable)
-                    .accessibilityRespondsToUserInteraction(isConfigurationAvailable)
-                    .accessibilityLabel(AppText.voiceOutput)
-                    .accessibilityValue(session.isDubbingEnabled ? AppText.floatingCaptionPowerOn : AppText.floatingCaptionPowerOff)
+            HStack(spacing: AirTranslateDesign.Spacing.xxs) {
+                Button {
+                    session.isDubbingEnabled.toggle()
+                } label: {
+                    Image(systemName: session.isDubbingEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                }
+                .buttonStyle(AirIconButton())
+                .airFocusRing(cornerRadius: 18)
+                .help(session.isDubbingEnabled ? AppText.turnVoiceOutputOff : AppText.turnVoiceOutputOn)
+                .accessibilityLabel(AppText.voiceOutput)
+                .accessibilityValue(session.isDubbingEnabled ? AppText.floatingCaptionPowerOn : AppText.floatingCaptionPowerOff)
 
-                    if session.isDubbingEnabled {
-                        Button {
-                            showsVolume.toggle()
-                        } label: {
-                            Text(volumePercent)
-                                .font(AirTranslateDesign.Typography.meta.monospacedDigit())
-                                .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
-                        }
-                        .buttonStyle(.plain)
-                        .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
-                        .allowsHitTesting(isConfigurationAvailable)
-                        .accessibilityRespondsToUserInteraction(isConfigurationAvailable)
-                        .accessibilityLabel(AppText.volume)
-                        .accessibilityValue(volumePercent)
+                if session.isDubbingEnabled {
+                    Button {
+                        showsVolume.toggle()
+                    } label: {
+                        Text(volumePercent)
+                            .font(AirTranslateDesign.Typography.meta.monospacedDigit())
+                            .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
+                            .fixedSize()
                     }
+                    .buttonStyle(.plain)
+                    .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
+                    .help(AppText.volume)
+                    .accessibilityLabel(AppText.volume)
+                    .accessibilityValue(volumePercent)
                 }
             }
+            .fixedSize()
         }
     }
 
@@ -705,17 +709,12 @@ struct ConsoleBarView: View {
 
             if !session.isTranscribeOnlyMode {
                 Section(AppText.voiceOutput) {
-                    if segmentedControlPresentation == .lockedSummary {
-                        Text(session.isDubbingEnabled ? AppText.floatingCaptionPowerOn : AppText.floatingCaptionPowerOff)
-                    } else {
-                        Button(session.isDubbingEnabled ? AppText.turnVoiceOutputOff : AppText.turnVoiceOutputOn) {
-                            guard isConfigurationAvailable else { return }
-                            session.isDubbingEnabled.toggle()
-                        }
-                        if session.isDubbingEnabled {
-                            Button("\(AppText.volume) · \(volumePercent)") {
-                                showsVolume = true
-                            }
+                    Button(session.isDubbingEnabled ? AppText.turnVoiceOutputOff : AppText.turnVoiceOutputOn) {
+                        session.isDubbingEnabled.toggle()
+                    }
+                    if session.isDubbingEnabled {
+                        Button("\(AppText.volume) · \(volumePercent)") {
+                            showsVolume = true
                         }
                     }
                 }
@@ -741,12 +740,10 @@ struct ConsoleBarView: View {
                 .font(AirTranslateDesign.Typography.label)
                 .foregroundStyle(AirTranslateDesign.Palette.textPrimary)
             HStack {
-                Image(systemName: "speaker.fill")
+                Image(systemName: session.translatedVoiceVolume == 0 ? "speaker.slash.fill" : "speaker.fill")
                     .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
-                Slider(value: translatedVoiceVolumeBinding, in: 0...1, step: 0.05)
+                Slider(value: $session.translatedVoiceVolume, in: 0...1, step: 0.05)
                     .frame(width: 180)
-                    .allowsHitTesting(isConfigurationAvailable)
-                    .accessibilityRespondsToUserInteraction(isConfigurationAvailable)
                 Text(volumePercent)
                     .font(AirTranslateDesign.Typography.meta.monospacedDigit())
                     .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
@@ -817,10 +814,6 @@ struct ConsoleBarView: View {
                 session.useQuickTargetLanguage(language)
             }
         )
-    }
-
-    private var translatedVoiceVolumeBinding: Binding<Double> {
-        guardedBinding($session.translatedVoiceVolume)
     }
 
     private var nariWorkflowBinding: Binding<IntelligenceModel> {
@@ -984,6 +977,10 @@ private struct ConsoleCaptureControls: View {
                 } else {
                     Image(systemName: session.captureControlState.phase.actionSystemImage)
                 }
+
+                Text(captureTitle)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
 
                 if session.captureControlState.phase == .running {
                     SessionAudioWaveform(session: session)
