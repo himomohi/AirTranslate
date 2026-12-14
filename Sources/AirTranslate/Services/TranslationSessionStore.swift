@@ -1925,6 +1925,8 @@ final class TranslationSessionStore {
     private var appleRecognitionTranslationState = AppleRecognitionTranslationPolicy.State()
     private var appleSpeechSegmentIDByLineID: [UUID: String] = [:]
     @ObservationIgnored private var unfinishedAppleLineBySegment: [String: UUID] = [:]
+    /// 번역이 누락된 Apple 줄을 원문마다 한 번만 다시 요청해 무한 재시도를 막는다.
+    @ObservationIgnored private var recoveredAppleTranslationKeys: Set<String> = []
     private var appleSpeechRevisionByLineID: [UUID: Int] = [:]
     private var appleSmallPartialFlushTasksBySegmentID: [String: Task<Void, Never>] = [:]
     private var realtimeTranslationSourceText = ""
@@ -5678,6 +5680,7 @@ final class TranslationSessionStore {
         unfinishedAppleLineBySegment.removeAll()
         appleSpeechRevisionByLineID.removeAll()
         appleDubbingProgressByLineID.removeAll()
+        recoveredAppleTranslationKeys.removeAll()
         appleDubbingLineOrder.removeAll()
         cancelAppleSmallPartialFlushTasks()
         committedSourceText = ""
@@ -9576,6 +9579,7 @@ final class TranslationSessionStore {
                 activeTranslationRequest = nil
                 translationTask = nil
                 translationDriverID = nil
+                requeueMissedAppleTranslationsIfIdle()
                 startTranslationDriverIfNeeded()
             }
         }
@@ -9669,6 +9673,36 @@ final class TranslationSessionStore {
             }
             translationOperationTask = nil
             activeTranslationRequest = nil
+        }
+    }
+
+    /// 다음 구간의 요청에 밀려 취소·폐기된 이전 Apple 줄은 다시 번역 요청이 오지 않아
+    /// "번역 중" 상태로 남고 읽어주기도 건너뛴다. 대기열이 비면 최근 줄을 한 번씩 다시 요청한다.
+    private func requeueMissedAppleTranslationsIfIdle() {
+        guard isRunning, !isPaused, !isTranscribeOnlyMode,
+              activeTranslationRequest == nil, latestTranslationRequest == nil,
+              orderedTranslationRequests.isEmpty else { return }
+        for line in lines.suffix(8) {
+            guard line.id != currentLineID,
+                  let segmentID = appleSpeechSegmentIDByLineID[line.id],
+                  line.translatedSourceText != line.sourceText,
+                  !unavailableTranslationLineIDs.contains(line.id)
+            else { continue }
+            let key = "\(line.id.uuidString)|\(line.sourceText)"
+            guard recoveredAppleTranslationKeys.insert(key).inserted else { continue }
+            let identity = AppleTranslationRequestIdentity(
+                lineID: line.id, sourceText: line.sourceText, segmentID: segmentID,
+                revision: appleSpeechRevisionByLineID[line.id] ?? 0, isFinal: true
+            )
+            requestTranslation(
+                for: line, source: sourceLanguageByLineID[line.id] ?? sourceLanguage,
+                target: targetLanguage, preservesOrdering: true, bypassesDebounce: true,
+                force: true, appleIdentity: identity
+            )
+        }
+        if recoveredAppleTranslationKeys.count > 64 {
+            let recent = Set(lines.suffix(8).map { "\($0.id.uuidString)|\($0.sourceText)" })
+            recoveredAppleTranslationKeys.formIntersection(recent)
         }
     }
 
