@@ -1,0 +1,386 @@
+import AVFoundation
+import CoreAudio
+import CoreMedia
+
+/// Chooses between the two system-audio sources.
+///
+/// ScreenCaptureKit leaves out `avconferenced` and `callservicesd`, so FaceTime calls and iPhone calls answered on the Mac
+/// are silent there. A Core Audio process tap hears them, but when "System Audio Recording" has not been granted it delivers
+/// zeros without any error. So the tap is used only after it has delivered real sound, and only while it keeps running.
+struct SystemAudioSourceArbiter {
+    enum Source { case screenCaptureKit, processTap }
+
+    static let tapStallSeconds: TimeInterval = 1
+    private static let firstRetrySeconds: TimeInterval = 5
+    private static let longestRetrySeconds: TimeInterval = 300
+
+    private(set) var tapHasDeliveredSound = false
+    private var lastTapBuffer: TimeInterval?
+    private var nextTapRetry: TimeInterval?
+    private var retryInterval = firstRetrySeconds
+
+    /// Whether this buffer should go to the captioning pipeline.
+    mutating func accepts(_ source: Source, hasSound: Bool, now: TimeInterval) -> Bool {
+        switch source {
+        case .processTap:
+            lastTapBuffer = now
+            if hasSound { tapHasDeliveredSound = true }
+            return tapHasDeliveredSound
+        case .screenCaptureKit:
+            guard tapHasDeliveredSound, let lastTapBuffer else { return true }
+            return now - lastTapBuffer > Self.tapStallSeconds
+        }
+    }
+
+    /// True when ScreenCaptureKit hears sound and the tap never has: the permission may just have been granted, and a tap
+    /// created before that stays silent. Retries back off, because a refused permission looks the same.
+    mutating func shouldRestartTap(screenCaptureHasSound: Bool, now: TimeInterval) -> Bool {
+        guard screenCaptureHasSound, !tapHasDeliveredSound else { return false }
+        guard let due = nextTapRetry else {
+            nextTapRetry = now + retryInterval
+            return false
+        }
+        guard now >= due else { return false }
+        retryInterval = min(retryInterval * 2, Self.longestRetrySeconds)
+        nextTapRetry = now + retryInterval
+        return true
+    }
+}
+
+/// Finds the rate a device really runs at. With Bluetooth headsets in call mode the reported format can still say 48 kHz
+/// while 16 or 24 kHz arrives, which would play the speech back at two or three times its speed.
+struct CaptureRateEstimator {
+    private static let standardRates: [Double] = [8_000, 16_000, 24_000, 32_000, 44_100, 48_000, 88_200, 96_000]
+    private static let windowSeconds = 1.0
+
+    private var firstHostSeconds: Double?
+    private var frames = 0.0
+
+    /// Returns a corrected rate when the measured one is clearly different from `assumed`.
+    mutating func correctedRate(frameCount: Int, hostSeconds: Double, assumed: Double) -> Double? {
+        guard let first = firstHostSeconds else {
+            firstHostSeconds = hostSeconds
+            frames = Double(frameCount)
+            return nil
+        }
+        let elapsed = hostSeconds - first
+        guard elapsed >= Self.windowSeconds else {
+            frames += Double(frameCount)
+            return nil
+        }
+        let measured = frames / elapsed
+        firstHostSeconds = hostSeconds
+        frames = Double(frameCount)
+        // A gap in delivery lowers the measurement too; only a value close to a standard rate counts.
+        guard abs(measured - assumed) / assumed > 0.06,
+              let nearest = Self.standardRates.min(by: { abs($0 - measured) < abs($1 - measured) }),
+              nearest != assumed,
+              abs(nearest - measured) / nearest < 0.04
+        else { return nil }
+        return nearest
+    }
+}
+
+/// Captures everything the Mac plays, calls included, except this app's own sound.
+/// Delivers mono Float32 sample buffers at `sampleRate`, the same shape ScreenCaptureKit delivers.
+final class ProcessTapAudioCapture: @unchecked Sendable {
+    typealias Handler = @Sendable (_ sampleBuffer: CMSampleBuffer, _ hasSound: Bool) -> Void
+
+    struct TapError: Error { let step: String; let status: OSStatus }
+
+    /// About -100 dBFS. A refused tap delivers exact zeros.
+    private static let soundThreshold: Float = 0.000_01
+    private static let routeChangeSettleSeconds = 0.3
+
+    private let queue = DispatchQueue(label: "AirTranslate.ProcessTapAudioCapture", qos: .userInitiated)
+    private let outputFormat: AVAudioFormat
+    private let formatDescription: CMAudioFormatDescription
+    private let chunkFrames: Int
+    private let handler: Handler
+
+    // Everything below is only touched on `queue`.
+    private var isRunning = false
+    private var tapID = AudioObjectID(kAudioObjectUnknown)
+    private var deviceID = AudioObjectID(kAudioObjectUnknown)
+    private var ioProcID: AudioDeviceIOProcID?
+    private var channelCount: AVAudioChannelCount = 1
+    private var isInterleaved = false
+    private var sourceRate = 48_000.0
+    private var converter: AVAudioConverter?
+    private var rateEstimator = CaptureRateEstimator()
+    private var pending: [Float] = []
+    private var timelineStart: Double?
+    private var emittedFrames = 0
+    private var routeListener: AudioObjectPropertyListenerBlock?
+    private var pendingRebuild: DispatchWorkItem?
+
+    init?(sampleRate: Int, handler: @escaping Handler) {
+        guard let format = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32, sampleRate: Double(sampleRate), channels: 1, interleaved: false
+        ) else { return nil }
+        var description: CMAudioFormatDescription?
+        CMAudioFormatDescriptionCreate(
+            allocator: kCFAllocatorDefault, asbd: format.streamDescription, layoutSize: 0, layout: nil,
+            magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &description
+        )
+        guard let description else { return nil }
+        outputFormat = format
+        formatDescription = description
+        chunkFrames = max(1, sampleRate / 50)
+        self.handler = handler
+    }
+
+    func start() throws {
+        try queue.sync {
+            guard !isRunning else { return }
+            do { try build() } catch { tearDown(); throw error }
+            isRunning = true
+            observeRoute()
+        }
+    }
+
+    func stop() {
+        queue.sync {
+            guard isRunning else { return }
+            isRunning = false
+            pendingRebuild?.cancel()
+            pendingRebuild = nil
+            stopObservingRoute()
+            tearDown()
+        }
+    }
+
+    func restart() {
+        queue.async { [weak self] in self?.rebuild() }
+    }
+
+    // MARK: - Core Audio objects
+
+    private func build() throws {
+        let description = CATapDescription(monoGlobalTapButExcludeProcesses: Self.ownProcessObject().map { [$0] } ?? [])
+        description.name = "AirTranslate"
+        description.isPrivate = true
+        description.muteBehavior = .unmuted
+        try Self.check("create tap", AudioHardwareCreateProcessTap(description, &tapID))
+
+        // Only the tap, no output device: the aggregate then follows whatever the Mac plays through.
+        // Tap auto-start is left out on purpose; with it, starting blocks until something plays.
+        let aggregate: [String: Any] = [
+            kAudioAggregateDeviceNameKey: "AirTranslate System Audio",
+            kAudioAggregateDeviceUIDKey: "dev.appcaster.AirTranslate.tap.\(UUID().uuidString)",
+            kAudioAggregateDeviceIsPrivateKey: true,
+            kAudioAggregateDeviceTapListKey: [[
+                kAudioSubTapUIDKey: description.uuid.uuidString,
+                kAudioSubTapDriftCompensationKey: true
+            ]]
+        ]
+        try Self.check("create device", AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &deviceID))
+
+        var format = AudioStreamBasicDescription()
+        try Self.check("read format", Self.read(tapID, kAudioTapPropertyFormat, into: &format))
+        channelCount = max(1, format.mChannelsPerFrame)
+        isInterleaved = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
+        var nominal = 0.0
+        let nominalStatus = Self.read(deviceID, kAudioDevicePropertyNominalSampleRate, into: &nominal)
+        setSourceRate(nominalStatus == noErr && nominal > 0 ? nominal : format.mSampleRate)
+
+        try Self.check("create callback", AudioDeviceCreateIOProcIDWithBlock(&ioProcID, deviceID, queue) {
+            [weak self] _, input, inputTime, _, _ in
+            self?.receive(input, at: inputTime.pointee)
+        })
+        try Self.check("start", AudioDeviceStart(deviceID, ioProcID))
+    }
+
+    private func tearDown() {
+        if deviceID != kAudioObjectUnknown {
+            if let ioProcID {
+                AudioDeviceStop(deviceID, ioProcID)
+                AudioDeviceDestroyIOProcID(deviceID, ioProcID)
+            }
+            AudioHardwareDestroyAggregateDevice(deviceID)
+        }
+        if tapID != kAudioObjectUnknown { AudioHardwareDestroyProcessTap(tapID) }
+        ioProcID = nil
+        deviceID = AudioObjectID(kAudioObjectUnknown)
+        tapID = AudioObjectID(kAudioObjectUnknown)
+        converter = nil
+        pending.removeAll(keepingCapacity: true)
+        timelineStart = nil
+    }
+
+    /// A failed rebuild leaves the tap off; ScreenCaptureKit carries on, and the next route change tries again.
+    private func rebuild() {
+        guard isRunning else { return }
+        tearDown()
+        do { try build() } catch { tearDown() }
+    }
+
+    private func setSourceRate(_ rate: Double) {
+        sourceRate = rate
+        rateEstimator = CaptureRateEstimator()
+        pending.removeAll(keepingCapacity: true)
+        timelineStart = nil
+        converter = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false
+        ).flatMap { AVAudioConverter(from: $0, to: outputFormat) }
+    }
+
+    // MARK: - Route changes
+
+    private static let routeSelectors = [
+        kAudioHardwarePropertyDefaultOutputDevice, kAudioHardwarePropertyDefaultSystemOutputDevice
+    ]
+
+    /// Answering a call on AirPods switches them to call mode, and the tap has to follow.
+    private func observeRoute() {
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.scheduleRebuild() }
+        routeListener = listener
+        for selector in Self.routeSelectors {
+            var address = Self.address(selector)
+            AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, listener)
+        }
+    }
+
+    private func stopObservingRoute() {
+        guard let routeListener else { return }
+        for selector in Self.routeSelectors {
+            var address = Self.address(selector)
+            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, routeListener)
+        }
+        self.routeListener = nil
+    }
+
+    private func scheduleRebuild() {
+        pendingRebuild?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.rebuild() }
+        pendingRebuild = work
+        queue.asyncAfter(deadline: .now() + Self.routeChangeSettleSeconds, execute: work)
+    }
+
+    // MARK: - Audio
+
+    private func receive(_ input: UnsafePointer<AudioBufferList>, at time: AudioTimeStamp) {
+        let mono = monoSamples(from: input)
+        guard !mono.isEmpty else { return }
+        let hostSeconds = time.mFlags.contains(.hostTimeValid)
+            ? AVAudioTime.seconds(forHostTime: time.mHostTime)
+            : AVAudioTime.seconds(forHostTime: mach_absolute_time())
+        if let rate = rateEstimator.correctedRate(frameCount: mono.count, hostSeconds: hostSeconds, assumed: sourceRate) {
+            setSourceRate(rate)
+        }
+        guard let converted = convert(mono) else { return }
+
+        // Keep one continuous timeline, and start a new one after a gap so captions stay on the clock.
+        let pendingSeconds = Double(pending.count) / outputFormat.sampleRate
+        if let start = timelineStart {
+            let expected = start + Double(emittedFrames) / outputFormat.sampleRate + pendingSeconds
+            if abs(expected - hostSeconds) > 0.25 { timelineStart = nil }
+        }
+        if timelineStart == nil {
+            timelineStart = hostSeconds - pendingSeconds
+            emittedFrames = 0
+        }
+        pending.append(contentsOf: converted)
+        while pending.count >= chunkFrames { emitChunk() }
+    }
+
+    private func monoSamples(from input: UnsafePointer<AudioBufferList>) -> [Float] {
+        let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
+        guard let first = buffers.first, let data = first.mData else { return [] }
+        let samples = data.assumingMemoryBound(to: Float.self)
+        let stride = isInterleaved ? max(1, Int(first.mNumberChannels)) : 1
+        let count = Int(first.mDataByteSize) / MemoryLayout<Float>.size / stride
+        // The tap mixes down to mono itself, so the first channel carries everything.
+        return stride == 1
+            ? Array(UnsafeBufferPointer(start: samples, count: count))
+            : (0..<count).map { samples[$0 * stride] }
+    }
+
+    private func convert(_ mono: [Float]) -> [Float]? {
+        guard let converter,
+              let source = AVAudioPCMBuffer(pcmFormat: converter.inputFormat, frameCapacity: AVAudioFrameCount(mono.count)),
+              let target = AVAudioPCMBuffer(
+                  pcmFormat: outputFormat,
+                  frameCapacity: AVAudioFrameCount(Double(mono.count) * outputFormat.sampleRate / sourceRate) + 64
+              )
+        else { return nil }
+        source.frameLength = AVAudioFrameCount(mono.count)
+        mono.withUnsafeBufferPointer { source.floatChannelData![0].update(from: $0.baseAddress!, count: mono.count) }
+        // `.noDataNow`, never `.endOfStream`: the converter is reused, and after end-of-stream it returns nothing.
+        nonisolated(unsafe) var supplied = false
+        nonisolated(unsafe) let inputBuffer = source
+        var error: NSError?
+        converter.convert(to: target, error: &error) { _, status in
+            guard !supplied else { status.pointee = .noDataNow; return nil }
+            supplied = true
+            status.pointee = .haveData
+            return inputBuffer
+        }
+        guard error == nil else { return nil }
+        return Array(UnsafeBufferPointer(start: target.floatChannelData![0], count: Int(target.frameLength)))
+    }
+
+    private func emitChunk() {
+        guard let start = timelineStart else { return }
+        let chunk = Array(pending.prefix(chunkFrames))
+        pending.removeFirst(chunkFrames)
+        let time = start + Double(emittedFrames) / outputFormat.sampleRate
+        emittedFrames += chunkFrames
+        guard let buffer = Self.sampleBuffer(chunk, format: outputFormat, description: formatDescription, at: time) else { return }
+        handler(buffer, chunk.contains { abs($0) > Self.soundThreshold })
+    }
+
+    static func sampleBuffer(
+        _ samples: [Float], format: AVAudioFormat, description: CMAudioFormatDescription, at seconds: Double
+    ) -> CMSampleBuffer? {
+        guard let pcm = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else { return nil }
+        pcm.frameLength = AVAudioFrameCount(samples.count)
+        samples.withUnsafeBufferPointer { pcm.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
+        var timing = CMSampleTimingInfo(
+            duration: CMTime(value: 1, timescale: CMTimeScale(format.sampleRate)),
+            presentationTimeStamp: CMTime(seconds: seconds, preferredTimescale: 1_000_000_000),
+            decodeTimeStamp: .invalid
+        )
+        var buffer: CMSampleBuffer?
+        guard CMSampleBufferCreate(
+            allocator: kCFAllocatorDefault, dataBuffer: nil, dataReady: false, makeDataReadyCallback: nil, refcon: nil,
+            formatDescription: description, sampleCount: samples.count, sampleTimingEntryCount: 1, sampleTimingArray: &timing,
+            sampleSizeEntryCount: 0, sampleSizeArray: nil, sampleBufferOut: &buffer
+        ) == noErr, let buffer else { return nil }
+        guard CMSampleBufferSetDataBufferFromAudioBufferList(
+            buffer, blockBufferAllocator: kCFAllocatorDefault, blockBufferMemoryAllocator: kCFAllocatorDefault,
+            flags: 0, bufferList: pcm.audioBufferList
+        ) == noErr else { return nil }
+        CMSampleBufferSetDataReady(buffer)
+        return buffer
+    }
+
+    // MARK: - Helpers
+
+    private static func address(_ selector: AudioObjectPropertySelector) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(
+            mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain
+        )
+    }
+
+    private static func read<Value>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, into value: inout Value) -> OSStatus {
+        var address = address(selector)
+        var size = UInt32(MemoryLayout<Value>.size)
+        return withUnsafeMutablePointer(to: &value) { AudioObjectGetPropertyData(object, &address, 0, nil, &size, $0) }
+    }
+
+    private static func ownProcessObject() -> AudioObjectID? {
+        var address = address(kAudioHardwarePropertyTranslatePIDToProcessObject)
+        var pid = getpid()
+        var object = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        let status = AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject), &address, UInt32(MemoryLayout<pid_t>.size), &pid, &size, &object
+        )
+        return status == noErr && object != kAudioObjectUnknown ? object : nil
+    }
+
+    private static func check(_ step: String, _ status: OSStatus) throws {
+        guard status == noErr else { throw TapError(step: step, status: status) }
+    }
+}

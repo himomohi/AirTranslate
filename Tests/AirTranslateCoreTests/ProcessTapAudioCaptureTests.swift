@@ -1,0 +1,108 @@
+import AVFoundation
+import CoreMedia
+import Testing
+@testable import AirTranslate
+
+struct ProcessTapAudioCaptureTests {
+    @Test
+    func refusedTapNeverReplacesScreenCaptureKit() {
+        var arbiter = SystemAudioSourceArbiter()
+        for step in 0..<500 {
+            let now = Double(step) * 0.02
+            let result1 = arbiter.accepts(.processTap, hasSound: false, now: now)
+            #expect(!result1)
+            let result2 = arbiter.accepts(.screenCaptureKit, hasSound: true, now: now)
+            #expect(result2)
+        }
+    }
+
+    @Test
+    func callAudioOnlyTheTapHearsIsUsedAndNeverDoubled() {
+        var arbiter = SystemAudioSourceArbiter()
+        let result3 = arbiter.accepts(.screenCaptureKit, hasSound: false, now: 0)
+        #expect(result3)
+        let result4 = arbiter.accepts(.processTap, hasSound: true, now: 0.01)
+        #expect(result4)
+        let result5 = arbiter.accepts(.screenCaptureKit, hasSound: true, now: 0.02)
+        #expect(!result5)
+        // Silence between sentences does not switch back.
+        let result6 = arbiter.accepts(.processTap, hasSound: false, now: 0.9)
+        #expect(result6)
+        let result7 = arbiter.accepts(.screenCaptureKit, hasSound: false, now: 0.91)
+        #expect(!result7)
+    }
+
+    @Test
+    func stalledTapFallsBackAndRecovers() {
+        var arbiter = SystemAudioSourceArbiter()
+        let result8 = arbiter.accepts(.processTap, hasSound: true, now: 0)
+        #expect(result8)
+        let result9 = arbiter.accepts(.screenCaptureKit, hasSound: true, now: 0.9)
+        #expect(!result9)
+        let result10 = arbiter.accepts(.screenCaptureKit, hasSound: true, now: 1.1)
+        #expect(result10)
+        let result11 = arbiter.accepts(.processTap, hasSound: false, now: 1.2)
+        #expect(result11)
+        let result12 = arbiter.accepts(.screenCaptureKit, hasSound: true, now: 1.3)
+        #expect(!result12)
+    }
+
+    @Test
+    func silentTapIsRetriedWithGrowingPausesOnlyWhileSoundPlays() {
+        var arbiter = SystemAudioSourceArbiter()
+        var retries: [Double] = []
+        for second in 0..<40 where arbiter.shouldRestartTap(screenCaptureHasSound: true, now: Double(second)) {
+            retries.append(Double(second))
+        }
+        #expect(retries == [5, 15, 35])
+        var quiet = SystemAudioSourceArbiter()
+        let quietRetry = (0..<40).contains { quiet.shouldRestartTap(screenCaptureHasSound: false, now: Double($0)) }
+        #expect(!quietRetry)
+        _ = arbiter.accepts(.processTap, hasSound: true, now: 41)
+        let result13 = arbiter.shouldRestartTap(screenCaptureHasSound: true, now: 1_000)
+        #expect(!result13)
+    }
+
+    @Test(arguments: [(48_000.0, 16_000.0), (48_000.0, 24_000.0), (44_100.0, 48_000.0)])
+    func realDeviceRateReplacesAWrongReportedOne(reported: Double, real: Double) {
+        #expect(firstCorrection(real: real, assumed: reported) == real)
+    }
+
+    @Test
+    func matchingRateAndDeliveryGapsAreLeftAlone() {
+        #expect(firstCorrection(real: 48_000, assumed: 48_000) == nil)
+        var estimator = CaptureRateEstimator()
+        let result14 = estimator.correctedRate(frameCount: 480, hostSeconds: 0, assumed: 48_000)
+        #expect(result14 == nil)
+        let result15 = estimator.correctedRate(frameCount: 480, hostSeconds: 0.01, assumed: 48_000)
+        #expect(result15 == nil)
+        let result16 = estimator.correctedRate(frameCount: 480, hostSeconds: 9, assumed: 48_000)
+        #expect(result16 == nil)
+    }
+
+    @Test
+    func sampleBufferMatchesWhatThePipelineExpects() throws {
+        let format = try #require(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false
+        ))
+        let samples = (0..<320).map { Float(sin(Double($0) * 0.1)) * 0.5 }
+        let buffer = try #require(ProcessTapAudioCapture.sampleBuffer(
+            samples, format: format, description: format.formatDescription, at: 12.5
+        ))
+        #expect(buffer.isValid && CMSampleBufferDataIsReady(buffer))
+        #expect(CMSampleBufferGetNumSamples(buffer) == 320)
+        #expect(abs(CMSampleBufferGetPresentationTimeStamp(buffer).seconds - 12.5) < 0.000_1)
+        let level = try #require(AudioLevelCalculator.decibels(from: buffer))
+        #expect(abs(level - -9) < 0.5)
+    }
+
+    private func firstCorrection(real: Double, assumed: Double) -> Double? {
+        var estimator = CaptureRateEstimator()
+        let frames = 512
+        for index in 0..<400 {
+            let time = Double(index * frames) / real
+            if let rate = estimator.correctedRate(frameCount: frames, hostSeconds: time, assumed: assumed) { return rate }
+        }
+        return nil
+    }
+}

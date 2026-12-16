@@ -149,6 +149,8 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
     private var operationGeneration: UInt64 = 0
     private var userStoppedGeneration: UInt64?
     private var activeStream: ActiveStream?
+    private var processTap: ProcessTapAudioCapture?
+    private var sourceArbiter = SystemAudioSourceArbiter()
 
     init(screenRecordingAccessPolicy: ScreenRecordingAccessPolicy? = nil) {
         self.screenRecordingAccessPolicy = screenRecordingAccessPolicy
@@ -263,6 +265,7 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
                 await clearAndStop(stream)
                 throw CancellationError()
             }
+            startProcessTap(sampleRate: sampleRate, beside: stream)
         } catch {
             let stoppedByUser = withStateLock {
                 guard userStoppedGeneration == generation else { return false }
@@ -277,7 +280,43 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
         }
     }
 
+    /// Adds FaceTime and phone-call audio. Not fatal: without it, capture works as it did with ScreenCaptureKit alone.
+    private func startProcessTap(sampleRate: Int, beside stream: SCStream) {
+        guard let tap = ProcessTapAudioCapture(sampleRate: sampleRate, handler: { [weak self, streamID = ObjectIdentifier(stream)] buffer, hasSound in
+            guard let self else { return }
+            // Same queue as ScreenCaptureKit's audio, so the pipeline still gets its buffers one at a time.
+            nonisolated(unsafe) let buffer = buffer
+            self.sampleQueue.async {
+                self.deliver(buffer, from: .processTap, hasSound: hasSound, streamID: streamID)
+            }
+        }) else { return }
+        do {
+            try tap.start()
+        } catch {
+            PipelineDiagnostics.record("capture.tap_failed", sessionID: nil, values: [:])
+            return
+        }
+        let installed = withStateLock {
+            guard activeStream?.stream === stream else { return false }
+            processTap = tap
+            return true
+        }
+        if !installed { tap.stop() }
+    }
+
+    /// Outside the state lock: stopping waits for the tap's queue, and that queue takes the lock to deliver audio.
+    private func stopProcessTap() {
+        let tap = withStateLock {
+            let tap = processTap
+            processTap = nil
+            sourceArbiter = SystemAudioSourceArbiter()
+            return tap
+        }
+        tap?.stop()
+    }
+
     private func performStop() async {
+        stopProcessTap()
         let stream = withStateLock {
             let stream = activeStream?.stream
             activeStream = nil
@@ -290,6 +329,7 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
     }
 
     private func clearAndStop(_ stream: SCStream) async {
+        stopProcessTap()
         withStateLock {
             if activeStream?.stream === stream {
                 activeStream = nil
@@ -338,9 +378,29 @@ extension SystemAudioCapture: SCStreamOutput {
         of type: SCStreamOutputType
     ) {
         guard type == .audio, sampleBuffer.isValid else { return }
+        let hasSound = (audioLevel(from: sampleBuffer) ?? -120) > -100
+        deliver(sampleBuffer, from: .screenCaptureKit, hasSound: hasSound, streamID: ObjectIdentifier(stream))
+    }
+
+    private func deliver(
+        _ sampleBuffer: CMSampleBuffer,
+        from source: SystemAudioSourceArbiter.Source,
+        hasSound: Bool,
+        streamID: ObjectIdentifier
+    ) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let silentTap = withStateLock { () -> ProcessTapAudioCapture? in
+            guard source == .screenCaptureKit, activeStream.map({ ObjectIdentifier($0.stream) }) == streamID,
+                  sourceArbiter.shouldRestartTap(screenCaptureHasSound: hasSound, now: now)
+            else { return nil }
+            return processTap
+        }
+        silentTap?.restart()
 
         let delivery = withStateLock {
-            guard var activeStream, activeStream.stream === stream else {
+            guard var activeStream, ObjectIdentifier(activeStream.stream) == streamID,
+                  sourceArbiter.accepts(source, hasSound: hasSound, now: now)
+            else {
                 return (
                     delegate: Optional<SystemAudioCaptureDelegate>.none,
                     generation: UInt64.zero,
@@ -502,6 +562,7 @@ extension SystemAudioCapture: SCStreamDelegate {
         }
 
         removeOutputs(from: stream)
+        stopProcessTap()
         if didStopByUser {
             delivery.delegate?.systemAudioCaptureDidStopByUser(
                 self,
