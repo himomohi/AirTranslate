@@ -44,6 +44,14 @@ shasum -a 256 AirTranslate.dmg
 cat AirTranslate.dmg.sha256
 ```
 
+## Accessibility and maintenance roadmap
+
+When a lecturer pauses, viewers still need time to finish reading the translation. I maintain AirTranslate, an Apache-2.0 macOS app that captions and translates system audio in a floating overlay, even when the source app does not provide captions in the viewer’s language. The default Apple workflow does not require a third-party API key.
+
+Public reports already guide the work. When a user reported that floating captions flickered during pauses, I changed the overlay to retain the previous translation briefly while the next one was pending. In a separate report, a user confirmed that v1.24.0 fixed a shutdown crash. These are the kinds of failures that ordinary build checks miss but that make an accessibility tool hard to rely on.
+
+With six months of Codex support, I would turn public bug reports into 12 reproducible regression tests for caption pauses, overlapping corrections, and audio startup. I would also replay 40 synthetic clips across English-to-Korean and Korean-to-English, then publish how often translations are missing and how long the first translation takes, compared with v1.27.4 on the same Mac. The goal is to make each release easier to verify, not simply to ship more features.
+
 ## App updates
 
 Choose **AirTranslate > Check for Updates…** from the menu bar or select the version badge at the bottom left. AirTranslate also re-checks automatically every 6 hours when you return to an idle window and shows live status pills (**Update available**, **Downloading…**, **Restart ready**). When translation is stopped and there are no captions to review, choose **Update and Restart**. AirTranslate downloads the official DMG, checks its size and SHA-256, replaces the app after it quits and opens one copy. Choose **Download Only** to keep working. If a session starts or captions arrive during download, the app waits for you to restart.
