@@ -32,6 +32,12 @@ struct SystemAudioSourceArbiter {
         }
     }
 
+    /// A new tap has to deliver sound itself before it replaces ScreenCaptureKit again.
+    mutating func tapWasRebuilt() {
+        tapHasDeliveredSound = false
+        lastTapBuffer = nil
+    }
+
     /// True when ScreenCaptureKit hears sound and the tap never has: the permission may just have been granted, and a tap
     /// created before that stays silent. Retries back off, because a refused permission looks the same.
     mutating func shouldRestartTap(screenCaptureHasSound: Bool, now: TimeInterval) -> Bool {
@@ -53,14 +59,25 @@ struct CaptureRateEstimator {
     private static let standardRates: [Double] = [8_000, 16_000, 24_000, 32_000, 44_100, 48_000, 88_200, 96_000]
     private static let windowSeconds = 1.0
 
+    /// Callbacks in one window arrive evenly. A longer pause between two of them is a delivery gap.
+    private static let gapFactor = 1.3
+
     private var firstHostSeconds: Double?
     private var frames = 0.0
+    private var previous: (hostSeconds: Double, frames: Double)?
+    private var shortestFrame = Double.infinity
+    private var longestFrame = 0.0
 
     /// Returns a corrected rate when the measured one is clearly different from `assumed`.
     mutating func correctedRate(frameCount: Int, hostSeconds: Double, assumed: Double) -> Double? {
+        if let previous, previous.frames > 0 {
+            let secondsPerFrame = (hostSeconds - previous.hostSeconds) / previous.frames
+            shortestFrame = min(shortestFrame, secondsPerFrame)
+            longestFrame = max(longestFrame, secondsPerFrame)
+        }
+        previous = (hostSeconds, Double(frameCount))
         guard let first = firstHostSeconds else {
-            firstHostSeconds = hostSeconds
-            frames = Double(frameCount)
+            startWindow(hostSeconds: hostSeconds, frameCount: frameCount)
             return nil
         }
         let elapsed = hostSeconds - first
@@ -69,15 +86,23 @@ struct CaptureRateEstimator {
             return nil
         }
         let measured = frames / elapsed
-        firstHostSeconds = hostSeconds
-        frames = Double(frameCount)
-        // A gap in delivery lowers the measurement too; only a value close to a standard rate counts.
-        guard abs(measured - assumed) / assumed > 0.06,
+        let hadGap = longestFrame > shortestFrame * Self.gapFactor
+        startWindow(hostSeconds: hostSeconds, frameCount: frameCount)
+        // A gap lowers the measurement and can land it near a standard rate, so such a window says nothing.
+        guard !hadGap,
+              abs(measured - assumed) / assumed > 0.06,
               let nearest = Self.standardRates.min(by: { abs($0 - measured) < abs($1 - measured) }),
               nearest != assumed,
               abs(nearest - measured) / nearest < 0.04
         else { return nil }
         return nearest
+    }
+
+    private mutating func startWindow(hostSeconds: Double, frameCount: Int) {
+        firstHostSeconds = hostSeconds
+        frames = Double(frameCount)
+        shortestFrame = .infinity
+        longestFrame = 0
     }
 }
 
@@ -97,6 +122,7 @@ final class ProcessTapAudioCapture: @unchecked Sendable {
     private let formatDescription: CMAudioFormatDescription
     private let chunkFrames: Int
     private let handler: Handler
+    private let onRebuild: @Sendable () -> Void
 
     // Everything below is only touched on `queue`.
     private var isRunning = false
@@ -114,7 +140,7 @@ final class ProcessTapAudioCapture: @unchecked Sendable {
     private var routeListener: AudioObjectPropertyListenerBlock?
     private var pendingRebuild: DispatchWorkItem?
 
-    init?(sampleRate: Int, handler: @escaping Handler) {
+    init?(sampleRate: Int, onRebuild: @escaping @Sendable () -> Void, handler: @escaping Handler) {
         guard let format = AVAudioFormat(
             commonFormat: .pcmFormatFloat32, sampleRate: Double(sampleRate), channels: 1, interleaved: false
         ) else { return nil }
@@ -128,6 +154,7 @@ final class ProcessTapAudioCapture: @unchecked Sendable {
         formatDescription = description
         chunkFrames = max(1, sampleRate / 50)
         self.handler = handler
+        self.onRebuild = onRebuild
     }
 
     func start() throws {
@@ -212,6 +239,7 @@ final class ProcessTapAudioCapture: @unchecked Sendable {
     private func rebuild() {
         guard isRunning else { return }
         tearDown()
+        onRebuild()
         do { try build() } catch { tearDown() }
     }
 

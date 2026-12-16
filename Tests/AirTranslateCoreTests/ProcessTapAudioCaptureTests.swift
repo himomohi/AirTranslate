@@ -96,6 +96,33 @@ struct ProcessTapAudioCaptureTests {
         #expect(abs(level - -9) < 0.5)
     }
 
+    @Test
+    func rebuiltTapHasToDeliverSoundAgain() {
+        var arbiter = SystemAudioSourceArbiter()
+        let proven = arbiter.accepts(.processTap, hasSound: true, now: 0)
+        #expect(proven)
+        arbiter.tapWasRebuilt()
+        let silentTap = arbiter.accepts(.processTap, hasSound: false, now: 0.5)
+        let screenCapture = arbiter.accepts(.screenCaptureKit, hasSound: true, now: 0.51)
+        #expect(!silentTap && screenCapture)
+        let recovered = arbiter.accepts(.processTap, hasSound: true, now: 0.6)
+        let screenCaptureAfter = arbiter.accepts(.screenCaptureKit, hasSound: true, now: 0.61)
+        #expect(recovered && !screenCaptureAfter)
+    }
+
+    @Test(arguments: [0.51, 0.06, 0.1, 0.118])
+    func aDeliveryGapNeverLooksLikeAnotherRate(gap: Double) {
+        var estimator = CaptureRateEstimator()
+        var time = 0.0
+        var corrections: [Double] = []
+        for index in 0..<400 {
+            if index == 49 { time += gap }
+            if let rate = estimator.correctedRate(frameCount: 480, hostSeconds: time, assumed: 48_000) { corrections.append(rate) }
+            time += 0.01
+        }
+        #expect(corrections.isEmpty)
+    }
+
     private func firstCorrection(real: Double, assumed: Double) -> Double? {
         var estimator = CaptureRateEstimator()
         let frames = 512

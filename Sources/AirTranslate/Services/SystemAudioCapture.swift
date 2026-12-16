@@ -282,9 +282,19 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
 
     /// Adds FaceTime and phone-call audio. Not fatal: without it, capture works as it did with ScreenCaptureKit alone.
     private func startProcessTap(sampleRate: Int, beside stream: SCStream) {
-        guard let tap = ProcessTapAudioCapture(sampleRate: sampleRate, handler: { [weak self, streamID = ObjectIdentifier(stream)] buffer, hasSound in
+        let streamID = ObjectIdentifier(stream)
+        // Both closures go through ScreenCaptureKit's audio queue: the pipeline still gets its buffers one at a time, and a
+        // rebuild takes effect after the old tap's last buffer.
+        guard let tap = ProcessTapAudioCapture(sampleRate: sampleRate, onRebuild: { [weak self] in
             guard let self else { return }
-            // Same queue as ScreenCaptureKit's audio, so the pipeline still gets its buffers one at a time.
+            self.sampleQueue.async {
+                self.withStateLock {
+                    guard self.activeStream.map({ ObjectIdentifier($0.stream) }) == streamID else { return }
+                    self.sourceArbiter.tapWasRebuilt()
+                }
+            }
+        }, handler: { [weak self] buffer, hasSound in
+            guard let self else { return }
             nonisolated(unsafe) let buffer = buffer
             self.sampleQueue.async {
                 self.deliver(buffer, from: .processTap, hasSound: hasSound, streamID: streamID)
@@ -306,13 +316,15 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
 
     /// Outside the state lock: stopping waits for the tap's queue, and that queue takes the lock to deliver audio.
     private func stopProcessTap() {
-        let tap = withStateLock {
-            let tap = processTap
-            processTap = nil
-            sourceArbiter = SystemAudioSourceArbiter()
-            return tap
-        }
-        tap?.stop()
+        withStateLock { takeProcessTap() }?.stop()
+    }
+
+    /// Call with the state lock held.
+    private func takeProcessTap() -> ProcessTapAudioCapture? {
+        let tap = processTap
+        processTap = nil
+        sourceArbiter = SystemAudioSourceArbiter()
+        return tap
     }
 
     private func performStop() async {
@@ -549,7 +561,8 @@ extension SystemAudioCapture: SCStreamDelegate {
             guard let activeStream, activeStream.stream === stream else {
                 return (
                     delegate: Optional<SystemAudioCaptureDelegate>.none,
-                    generation: UInt64.zero
+                    generation: UInt64.zero,
+                    tap: Optional<ProcessTapAudioCapture>.none
                 )
             }
 
@@ -558,11 +571,12 @@ extension SystemAudioCapture: SCStreamDelegate {
                 userStoppedGeneration = activeStream.generation
             }
             self.activeStream = nil
-            return (delegate: delegateStorage, generation: activeStream.generation)
+            // Taken together with the stream, so a late callback cannot stop the tap of a newer capture.
+            return (delegate: delegateStorage, generation: activeStream.generation, tap: takeProcessTap())
         }
 
         removeOutputs(from: stream)
-        stopProcessTap()
+        delivery.tap?.stop()
         if didStopByUser {
             delivery.delegate?.systemAudioCaptureDidStopByUser(
                 self,
