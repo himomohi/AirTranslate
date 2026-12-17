@@ -177,6 +177,8 @@ final class MAIVoiceSpeechOutput: NSObject, AVAudioPlayerDelegate {
         }
     }
 
+    var hasPendingAudio: Bool { worker != nil || player?.isPlaying == true }
+
     func stop() {
         generation &+= 1
         prefetched?.task.cancel()

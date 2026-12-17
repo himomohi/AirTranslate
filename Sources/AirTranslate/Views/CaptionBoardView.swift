@@ -100,6 +100,7 @@ private struct CaptionTranscriptFeed: View {
         ForEach(lines[range]) { line in
             CaptionLineView(
                 line: line,
+                session: session,
                 sessionID: session.diagnosticsSessionID,
                 showsTranslationPane: session.shouldShowTranslationPane,
                 isLive: session.isRunning && !line.isFinal
@@ -422,6 +423,7 @@ private struct CaptionLineView: View, Equatable {
     }()
 
     let line: CaptionLine
+    let session: TranslationSessionStore
     let sessionID: UUID
     let showsTranslationPane: Bool
     let isLive: Bool
@@ -431,7 +433,8 @@ private struct CaptionLineView: View, Equatable {
     @State private var copyFeedbackToken = 0
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.line.id == rhs.line.id
+        lhs.session === rhs.session
+            && lhs.line.id == rhs.line.id
             && lhs.sessionID == rhs.sessionID
             && lhs.line.revision == rhs.line.revision
             && lhs.showsTranslationPane == rhs.showsTranslationPane
@@ -478,6 +481,22 @@ private struct CaptionLineView: View, Equatable {
 
                 Spacer(minLength: 8)
 
+                if showsTranslationPane, line.replayText(isRunning: session.isRunning) != nil {
+                    let active = session.replayLineID == line.id
+                    let title = active ? (session.isReplayQueued ? AppText.cancelReplay : AppText.stopReplay) : AppText.speakAgain
+                    Button {
+                        session.toggleReplay(line)
+                    } label: {
+                        Label(title, systemImage: active ? "stop.fill" : "speaker.wave.2")
+                            .font(AirTranslateDesign.Typography.meta.weight(.medium))
+                            .foregroundStyle(active ? AirTranslateDesign.Palette.accent : AirTranslateDesign.Palette.textSecondary)
+                            .frame(minHeight: 22)
+                    }
+                    .buttonStyle(AirTranslatePressButtonStyle())
+                    .help(title)
+                    .accessibilityLabel(title)
+                }
+
                 if canCopyTurn {
                     Button {
                         if copyTurnText() {
@@ -494,7 +513,7 @@ private struct CaptionLineView: View, Equatable {
                             .frame(width: 24, height: 22)
                     }
                     .buttonStyle(AirTranslatePressButtonStyle())
-                    .opacity(isHoveringCard || isCopyFeedbackVisible ? 1 : 0)
+                    .opacity(isHoveringCard || isCopyFeedbackVisible ? 1 : 0.8)
                     .help(isCopyFeedbackVisible ? AppText.copied : AppText.copy)
                     .accessibilityLabel(AppText.copy)
                     .accessibilityValue(isCopyFeedbackVisible ? AppText.copied : "")

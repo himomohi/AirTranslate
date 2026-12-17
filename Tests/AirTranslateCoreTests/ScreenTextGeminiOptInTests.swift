@@ -28,6 +28,21 @@ struct ScreenTextGeminiOptInTests {
         session.stopScreenTextReading()
     }
 
+    @Test func screenTranslationsRemainReplayableAfterReturningToTranscription() async throws {
+        let fixture = try ScreenTextFixture { _, _ in "안녕하세요" }
+        defer { fixture.cleanUp() }
+        let session = fixture.session
+        session.useTranscribeOnlyMode()
+        #expect(!session.shouldShowTranslationPane)
+        session.beginScreenTextReadingForTesting()
+        await session.handleScreenTextForTesting("Hello.", endsUnit: true)
+        session.stopScreenTextReading()
+        #expect(session.shouldShowTranslationPane)
+        #expect(session.lines.last?.replayText(isRunning: false) == "안녕하세요")
+        session.clearVisibleTranscript()
+        #expect(!session.shouldShowTranslationPane)
+    }
+
     @Test func geminiLiveOptInPersistsAcrossRestarts() throws {
         let fixture = try ScreenTextFixture { text, _ in text }
         defer { fixture.cleanUp() }

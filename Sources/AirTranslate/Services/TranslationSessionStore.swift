@@ -664,6 +664,7 @@ final class TranslationSessionStore {
     var isPaused = false
     /// Whether a screen region is being read, translated and spoken.
     private(set) var isReadingScreenText = false
+    private var hasScreenTextCaptions = false
     /// Whether the user is dragging out the region to read.
     private(set) var isPickingScreenTextRegion = false
     @ObservationIgnored private var screenTextReader: ScreenTextReader?
@@ -818,6 +819,17 @@ final class TranslationSessionStore {
             syncLiveOutputModeWithLanguagePair()
         }
     }
+    var usesAutomaticInputLanguage: Bool {
+        if isUsingCohere { return isCohereSourceAutoDetectionEnabled }
+        if isUsingQwenTranslation { return true }
+        if isUsingGrokSTT { return isGrokSourceAutoDetectionEnabled }
+        if isUsingNariSTT { return isNariSourceAutoDetectionEnabled }
+        return isUsingAppleSourceAutoDetection
+            || isUsingOpenAIRealtimeTranslation
+            || isUsingGeminiTranscriptionMode
+            || isUsingMetaScribe
+    }
+
     var sourceLanguageChoices: [LanguageOption] {
         isUsingCohere ? CohereLanguage.languageOptions : LanguageOption.supported
     }
@@ -1807,6 +1819,9 @@ final class TranslationSessionStore {
     private let openAITranslator = OpenAITranslationService()
     private let foundationTranscriptPolisher = FoundationTranscriptPolisher()
     private let speechOutput = TranslatedSpeechOutput()
+    private(set) var replayLineID: UUID?
+    private(set) var isReplayQueued = false
+    @ObservationIgnored private var replayTask: Task<Void, Never>?
     private let omniVoiceSpeechOutput = OmniVoiceSpeechOutput()
     private let geminiSpeechOutput = GeminiSpeechOutput()
     private let maiSpeechOutput = MAIVoiceSpeechOutput()
@@ -2514,6 +2529,7 @@ final class TranslationSessionStore {
                 audio: screenTextAudioOutput
             )
             screenTextAudioOutput.setVolume(translatedVoiceVolume)
+            interpreter.allowsPlayback = { [weak self] in self?.replayLineID == nil }
             interpreter.onTurnStarted = { [weak self] turn, text in
                 guard let self else { return }
                 screenTextLineIDs[turn] = appendScreenTextLine(text).id
@@ -2550,6 +2566,7 @@ final class TranslationSessionStore {
     }
 
     private func appendScreenTextLine(_ text: String) -> CaptionLine {
+        hasScreenTextCaptions = true
         let line = CaptionLine(sourceText: text, translatedText: "", createdAt: Date(), isFinal: true)
         lines.append(line)
         if lines.count > 200 { lines.removeFirst(lines.count - 200) }
@@ -3927,7 +3944,7 @@ final class TranslationSessionStore {
         if isTranscribeOnlyMode {
             selectedModel = .appleSystem
         }
-        if (isUsingNariSTT || isUsingGrokSTT || (isUsingCohere && !isCohereSourceAutoDetectionEnabled)), sourceLanguage == targetLanguage {
+        if !usesAutomaticInputLanguage, sourceLanguage == targetLanguage {
             updateLanguagePair(source: sourceLanguage, target: fallbackTargetLanguage(excluding: sourceLanguage, preferred: .korean))
         }
         if openAITranscriptionModel.isEnabled || openAITranslationModel.isEnabled {
@@ -4321,7 +4338,7 @@ final class TranslationSessionStore {
     }
 
     var shouldShowTranslationPane: Bool {
-        !isTranscribeOnlyMode
+        isReadingScreenText || hasScreenTextCaptions || !isTranscribeOnlyMode
     }
 
     var availableFloatingCaptionDisplayModes: [FloatingCaptionDisplayMode] {
@@ -5370,6 +5387,7 @@ final class TranslationSessionStore {
     private func receiveQwenAudio(_ audio: Data, service: QwenRealtimeTranslationService?, generation: UInt64) {
         guard let service, service === qwenTranslator, isUsingQwenTranslation,
               pipelineLifecycle.acceptsSample(generation: generation), isRunning, !isPaused, isDubbingEnabled else { return }
+        guard replayLineID == nil else { return }
         openAIRealtimeAudioOutput.playPCM16Base64(audio.base64EncodedString(), sampleRate: 24_000)
     }
 
@@ -10459,7 +10477,47 @@ final class TranslationSessionStore {
         (isUsingAppleSourceAutoDetection ? recognizedLanguage : sourceLanguage, targetLanguage)
     }
 
+    // Keep transcription running during manual playback. Incoming live audio is
+    // skipped so playback can resume at the current point instead of falling behind.
+    private var hasPendingSpeech: Bool {
+        speechOutput.hasPendingAudio || omniVoiceSpeechOutput.hasPendingAudio
+            || geminiSpeechOutput.hasPendingAudio || maiSpeechOutput.hasPendingAudio
+            || openAIRealtimeAudioOutput.hasPendingAudio || createdScreenTextAudioOutput?.hasPendingAudio == true
+    }
+
+    func toggleReplay(_ line: CaptionLine) {
+        let cancelling = replayLineID == line.id
+        cancelReplay()
+        guard !cancelling, let text = line.replayText(isRunning: isRunning) else { return }
+        let language = targetLanguage
+        replayLineID = line.id
+        isReplayQueued = hasPendingSpeech
+        replayTask = Task { @MainActor [weak self] in
+            while self?.hasPendingSpeech == true {
+                do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            }
+            guard !Task.isCancelled, let self else { return }
+            isReplayQueued = false
+            speechOutput.speak(text, language: language)
+            while speechOutput.hasPendingAudio {
+                do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            }
+            replayLineID = nil
+            replayTask = nil
+        }
+    }
+
+    private func cancelReplay() {
+        guard replayLineID != nil else { return }
+        replayTask?.cancel()
+        replayTask = nil
+        if !isReplayQueued { speechOutput.stop() }
+        replayLineID = nil
+        isReplayQueued = false
+    }
+
     private func speak(_ text: String, appleVoiceID: String = "") {
+        guard replayLineID == nil else { return }
         guard !text.isEmpty, !isMeetingMicLane else { return }
         switch speechSynthesisModel {
         case .appleSystem:
@@ -10538,6 +10596,7 @@ final class TranslationSessionStore {
     }
 
     private func stopSpeaking() {
+        cancelReplay()
         speechOutput.stop()
         omniVoiceSpeechOutput.stop()
         geminiSpeechOutput.stop()
@@ -10667,6 +10726,8 @@ final class TranslationSessionStore {
     }
 
     private func removeAllLines() {
+        hasScreenTextCaptions = false
+        cancelReplay()
         unfinishedAppleLineBySegment.removeAll()
         lines.removeAll()
         hasGeminiLiveCaptionStream = false
@@ -11250,6 +11311,7 @@ extension TranslationSessionStore: LiveSpeechTranscriberDelegate {
                   isRunning,
                   !isPaused,
                   isDubbingEnabled,
+                  replayLineID == nil,
                   openAITranslationModel.usesRealtimeAudioTranslation
             else {
                 return
@@ -11314,6 +11376,7 @@ extension TranslationSessionStore: GeminiLiveTranslationServiceDelegate {
                   isRunning,
                   !isPaused,
                   isDubbingEnabled,
+                  replayLineID == nil,
                   isUsingGeminiTranslation
             else {
                 return

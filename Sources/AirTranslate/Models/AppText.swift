@@ -1151,6 +1151,9 @@ enum AppText {
         english: "Transcript saved",
         korean: "기록이 저장되었습니다"
     )
+    static let speakAgain = localized(english: "Speak Again", korean: "다시 듣기", japanese: "もう一度読み上げる", chineseSimplified: "重新朗读")
+    static let stopReplay = localized(english: "Stop Replay", korean: "다시 듣기 중지", japanese: "再生を停止", chineseSimplified: "停止重播")
+    static let cancelReplay = localized(english: "Cancel Replay", korean: "다시 듣기 취소", japanese: "再生をキャンセル", chineseSimplified: "取消重播")
     static let copy = localized(english: "Copy", korean: "복사")
     static let copied = localized(english: "Copied", korean: "복사됨")
     static let appleIntelligenceWritingTools = localized(

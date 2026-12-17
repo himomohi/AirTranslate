@@ -53,6 +53,7 @@ final class GeminiLiveTextInterpreter {
     /// A turn was sent: (turn, source text).
     var onTurnStarted: ((Int, String) -> Void)?
     /// (turn, translation so far), from Gemini's transcript of its own speech.
+    var allowsPlayback: () -> Bool = { true }
     var onTranscript: ((Int, String) -> Void)?
     /// Reports a failure, or nil once a reply arrives again.
     var onError: ((String?) -> Void)?
@@ -288,7 +289,9 @@ final class GeminiLiveTextInterpreter {
         playHead += 1
         while playHead <= lastSentTurn {
             let turn = held.removeValue(forKey: playHead) ?? HeldTurn()
-            for chunk in turn.chunks { audio.playPCM16Base64(chunk, sampleRate: Self.outputSampleRate) }
+            if allowsPlayback() {
+                for chunk in turn.chunks { audio.playPCM16Base64(chunk, sampleRate: Self.outputSampleRate) }
+            }
             guard turn.complete else { break }
             playHead += 1
         }
@@ -369,7 +372,7 @@ final class GeminiLiveTextInterpreter {
                     base64 = trimmed
                 }
                 if turn == playHead {
-                    audio.playPCM16Base64(base64, sampleRate: Self.outputSampleRate)
+                    if allowsPlayback() { audio.playPCM16Base64(base64, sampleRate: Self.outputSampleRate) }
                 } else {
                     held[turn, default: HeldTurn()].chunks.append(base64)
                 }

@@ -135,6 +135,28 @@ struct GeminiLiveTextInterpreterTests {
         #expect(speaker.played == ["a1", "b1", "b2", "b3"])
     }
 
+    @Test func manualReplayKeepsCaptionsAndSkipsOverlappingAudio() async throws {
+        let sent = Sent()
+        let speaker = FakeAudio()
+        let interpreter = makeInterpreter(sent, audio: speaker)
+        defer { interpreter.stop() }
+        var caption = ""
+        interpreter.onTranscript = { _, text in caption = text }
+        interpreter.enqueue("One", endsUnit: true)
+        interpreter.enqueue("Two", endsUnit: true)
+        try await waitUntil { sent.turns.count == 2 }
+        interpreter.handleServerMessage(audio("b1"), lane: 1)
+        interpreter.allowsPlayback = { false }
+        interpreter.handleServerMessage(audio("a1"), lane: 0)
+        interpreter.handleServerMessage(["serverContent": ["outputTranscription": ["text": "Một"]]], lane: 0)
+        interpreter.handleServerMessage(complete, lane: 0)
+        #expect(caption == "Một")
+        #expect(speaker.played.isEmpty)
+        interpreter.allowsPlayback = { true }
+        interpreter.handleServerMessage(audio("b2"), lane: 1)
+        #expect(speaker.played == ["b2"])
+    }
+
     @Test func reportsTranscriptPerTurn() async throws {
         let sent = Sent()
         let interpreter = makeInterpreter(sent)

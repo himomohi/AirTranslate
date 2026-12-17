@@ -101,6 +101,8 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
         return AVSpeechUtteranceDefaultSpeechRate + boost
     }
 
+    var hasPendingAudio: Bool { lock.withLock { !queuedSpeechKeys.isEmpty } }
+
     func stop() {
         lock.withLock {
             queuedSpeechKeys.removeAll()

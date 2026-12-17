@@ -24,6 +24,7 @@ private enum EngineHubFilter: String, CaseIterable, Identifiable {
 
 struct ProcessingModePicker: View {
     @Bindable var session: TranslationSessionStore
+    var compact = false
     @Environment(\.openSettings) private var openSettings
     @State private var isPresented = false
     @State private var filter: EngineHubFilter = .all
@@ -31,7 +32,7 @@ struct ProcessingModePicker: View {
 
     private var currentEngine: ProcessingEngine { .current(for: session) }
 
-    nonisolated private static let maximumListHeight: CGFloat = 375
+    nonisolated private static let maximumListHeight: CGFloat = 310
     private static let onDeviceEngines: [ProcessingEngine] = [.apple, .hyMT, .cohere]
     private static let cloudRealtimeEngines: [ProcessingEngine] = [.openAI, .gemini, .qwen]
     private static let cloudTranscribeEngines: [ProcessingEngine] = [.azure, .grok, .nari, .meta]
@@ -44,12 +45,12 @@ struct ProcessingModePicker: View {
                 Image(systemName: currentEngine.credentialProvider == nil ? "desktopcomputer" : "cpu")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(AirTranslateDesign.Palette.accent)
-                Text(currentModelTitle)
+                Text(compact ? currentEngine.title : currentModelTitle)
                     .font(AirTranslateDesign.Typography.label)
                     .foregroundStyle(AirTranslateDesign.Palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Image(systemName: "chevron.up.chevron.down")
+                Image(systemName: session.isRunning || session.isStarting ? "lock.fill" : "chevron.up.chevron.down")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
             }
@@ -58,7 +59,7 @@ struct ProcessingModePicker: View {
             .background(AirTranslateDesign.Palette.raisedHover, in: Capsule())
             .overlay { Capsule().strokeBorder(AirTranslateDesign.Palette.hairline) }
             .contentShape(Capsule())
-            .frame(maxWidth: 220)
+            .frame(maxWidth: compact ? 160 : 220)
         }
         .buttonStyle(.plain)
         .airFocusRing(cornerRadius: 16)
@@ -80,17 +81,13 @@ struct ProcessingModePicker: View {
                         .accessibilityIdentifier("processingModePricingInfo")
                 }
 
-                Picker(ModePickerCopy.filterLabel, selection: $filter) {
+                AirSegments(title: ModePickerCopy.filterLabel) {
                     ForEach(EngineHubFilter.allCases) { item in
-                        Image(systemName: item.systemImage)
-                            .accessibilityLabel(item.title)
-                            .tag(item)
+                        AirSegment(icon: item.systemImage, title: item.title, selected: filter == item) {
+                            filter = item
+                        }
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .help("\(ModePickerCopy.filterLabel): \(filter.title)")
-                .accessibilityValue(filter.title)
 
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 12) {
@@ -105,31 +102,19 @@ struct ProcessingModePicker: View {
                         }
                         if filter != .cloud && !visibleOnDevice.isEmpty {
                             engineSection(title: ModePickerCopy.onDeviceSection) {
-                                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                                    ForEach(visibleOnDevice) { engine in
-                                        engineCard(engine)
-                                    }
-                                }
+                                providerRows(visibleOnDevice)
                             }
                         }
 
                         if filter != .onDevice && !visibleCloudRealtime.isEmpty {
                             engineSection(title: ModePickerCopy.cloudRealtimeSection) {
-                                VStack(spacing: 6) {
-                                    ForEach(visibleCloudRealtime) { engine in
-                                        engineCard(engine)
-                                    }
-                                }
+                                providerRows(visibleCloudRealtime)
                             }
                         }
 
                         if filter != .onDevice && !visibleCloudTranscribe.isEmpty {
                             engineSection(title: ModePickerCopy.cloudTranscribeSection) {
-                                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                                    ForEach(visibleCloudTranscribe) { engine in
-                                        engineCard(engine)
-                                    }
-                                }
+                                providerRows(visibleCloudTranscribe)
                             }
                         }
                     }
@@ -222,7 +207,7 @@ struct ProcessingModePicker: View {
                 }
             }
             .padding(14)
-            .frame(width: 520)
+            .frame(width: 460)
             .onAppear {
                 guard !session.isRunning, !session.isStarting else { return }
                 if !session.isUsingHyMT && !session.isHyMTModelInstalled { session.refreshHyMTModel() }
@@ -235,6 +220,14 @@ struct ProcessingModePicker: View {
     private func visibleEngines(from engines: [ProcessingEngine]) -> [ProcessingEngine] {
         guard filter == .ready else { return engines }
         return engines.filter { session.engineReadiness(for: $0).canStart }
+    }
+
+    private func providerRows(_ engines: [ProcessingEngine]) -> some View {
+        VStack(spacing: 6) {
+            ForEach(engines) { engine in
+                engineCard(engine)
+            }
+        }
     }
 
     private func engineSection<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -556,11 +549,19 @@ private struct ProcessingModeRow: View {
                         .accessibilityHidden(true)
 
                     Text(displayTitle)
+                        .layoutPriority(1)
                         .font(.system(size: 13, weight: .semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.9)
 
                     Spacer(minLength: 4)
+
+                    Text(isSelected && blockingReason == nil ? ModePickerCopy.selected : status)
+                        .font(AirTranslateDesign.Typography.meta)
+                        .foregroundStyle(blockingReason == nil ? AirTranslateDesign.Palette.textSecondary : AirTranslateDesign.Palette.warning)
+                        .lineLimit(1)
+                        .frame(maxWidth: 168, alignment: .trailing)
+                        .accessibilityHidden(true)
 
                     Image(systemName: statusSymbol)
                         .font(.system(size: 11, weight: .semibold))

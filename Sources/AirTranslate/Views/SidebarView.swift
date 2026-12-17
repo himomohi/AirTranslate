@@ -110,6 +110,10 @@ struct StageHeaderView: View {
 
             Spacer(minLength: AirTranslateDesign.Spacing.sm)
 
+            if session.isRunning && !session.isPaused {
+                SessionAudioWaveform(session: session)
+            }
+
             if session.canUseAppleFastCaptions {
                 appleCaptionProfilePicker
             }
@@ -166,38 +170,21 @@ struct StageHeaderView: View {
         let qualityTitle = AppleTranslationCopy.title(for: .highQuality)
         let fastTitle = AppleTranslationCopy.fastCaptions
         let activeProfile = session.nextAppleCaptionProfile ?? session.activeAppleCaptionProfile
-        let activeTitle = switch activeProfile {
-        case .fast: fastTitle
-        case .quality where canSelectQuality: qualityTitle
-        default: realtimeTitle
-        }
+        let isRealtime = activeProfile != .fast && (activeProfile != .quality || !canSelectQuality)
         return VStack(spacing: 2) {
-            Picker(AppleTranslationCopy.captionProfile, selection: Binding<AppleCaptionProfile?>(
-                get: { session.nextAppleCaptionProfile ?? session.activeAppleCaptionProfile },
-                set: { if let profile = $0 { session.selectAppleCaptionProfile(profile) } }
-            )) {
-                Image(systemName: "waveform.path")
-                    .accessibilityLabel(realtimeTitle)
-                    .help(realtimeTitle)
-                    .tag((canSelectQuality ? AppleCaptionProfile.realtime : .quality) as AppleCaptionProfile?)
-                if canSelectQuality {
-                    Image(systemName: "sparkles")
-                        .accessibilityLabel(qualityTitle)
-                        .help(qualityTitle)
-                        .tag(AppleCaptionProfile.quality as AppleCaptionProfile?)
+            AirSegments(title: AppleTranslationCopy.captionProfile) {
+                AirSegment(icon: "waveform.path", title: realtimeTitle, selected: isRealtime) {
+                    session.selectAppleCaptionProfile(canSelectQuality ? .realtime : .quality)
                 }
-                Image(systemName: "bolt.fill")
-                    .accessibilityLabel(fastTitle)
-                    .help(fastTitle)
-                    .tag(AppleCaptionProfile.fast as AppleCaptionProfile?)
+                if canSelectQuality {
+                    AirSegment(icon: "sparkles", title: qualityTitle, selected: activeProfile == .quality) {
+                        session.selectAppleCaptionProfile(.quality)
+                    }
+                }
+                AirSegment(icon: "bolt.fill", title: fastTitle, selected: activeProfile == .fast) {
+                    session.selectAppleCaptionProfile(.fast)
+                }
             }
-            .labelsHidden()
-            .pickerStyle(.segmented)
-            .controlSize(.small)
-            .frame(width: canSelectQuality ? 106 : 72)
-            .help(activeTitle)
-            .accessibilityLabel(AppleTranslationCopy.captionProfile)
-            .accessibilityValue(activeTitle)
             .accessibilityIdentifier("appleCaptionProfilePicker")
 
             if session.nextAppleCaptionProfile != nil {
@@ -208,92 +195,71 @@ struct StageHeaderView: View {
         }
     }
 
-    private var usesAutomaticSource: Bool {
-        let isOpenAIAuto = ProcessingEngine.current(for: session) == .openAI && session.isUsingOpenAIRealtimeTranslation
-        if session.isUsingCohere { return session.isCohereSourceAutoDetectionEnabled }
-        if session.isUsingQwenTranslation { return true }
-        if session.isUsingGrokSTT { return session.isGrokSourceAutoDetectionEnabled }
-        if session.isUsingNariSTT { return session.isNariSourceAutoDetectionEnabled }
-        return session.isAppleSourceAutoDetectionEnabled
-            || isOpenAIAuto
-            || session.isUsingGeminiTranscriptionMode
-            || session.isUsingMetaScribe
-    }
-
     @ViewBuilder
     private var headerLanguageControl: some View {
-        if !isConfigurationAvailable {
-            Label(session.languageSummary, systemImage: "lock.fill")
-                .font(AirTranslateDesign.Typography.label)
-                .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
-                .lineLimit(1)
-                .help(AppText.lockedDuringSession)
-                .accessibilityLabel(AppText.languagePair)
-                .accessibilityValue("\(session.languageSummary), \(AppText.lockedDuringSession)")
-        } else {
-            HStack(spacing: AirTranslateDesign.Spacing.xxs) {
-                Menu {
-                    if !usesAutomaticSource {
-                        Picker(AppText.from, selection: sourceLanguageBinding) {
-                            ForEach(session.sourceLanguageChoices) { language in
-                                Text(language.localizedTitle).tag(language)
-                            }
+        HStack(spacing: AirTranslateDesign.Spacing.xxs) {
+            Menu {
+                if !session.usesAutomaticInputLanguage {
+                    Picker(AppText.from, selection: sourceLanguageBinding) {
+                        ForEach(session.sourceLanguageChoices) { language in
+                            Text(language.localizedTitle).tag(language)
                         }
-                    } else {
-                        Text(AppText.autoDetectInput)
                     }
+                } else {
+                    Text(AppText.autoDetectInput)
+                }
 
-                    if !session.isTranscribeOnlyMode {
-                        Picker(AppText.to, selection: targetLanguageBinding) {
-                            ForEach(LanguageOption.supported.filter { usesAutomaticSource || $0 != session.sourceLanguage }) { language in
-                                Text(language.localizedTitle).tag(language)
-                            }
+                if !session.isTranscribeOnlyMode {
+                    Picker(AppText.to, selection: targetLanguageBinding) {
+                        ForEach(LanguageOption.supported.filter { session.usesAutomaticInputLanguage || $0 != session.sourceLanguage }) { language in
+                            Text(language.localizedTitle).tag(language)
                         }
                     }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "globe")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(AirTranslateDesign.Palette.accent)
+                    Text(session.languageSummary)
+                        .font(AirTranslateDesign.Typography.label)
+                        .foregroundStyle(AirTranslateDesign.Palette.textPrimary)
+                        .lineLimit(1)
+                    Image(systemName: isConfigurationAvailable ? "chevron.down" : "lock.fill")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(AirTranslateDesign.Palette.textTertiary)
+                }
+                .padding(.horizontal, AirTranslateDesign.Spacing.sm)
+                .padding(.vertical, 5)
+                .background(AirTranslateDesign.Palette.raised, in: Capsule())
+                .overlay { Capsule().strokeBorder(AirTranslateDesign.Palette.hairline) }
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .airFocusRing(cornerRadius: 14)
+            .accessibilityLabel(AppText.languagePair)
+            .accessibilityValue(session.languageSummary)
+
+            if !session.isTranscribeOnlyMode && !session.usesAutomaticInputLanguage {
+                Button {
+                    session.swapQuickLanguagePair()
                 } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "globe")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(AirTranslateDesign.Palette.accent)
-                        Text(session.languageSummary)
-                            .font(AirTranslateDesign.Typography.label)
-                            .foregroundStyle(AirTranslateDesign.Palette.textPrimary)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(AirTranslateDesign.Palette.textTertiary)
-                    }
-                    .padding(.horizontal, AirTranslateDesign.Spacing.sm)
-                    .padding(.vertical, 5)
-                    .background(AirTranslateDesign.Palette.raised, in: Capsule())
-                    .overlay { Capsule().strokeBorder(AirTranslateDesign.Palette.hairline) }
+                    Image(systemName: "arrow.left.arrow.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
+                        .frame(width: 26, height: 26)
+                        .background(AirTranslateDesign.Palette.raised, in: Circle())
+                        .overlay { Circle().strokeBorder(AirTranslateDesign.Palette.hairline) }
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .airFocusRing(cornerRadius: 14)
-                .accessibilityLabel(AppText.languagePair)
-                .accessibilityValue(session.languageSummary)
-
-                if !session.isTranscribeOnlyMode && !usesAutomaticSource {
-                    Button {
-                        session.swapQuickLanguagePair()
-                    } label: {
-                        Image(systemName: "arrow.left.arrow.right")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
-                            .frame(width: 26, height: 26)
-                            .background(AirTranslateDesign.Palette.raised, in: Circle())
-                            .overlay { Circle().strokeBorder(AirTranslateDesign.Palette.hairline) }
-                    }
-                    .buttonStyle(AirTranslatePressButtonStyle())
-                    .airFocusRing(cornerRadius: 13)
-                    .help(AppText.swapLanguages)
-                    .accessibilityLabel(AppText.swapLanguages)
-                    .disabled(!session.canSwapQuickLanguagePair)
-                }
+                .buttonStyle(AirTranslatePressButtonStyle())
+                .airFocusRing(cornerRadius: 13)
+                .help(AppText.swapLanguages)
+                .accessibilityLabel(AppText.swapLanguages)
+                .disabled(!session.canSwapQuickLanguagePair)
             }
         }
+        .disabled(!isConfigurationAvailable)
     }
 
     private var sourceLanguageBinding: Binding<LanguageOption> {
@@ -355,12 +321,8 @@ struct ConsoleBarView: View {
     var body: some View {
         HStack(spacing: AirTranslateDesign.Spacing.xs) {
             ConsoleCaptureControls(session: session)
-            screenTextButton
 
             consoleDivider
-            if !isConfigurationAvailable {
-                lockGroupIndicator
-            }
             audioSourceControl
 
             if session.audioInputSource.usesMicrophone {
@@ -392,97 +354,61 @@ struct ConsoleBarView: View {
                 session.usePreferredLanguageForOpenAIOutput()
             }
         }
-        .onChange(of: session.isDubbingEnabled) { _, isEnabled in
-            if !isEnabled {
-                showsVolume = false
-            }
-        }
         .popover(isPresented: $showsVolume, arrowEdge: .top) {
             volumePopover
         }
     }
 
-    private var screenTextButton: some View {
-        let isActive = session.isReadingScreenText || session.isPickingScreenTextRegion
-        let title = isActive ? AppText.stopReadingScreenText : AppText.readScreenText
-        return Button {
-            session.toggleScreenTextReading()
-        } label: {
-            Label(isActive ? AppText.stopReadingScreenShort : AppText.readScreenShort,
-                  systemImage: isActive ? "stop.fill" : "text.viewfinder")
-                .labelStyle(.titleAndIcon)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-        }
-        .buttonStyle(AirChipButtonStyle(isActive: isActive))
-        .airFocusRing(cornerRadius: 18)
-        .disabled(!isActive && (session.isRunning || session.isStarting))
-        .contextMenu {
-            Button(AppText.changeScreenTextRegion) { session.changeScreenTextRegion() }
-                .disabled(!session.canChangeScreenTextRegion)
-        }
-        .help(isActive ? title : AppText.readScreenTextHelp)
-        .accessibilityLabel(title)
-    }
-
-    @ViewBuilder
     private var audioSourceControl: some View {
-        if segmentedControlPresentation == .lockedSummary {
-            LockedConsoleSummary(
-                title: AppText.audioInputSource,
-                value: session.audioInputSource.title,
-                systemImage: session.audioInputSource.systemImage
-            )
-        } else {
-            Picker(AppText.audioInputSource, selection: audioInputSourceBinding) {
-                ForEach(AudioInputSource.allCases) { source in
-                    Image(systemName: source.systemImage)
-                        .accessibilityLabel(source.title)
-                        .tag(source)
+        let reading = session.isReadingScreenText || session.isPickingScreenTextRegion
+        let title = reading ? AppText.stopReadingScreenText : AppText.readScreenText
+        return AirSegments(title: AppText.audioInputSource) {
+            ForEach(AudioInputSource.allCases) { source in
+                AirSegment(icon: source.systemImage, title: source.title,
+                           selected: !reading && session.audioInputSource == source) {
+                    guard isConfigurationAvailable else { return }
+                    if reading { session.stopScreenTextReading() }
+                    session.audioInputSource = source
                 }
+                .help(source == .meeting ? AppText.meetingInputDetail : source.title)
+                .disabled(!isConfigurationAvailable)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .allowsHitTesting(isConfigurationAvailable)
-            .accessibilityRespondsToUserInteraction(isConfigurationAvailable)
-            .help(session.audioInputSource == .meeting
-                ? AppText.meetingInputDetail
-                : "\(AppText.audioInputSource): \(session.audioInputSource.title)")
-            .accessibilityLabel(AppText.audioInputSource)
-            .accessibilityValue(session.audioInputSource.title)
+            AirSegment(icon: reading ? "stop.fill" : "text.viewfinder", title: title, selected: reading,
+                       caption: reading ? AppText.stopReadingScreenShort : AppText.readScreenShort) {
+                session.toggleScreenTextReading()
+            }
+            .disabled(!reading && !isConfigurationAvailable)
+            .contextMenu {
+                Button(AppText.changeScreenTextRegion) { session.changeScreenTextRegion() }
+                    .disabled(!session.canChangeScreenTextRegion)
+            }
+            .help(reading ? title : AppText.readScreenTextHelp)
         }
+        .help(isConfigurationAvailable ? AppText.audioInputSource : AppText.lockedDuringSession)
     }
 
     @ViewBuilder
     private var microphoneControl: some View {
-        if segmentedControlPresentation == .lockedSummary {
-            LockedConsoleSummary(
-                title: AppText.microphoneInputDevice,
-                value: selectedMicrophoneName,
-                systemImage: "mic.circle.fill"
-            )
-        } else {
-            Menu {
-                ForEach(session.microphoneInputDevices) { device in
-                    Button(device.name) {
-                        guard isConfigurationAvailable else { return }
-                        session.selectedMicrophoneInputDeviceID = device.id
-                    }
+        Menu {
+            ForEach(session.microphoneInputDevices) { device in
+                Button(device.name) {
+                    guard isConfigurationAvailable else { return }
+                    session.selectedMicrophoneInputDeviceID = device.id
                 }
-            } label: {
-                Label(selectedMicrophoneName, systemImage: "mic.circle.fill")
-                    .font(AirTranslateDesign.Typography.label)
-                    .lineLimit(1)
-                    .frame(maxWidth: 128)
             }
-            .menuIndicator(.hidden)
-            .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
-            .allowsHitTesting(isConfigurationAvailable)
-            .accessibilityRespondsToUserInteraction(isConfigurationAvailable)
-            .accessibilityLabel(AppText.microphoneInputDevice)
-            .accessibilityValue(selectedMicrophoneName)
+        } label: {
+            Label(selectedMicrophoneName, systemImage: "mic.circle.fill")
+                .font(AirTranslateDesign.Typography.label)
+                .lineLimit(1)
+                .frame(maxWidth: 128)
         }
+        .menuIndicator(.hidden)
+        .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
+        .allowsHitTesting(isConfigurationAvailable)
+        .accessibilityRespondsToUserInteraction(isConfigurationAvailable)
+        .accessibilityLabel(AppText.microphoneInputDevice)
+        .accessibilityValue(selectedMicrophoneName)
+        .disabled(!isConfigurationAvailable)
     }
 
     @ViewBuilder
@@ -505,8 +431,8 @@ struct ConsoleBarView: View {
                     }
                     .buttonStyle(AirIconButton())
                     .airFocusRing(cornerRadius: 18)
-                    .allowsHitTesting(isConfigurationAvailable && !usesAutomaticSource && session.canSwapQuickLanguagePair)
-                    .accessibilityRespondsToUserInteraction(isConfigurationAvailable && !usesAutomaticSource && session.canSwapQuickLanguagePair)
+                    .allowsHitTesting(isConfigurationAvailable && !session.usesAutomaticInputLanguage && session.canSwapQuickLanguagePair)
+                    .accessibilityRespondsToUserInteraction(isConfigurationAvailable && !session.usesAutomaticInputLanguage && session.canSwapQuickLanguagePair)
                     .help(AppText.swapLanguages)
                     .accessibilityLabel(AppText.swapLanguages)
                 }
@@ -516,7 +442,7 @@ struct ConsoleBarView: View {
 
     private var languageMenu: some View {
         Menu {
-            if !usesAutomaticSource {
+            if !session.usesAutomaticInputLanguage {
                 Picker(AppText.from, selection: sourceLanguageBinding) {
                     ForEach(session.sourceLanguageChoices) { language in
                         Text(language.localizedTitle).tag(language)
@@ -526,7 +452,7 @@ struct ConsoleBarView: View {
 
             if !session.isTranscribeOnlyMode {
                 Picker(AppText.to, selection: targetLanguageBinding) {
-                    ForEach(LanguageOption.supported.filter { usesAutomaticSource || $0 != session.sourceLanguage }) { language in
+                    ForEach(LanguageOption.supported.filter { session.usesAutomaticInputLanguage || $0 != session.sourceLanguage }) { language in
                         Text(language.localizedTitle).tag(language)
                     }
                 }
@@ -550,7 +476,7 @@ struct ConsoleBarView: View {
     private var outputControl: some View {
         if session.isUsingOpenAIRealtime {
             OpenAIOutputPicker(session: session)
-        } else if (session.isUsingNariSTT || session.isUsingGrokSTT) && segmentedControlPresentation != .lockedSummary {
+        } else if session.isUsingNariSTT || session.isUsingGrokSTT {
             Menu {
                 Picker(AppText.model, selection: nariWorkflowBinding) {
                     ForEach(IntelligenceModel.allCases) { model in
@@ -568,17 +494,12 @@ struct ConsoleBarView: View {
             .airFocusRing(cornerRadius: 12)
             .accessibilityLabel(AppText.outputMode)
             .accessibilityValue(session.selectedModel.title)
-        } else if session.isTranscribeOnlyMode {
+            .disabled(!isConfigurationAvailable)
+        } else if session.isTranscribeOnlyMode && usesAPIModeOutputControl {
             AirChip(
                 text: sourceOnlyOutputTitle,
                 systemImage: "text.alignleft",
                 tint: AirTranslateDesign.Palette.textSecondary
-            )
-        } else if segmentedControlPresentation == .lockedSummary {
-            LockedConsoleSummary(
-                title: AppText.outputMode,
-                value: usesAPIModeOutputControl ? AppText.liveTranslation : session.liveOutputMode.title,
-                systemImage: "waveform"
             )
         } else if usesAPIModeOutputControl {
             Button {
@@ -593,61 +514,56 @@ struct ConsoleBarView: View {
             }
             .buttonStyle(.plain)
             .airFocusRing(cornerRadius: 12)
-            .allowsHitTesting(isConfigurationAvailable)
-            .accessibilityRespondsToUserInteraction(isConfigurationAvailable)
+            .disabled(!isConfigurationAvailable)
             .accessibilityLabel(AppText.liveTranslation)
         } else {
-            Picker(AppText.outputMode, selection: liveOutputModeBinding) {
+            AirSegments(title: AppText.outputMode) {
                 ForEach(LiveOutputMode.allCases) { mode in
-                    Image(systemName: mode.systemImage)
-                        .accessibilityLabel(mode.title)
-                        .tag(mode)
+                    AirSegment(icon: mode.systemImage, title: mode.title, selected: session.liveOutputMode == mode) {
+                        liveOutputModeBinding.wrappedValue = mode
+                    }
                 }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            .allowsHitTesting(isConfigurationAvailable)
-            .accessibilityRespondsToUserInteraction(isConfigurationAvailable)
-            .help("\(AppText.outputMode): \(session.liveOutputMode.title)")
-            .accessibilityLabel(AppText.outputMode)
-            .accessibilityValue(session.liveOutputMode.title)
+            .disabled(!isConfigurationAvailable)
         }
     }
 
-    @ViewBuilder
     private var voiceControl: some View {
-        if !session.isTranscribeOnlyMode {
-            HStack(spacing: AirTranslateDesign.Spacing.xxs) {
-                Button {
+        let volumeOnly = session.isReadingScreenText || session.isTranscribeOnlyMode
+        let audible = session.translatedVoiceVolume > 0 && (session.isReadingScreenText || session.isDubbingEnabled)
+        let toggleTitle = session.isDubbingEnabled ? AppText.turnVoiceOutputOff : AppText.turnVoiceOutputOn
+        return HStack(spacing: AirTranslateDesign.Spacing.xxs) {
+            Button {
+                if volumeOnly {
+                    showsVolume.toggle()
+                } else {
                     session.isDubbingEnabled.toggle()
-                } label: {
-                    Image(systemName: session.isDubbingEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill")
                 }
-                .buttonStyle(AirIconButton())
-                .airFocusRing(cornerRadius: 18)
-                .help(session.isDubbingEnabled ? AppText.turnVoiceOutputOff : AppText.turnVoiceOutputOn)
-                .accessibilityLabel(AppText.voiceOutput)
-                .accessibilityValue(session.isDubbingEnabled ? AppText.floatingCaptionPowerOn : AppText.floatingCaptionPowerOff)
-
-                if session.isDubbingEnabled {
-                    Button {
-                        showsVolume.toggle()
-                    } label: {
-                        Text(volumePercent)
-                            .font(AirTranslateDesign.Typography.meta.monospacedDigit())
-                            .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
-                            .fixedSize()
-                    }
-                    .buttonStyle(.plain)
-                    .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
-                    .help(AppText.volume)
-                    .accessibilityLabel(AppText.volume)
-                    .accessibilityValue(volumePercent)
-                }
+            } label: {
+                Image(systemName: audible ? "speaker.wave.2.fill" : "speaker.slash.fill")
             }
-            .fixedSize()
+            .buttonStyle(AirIconButton())
+            .airFocusRing(cornerRadius: 18)
+            .help(volumeOnly ? AppText.volume : toggleTitle)
+            .accessibilityLabel(volumeOnly ? AppText.volume : toggleTitle)
+            .accessibilityValue(volumePercent)
+
+            Button {
+                showsVolume.toggle()
+            } label: {
+                Text(volumePercent)
+                    .frame(width: 40)
+                    .font(AirTranslateDesign.Typography.meta.monospacedDigit())
+                    .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
+                    .fixedSize()
+            }
+            .buttonStyle(.plain)
+            .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
+            .help(AppText.volume)
+            .accessibilityLabel(AppText.volume)
+            .accessibilityValue(volumePercent)
         }
+        .fixedSize()
     }
 
     private var compactMenu: some View {
@@ -656,7 +572,7 @@ struct ConsoleBarView: View {
                 if segmentedControlPresentation == .lockedSummary {
                     Text(session.languageSummary)
                 } else {
-                    if !usesAutomaticSource {
+                    if !session.usesAutomaticInputLanguage {
                         Picker(AppText.from, selection: sourceLanguageBinding) {
                             ForEach(session.sourceLanguageChoices) { language in
                                 Text(language.localizedTitle).tag(language)
@@ -667,7 +583,7 @@ struct ConsoleBarView: View {
                     }
                     if !session.isTranscribeOnlyMode {
                         Picker(AppText.to, selection: targetLanguageBinding) {
-                            ForEach(LanguageOption.supported.filter { usesAutomaticSource || $0 != session.sourceLanguage }) { language in
+                            ForEach(LanguageOption.supported.filter { session.usesAutomaticInputLanguage || $0 != session.sourceLanguage }) { language in
                                 Text(language.localizedTitle).tag(language)
                             }
                         }
@@ -707,18 +623,6 @@ struct ConsoleBarView: View {
                 }
             }
 
-            if !session.isTranscribeOnlyMode {
-                Section(AppText.voiceOutput) {
-                    Button(session.isDubbingEnabled ? AppText.turnVoiceOutputOff : AppText.turnVoiceOutputOn) {
-                        session.isDubbingEnabled.toggle()
-                    }
-                    if session.isDubbingEnabled {
-                        Button("\(AppText.volume) · \(volumePercent)") {
-                            showsVolume = true
-                        }
-                    }
-                }
-            }
         } label: {
             Label(AppText.moreControls, systemImage: "ellipsis")
                 .font(AirTranslateDesign.Typography.label)
@@ -731,7 +635,7 @@ struct ConsoleBarView: View {
     }
 
     private var engineButton: some View {
-        ProcessingModePicker(session: session)
+        ProcessingModePicker(session: session, compact: isCompact)
     }
 
     private var volumePopover: some View {
@@ -760,14 +664,6 @@ struct ConsoleBarView: View {
             .frame(width: 1, height: 28)
     }
 
-    private var lockGroupIndicator: some View {
-        Image(systemName: "lock.fill")
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(AirTranslateDesign.Palette.textTertiary)
-            .help(AppText.lockedDuringSession)
-            .accessibilityLabel(AppText.lockedDuringSession)
-    }
-
     private var isConfigurationAvailable: Bool {
         !SidebarSessionConfigurationAccess.isLocked(
             isRunning: session.isRunning,
@@ -780,10 +676,6 @@ struct ConsoleBarView: View {
             isRunning: session.isRunning,
             isStarting: session.isStarting
         )
-    }
-
-    private var audioInputSourceBinding: Binding<AudioInputSource> {
-        guardedBinding($session.audioInputSource)
     }
 
     private var liveOutputModeBinding: Binding<LiveOutputMode> {
@@ -830,29 +722,8 @@ struct ConsoleBarView: View {
         )
     }
 
-    private func guardedBinding<Value>(_ binding: Binding<Value>) -> Binding<Value> {
-        Binding(
-            get: { binding.wrappedValue },
-            set: { value in
-                guard isConfigurationAvailable else { return }
-                binding.wrappedValue = value
-            }
-        )
-    }
-
     private var usesOpenAIAutoLanguageFlow: Bool {
         ProcessingEngine.current(for: session) == .openAI && session.isUsingOpenAIRealtimeTranslation
-    }
-
-    private var usesAutomaticSource: Bool {
-        if session.isUsingCohere { return session.isCohereSourceAutoDetectionEnabled }
-        if session.isUsingQwenTranslation { return true }
-        if session.isUsingGrokSTT { return session.isGrokSourceAutoDetectionEnabled }
-        if session.isUsingNariSTT { return session.isNariSourceAutoDetectionEnabled }
-        return session.isAppleSourceAutoDetectionEnabled
-            || usesOpenAIAutoLanguageFlow
-            || session.isUsingGeminiTranscriptionMode
-            || session.isUsingMetaScribe
     }
 
     private var usesAPIModeOutputControl: Bool {
@@ -961,38 +832,29 @@ struct PermissionActionButton: View {
 private struct ConsoleCaptureControls: View {
     let session: TranslationSessionStore
     @FocusState private var isCaptureFocused: Bool
+    private var reading: Bool { session.isReadingScreenText || session.isPickingScreenTextRegion }
 
     var body: some View {
         Button {
-            if session.isRunning || session.isStarting {
+            if reading {
+                session.stopScreenTextReading()
+            } else if session.isRunning || session.isStarting {
                 session.stop()
             } else {
                 session.start()
             }
         } label: {
-            HStack(spacing: AirTranslateDesign.Spacing.xs) {
+            Group {
                 if session.captureControlState.phase.showsProgress {
-                    ProgressView()
-                        .controlSize(.small)
+                    ProgressView().controlSize(.small)
                 } else {
-                    Image(systemName: session.captureControlState.phase.actionSystemImage)
-                }
-
-                Text(captureTitle)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-
-                if session.captureControlState.phase == .running {
-                    SessionAudioWaveform(session: session)
+                    Image(systemName: reading ? "stop.fill" : session.captureControlState.phase.actionSystemImage)
                 }
             }
-            .frame(minWidth: 16, minHeight: 16)
+            .frame(width: 20, height: 20)
         }
-        .buttonStyle(AirPillButtonStyle(
-            kind: captureButtonKind,
-            minWidth: session.captureControlState.phase == .running ? 84 : 58
-        ))
-        .disabled(!session.captureControlState.canToggleCapture)
+        .buttonStyle(AirPillButtonStyle(kind: captureButtonKind, minWidth: 58))
+        .disabled(!reading && !session.captureControlState.canToggleCapture)
         .airFocusRing(cornerRadius: 20, focus: $isCaptureFocused)
         .help(captureTitle)
         .accessibilityLabel(captureTitle)
@@ -1011,7 +873,7 @@ private struct ConsoleCaptureControls: View {
     }
 
     private var captureTitle: String {
-        session.captureControlState.phase.actionTitle
+        reading ? AppText.stopReadingScreenText : session.captureControlState.phase.actionTitle
     }
 
     private var captureStateDescription: String {
@@ -1020,25 +882,8 @@ private struct ConsoleCaptureControls: View {
 
     private var captureButtonKind: AirPillButtonKind {
         if session.captureControlState.phase == .paused { return .paused }
-        if session.isRunning || session.isStarting { return .stop }
+        if reading || session.isRunning || session.isStarting { return .stop }
         return .start
-    }
-}
-
-private struct SessionAudioWaveform: View {
-    let session: TranslationSessionStore
-
-    var body: some View {
-        AudioLevelWaveform(
-            level: session.latestAudioLevel,
-            date: Date(),
-            barCount: 5,
-            width: 34,
-            height: 14,
-            barWidth: 3,
-            barSpacing: 2,
-            tint: AirTranslateDesign.Palette.danger
-        )
     }
 }
 
@@ -1060,5 +905,69 @@ private struct LockedConsoleSummary: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)
             .accessibilityValue("\(spokenValue ?? value), \(AppText.lockedDuringSession)")
+    }
+}
+
+struct AirSegments<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: 2) { content }
+            .padding(2)
+            .background(AirTranslateDesign.Palette.canvas, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(AirTranslateDesign.Palette.hairline))
+            .fixedSize()
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(title)
+    }
+}
+
+struct AirSegment: View {
+    let icon: String
+    let title: String
+    let selected: Bool
+    var caption: String? = nil
+    let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                if let caption {
+                    Text(caption).font(AirTranslateDesign.Typography.meta.weight(.medium))
+                }
+            }
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(selected ? AirTranslateDesign.Palette.onAccent : AirTranslateDesign.Palette.textPrimary)
+            .padding(.horizontal, caption == nil ? 0 : 8)
+            .frame(minWidth: 32, minHeight: 26)
+            .background(selected ? AirTranslateDesign.Palette.accent : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(AirTranslatePressButtonStyle())
+        .opacity(enabled ? 1 : 0.6)
+        .airFocusRing(cornerRadius: 6)
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct SessionAudioWaveform: View {
+    let session: TranslationSessionStore
+
+    var body: some View {
+        AudioLevelWaveform(
+            level: session.latestAudioLevel,
+            date: Date(),
+            barCount: 5,
+            width: 34,
+            height: 14,
+            barWidth: 3,
+            barSpacing: 2,
+            tint: AirTranslateDesign.Palette.danger
+        )
     }
 }

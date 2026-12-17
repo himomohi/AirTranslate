@@ -14,38 +14,36 @@ struct SettingsView: View {
     @State private var showsInactiveAppleSettings = false
 
     var body: some View {
-        NavigationSplitView {
+        HStack(spacing: 0) {
             SettingsSidebar(selection: selectedCategory, savedAPIKeyBadge: savedAPIKeyBadge)
-                .navigationSplitViewColumnWidth(
-                    min: AirTranslateDesign.settingsSidebarMinimum,
-                    ideal: AirTranslateDesign.settingsSidebarIdeal,
-                    max: AirTranslateDesign.settingsSidebarMaximum
-                )
-        } detail: {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: AirTranslateDesign.Spacing.lg) {
-                        SettingsPageHeader(category: selectedCategory.wrappedValue)
-
-                        selectedContent
+                .frame(width: AirTranslateDesign.settingsSidebarIdeal)
+            Divider()
+            VStack(alignment: .leading, spacing: 0) {
+                SettingsPageHeader(category: selectedCategory.wrappedValue)
+                    .padding(AirTranslateDesign.Spacing.lg)
+                Divider()
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: AirTranslateDesign.Spacing.lg) {
+                            selectedContent
+                        }
+                        .frame(maxWidth: AirTranslateDesign.settingsDetailMaximum, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .padding(.horizontal, AirTranslateDesign.Spacing.lg)
+                        .padding(.vertical, AirTranslateDesign.Spacing.xl)
                     }
-                    .frame(maxWidth: AirTranslateDesign.settingsDetailMaximum, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                    .padding(.horizontal, AirTranslateDesign.Spacing.lg)
-                    .padding(.vertical, AirTranslateDesign.Spacing.xl)
-                }
-                .id(selectedCategoryID)
-                .scrollIndicators(.automatic)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(AirTranslateDesign.Palette.canvas)
-                .task(id: credentialScrollRequest) {
-                    guard let credentialScrollTarget else { return }
-                    await Task.yield()
-                    proxy.scrollTo(credentialScrollTarget, anchor: .top)
+                    .id(selectedCategoryID)
+                    .scrollIndicators(.automatic)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(AirTranslateDesign.Palette.canvas)
+                    .task(id: credentialScrollRequest) {
+                        guard let credentialScrollTarget else { return }
+                        await Task.yield()
+                        proxy.scrollTo(credentialScrollTarget, anchor: .top)
+                    }
                 }
             }
         }
-        .navigationSplitViewStyle(.balanced)
         .tint(AirTranslateDesign.Palette.accent)
         .background(AirTranslateDesign.Palette.canvas)
         .frame(
@@ -73,6 +71,9 @@ struct SettingsView: View {
         switch selectedCategory.wrappedValue {
         case .readScreenText:
             SettingsGroup(title: SettingsCopy.screenTextOptions) {
+                Button(AppText.changeScreenTextRegion) { session.changeScreenTextRegion() }
+                    .disabled(!session.canChangeScreenTextRegion)
+                    .padding(.vertical, 8)
                 SettingsToggleRow(
                     title: AppText.screenTextUsesGeminiLive,
                     detail: AppText.screenTextUsesGeminiLiveDetail,
@@ -238,7 +239,7 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
-                .frame(minWidth: 190, idealWidth: 220, maxWidth: 260)
+                .frame(width: 220, alignment: .trailing)
                 .allowsHitTesting(segmentedControlAllowsHitTesting())
                 .accessibilityRespondsToUserInteraction(segmentedControlAllowsHitTesting())
                 .opacity(isSessionConfigurationLocked ? 0.6 : 1)
@@ -252,42 +253,24 @@ struct SettingsView: View {
                 )
             }
 
-            if !session.isUsingOpenAIRealtime && !session.isUsingHyMT {
-                SettingsControlRow(
-                    title: SettingsCopy.sessionWorkflow,
-                    detail: SettingsCopy.sessionWorkflowDetail,
-                    systemImage: "captions.bubble"
-                ) {
-                    Picker(AppText.model, selection: modelSelection) {
-                        ForEach(IntelligenceModel.allCases) { model in
-                            Text(model.title).tag(model)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: 220)
-                    .disabled(isSessionConfigurationLocked || session.isUsingProviderRealtimeTranslation || session.isUsingProviderTranscriptionMode)
-                }
-
-                if session.isUsingProviderRealtimeTranslation {
-                    SettingsNoticeRow(text: SettingsCopy.realtimeTranslationOutputOnly, systemImage: "waveform")
-                } else if session.isUsingProviderTranscriptionMode {
-                    SettingsNoticeRow(text: AppText.gptTranscriptionSourceOnly, systemImage: "text.quote")
-                }
+            if !session.isUsingOpenAIRealtime {
+                outputSettings
             }
+        }
 
-            SettingsValueRow(
-                title: AppText.languages,
-                detail: SettingsCopy.languagePairDetail,
-                systemImage: "globe",
-                value: session.languageSummary
-            )
-
-            SettingsValueRow(
-                title: AppText.autoDetectInput,
-                detail: autoDetectionDetail,
-                systemImage: "sparkles",
-                value: autoDetectionStatus
-            )
+        SettingsGroup(title: AppText.languages) {
+            if session.usesAutomaticInputLanguage {
+                SettingsValueRow(title: AppText.from, detail: autoDetectionDetail,
+                                 systemImage: "globe", value: AppText.autoDetectInput)
+            } else {
+                languagePicker(AppText.from, choices: session.sourceLanguageChoices,
+                               selection: session.sourceLanguage, change: session.useQuickSourceLanguage)
+            }
+            if !session.isTranscribeOnlyMode {
+                languagePicker(AppText.to, choices: LanguageOption.supported.filter {
+                    session.usesAutomaticInputLanguage || $0 != session.sourceLanguage
+                }, selection: session.targetLanguage, change: session.useQuickTargetLanguage)
+            }
         }
 
         SettingsGroup(title: SettingsCopy.engineOptions(processingModeSelection.wrappedValue.title)) {
@@ -343,45 +326,9 @@ struct SettingsView: View {
                             : SettingsCopy.geminiLiveModeDetail
                     )
                 }
-
-                if session.geminiTranslationModel.isTranslation {
-                    SettingsControlRow(
-                        title: SettingsCopy.geminiLiveVoice,
-                        detail: SettingsCopy.geminiLiveVoiceDetail,
-                        systemImage: "person.wave.2"
-                    ) {
-                        Picker(
-                            SettingsCopy.geminiLiveVoice,
-                            selection: lockedSessionConfigurationBinding($session.geminiLiveVoiceName)
-                        ) {
-                            Text(SettingsCopy.geminiLiveVoiceDefault).tag("")
-                            if !session.geminiLiveVoiceName.isEmpty,
-                               !GeminiTranslationModel.presetVoiceNames.contains(session.geminiLiveVoiceName) {
-                                Text(session.geminiLiveVoiceName).tag(session.geminiLiveVoiceName)
-                            }
-                            ForEach(GeminiTranslationModel.presetVoiceNames, id: \.self) { voice in
-                                Text(voice).tag(voice)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .labelsHidden()
-                        .frame(minWidth: 220, idealWidth: 260, maxWidth: 300)
-                        .disabled(isSessionConfigurationLocked)
-                        .accessibilityLabel(SettingsCopy.geminiLiveVoice)
-                        .accessibilityValue(
-                            session.geminiLiveVoiceName.isEmpty
-                                ? SettingsCopy.geminiLiveVoiceDefault
-                                : session.geminiLiveVoiceName
-                        )
-                        .accessibilityHint(
-                            isSessionConfigurationLocked
-                                ? SettingsCopy.captureRunningDisabledReason
-                                : SettingsCopy.geminiLiveVoiceDetail
-                        )
-                        .accessibilityIdentifier("geminiLiveVoicePicker")
-                    }
-                    SettingsNoticeRow(text: SettingsCopy.providerSpeaksTranslation, systemImage: "speaker.wave.2")
-                }
+            }
+            if processingModeSelection.wrappedValue == .openAI {
+                openAIOutputControl
             }
             if processingModeSelection.wrappedValue == .openAI, !session.hasOpenAIAPIKey {
                 SettingsNoticeActionRow(
@@ -391,10 +338,6 @@ struct SettingsView: View {
                 ) {
                     selectedCategory.wrappedValue = .connections
                 }
-            }
-
-            if processingModeSelection.wrappedValue == .openAI {
-                openAIOutputControl
             }
 
             if processingModeSelection.wrappedValue == .gemini, !session.hasGeminiAPIKey {
@@ -572,20 +515,24 @@ struct SettingsView: View {
             }
 
             if !session.isTranscribeOnlyMode {
-                SettingsControlRow(
-                    title: SettingsCopy.liveTranslationVolume,
-                    detail: session.isDubbingEnabled
-                        ? SettingsCopy.liveTranslationVolumeDetail
-                        : SettingsCopy.voiceOutputDisabledReason,
-                    systemImage: "speaker.wave.3"
-                ) {
-                    SettingsVolumeSlider(
-                        value: $session.translatedVoiceVolume,
-                        range: 0...1,
-                        accessibilityLabel: SettingsCopy.liveTranslationVolume
-                    )
-                }
-                .disabled(!session.isDubbingEnabled)
+                SettingsToggleRow(
+                    title: AppText.voiceOutput,
+                    detail: SettingsCopy.dubbingDetail,
+                    systemImage: "speaker.wave.2",
+                    isOn: $session.isDubbingEnabled
+                )
+            }
+
+            SettingsControlRow(
+                title: SettingsCopy.liveTranslationVolume,
+                detail: SettingsCopy.liveTranslationVolumeDetail,
+                systemImage: "speaker.wave.3"
+            ) {
+                SettingsVolumeSlider(
+                    value: $session.translatedVoiceVolume,
+                    range: 0...1,
+                    accessibilityLabel: SettingsCopy.liveTranslationVolume
+                )
             }
         }
     }
@@ -603,13 +550,43 @@ struct SettingsView: View {
                 if session.isUsingProviderRealtimeTranslation {
                     SettingsNoticeRow(text: SettingsCopy.providerSpeaksTranslation, systemImage: "speaker.wave.2")
                 }
-                SettingsToggleRow(
-                    title: AppText.voiceOutput,
-                    detail: SettingsCopy.dubbingDetail,
-                    systemImage: "speaker.wave.2",
-                    isOn: $session.isDubbingEnabled
-                )
-
+                if session.isUsingGeminiTranslation {
+                    SettingsControlRow(
+                        title: SettingsCopy.geminiLiveVoice,
+                        detail: SettingsCopy.geminiLiveVoiceDetail,
+                        systemImage: "person.wave.2"
+                    ) {
+                        Picker(
+                            SettingsCopy.geminiLiveVoice,
+                            selection: lockedSessionConfigurationBinding($session.geminiLiveVoiceName)
+                        ) {
+                            Text(SettingsCopy.geminiLiveVoiceDefault).tag("")
+                            if !session.geminiLiveVoiceName.isEmpty,
+                               !GeminiTranslationModel.presetVoiceNames.contains(session.geminiLiveVoiceName) {
+                                Text(session.geminiLiveVoiceName).tag(session.geminiLiveVoiceName)
+                            }
+                            ForEach(GeminiTranslationModel.presetVoiceNames, id: \.self) { voice in
+                                Text(voice).tag(voice)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .frame(minWidth: 220, idealWidth: 260, maxWidth: 300)
+                        .disabled(isSessionConfigurationLocked)
+                        .accessibilityLabel(SettingsCopy.geminiLiveVoice)
+                        .accessibilityValue(
+                            session.geminiLiveVoiceName.isEmpty
+                                ? SettingsCopy.geminiLiveVoiceDefault
+                                : session.geminiLiveVoiceName
+                        )
+                        .accessibilityHint(
+                            isSessionConfigurationLocked
+                                ? SettingsCopy.captureRunningDisabledReason
+                                : SettingsCopy.geminiLiveVoiceDetail
+                        )
+                        .accessibilityIdentifier("geminiLiveVoicePicker")
+                    }
+                }
                 SettingsControlRow(
                     title: SettingsCopy.translatedSpeechModel,
                     detail: SettingsCopy.translatedSpeechModelDetail,
@@ -734,68 +711,34 @@ struct SettingsView: View {
     }
 
     @ViewBuilder
-    private var captionSettings: some View {
-        SettingsGroup(title: SettingsCopy.liveText) {
-            if isSessionConfigurationLocked {
-                SettingsNoticeRow(text: SettingsCopy.captureRunningDisabledReason, systemImage: "pause.circle")
-            }
-
-            if session.isUsingOpenAIRealtime {
-                openAIOutputControl
-            } else if session.isTranscribeOnlyMode {
-                SettingsValueRow(
-                    title: AppText.outputMode,
-                    detail: transcribeOnlyOutputDetail,
-                    systemImage: "rectangle.split.2x1",
-                    value: SettingsCopy.originalOnly
-                )
-            } else {
-                SettingsControlRow(
-                    title: AppText.outputMode,
-                    detail: SettingsCopy.outputModeDetail,
-                    systemImage: "rectangle.split.2x1"
-                ) {
-                    Picker(AppText.outputMode, selection: liveOutputModeBinding) {
-                        ForEach(LiveOutputMode.allCases) { mode in
-                            Text(mode.title).tag(mode)
-                        }
+    private var outputSettings: some View {
+        if session.isUsingProviderTranscriptionMode {
+            SettingsValueRow(title: AppText.outputMode, detail: transcribeOnlyOutputDetail,
+                             systemImage: "rectangle.split.2x1", value: SettingsCopy.originalOnly)
+        } else if session.isUsingProviderRealtimeTranslation || session.isUsingHyMT
+                    || session.isUsingAzureMAI || session.isUsingMetaScribe {
+            SettingsValueRow(title: AppText.outputMode, detail: SettingsCopy.outputModeDetail,
+                             systemImage: "rectangle.split.2x1", value: AppText.translation)
+        } else {
+            SettingsControlRow(title: AppText.outputMode, detail: SettingsCopy.outputModeDetail,
+                               systemImage: "rectangle.split.2x1") {
+                Picker(AppText.outputMode, selection: liveOutputModeBinding) {
+                    ForEach(LiveOutputMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
                     }
-                    .pickerStyle(.segmented)
-                    .tint(AirTranslateDesign.Palette.accent)
-                    .labelsHidden()
-                    .fixedSize()
-                    .allowsHitTesting(
-                        segmentedControlAllowsHitTesting(
-                            isOtherwiseAvailable: !session.isUsingProviderRealtimeTranslation
-                        )
-                    )
-                    .accessibilityRespondsToUserInteraction(
-                        segmentedControlAllowsHitTesting(
-                            isOtherwiseAvailable: !session.isUsingProviderRealtimeTranslation
-                        )
-                    )
-                    .opacity(
-                        segmentedControlAllowsHitTesting(
-                            isOtherwiseAvailable: !session.isUsingProviderRealtimeTranslation
-                        ) ? 1 : 0.6
-                    )
-                    .accessibilityLabel(AppText.outputMode)
-                    .accessibilityHint(
-                        isSessionConfigurationLocked
-                            ? SettingsCopy.captureRunningDisabledReason
-                            : session.isUsingProviderRealtimeTranslation
-                                ? SettingsCopy.realtimeTranslationOutputOnly
-                                : SettingsCopy.outputModeDetail
-                    )
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .allowsHitTesting(segmentedControlAllowsHitTesting())
+                .accessibilityRespondsToUserInteraction(segmentedControlAllowsHitTesting())
+                .opacity(isSessionConfigurationLocked ? 0.6 : 1)
+                .accessibilityLabel(AppText.outputMode)
             }
-
-            if session.isUsingProviderRealtimeTranslation && !session.isUsingOpenAIRealtime {
-                SettingsNoticeRow(text: SettingsCopy.realtimeTranslationOutputOnly, systemImage: "waveform")
-            }
-
         }
+    }
 
+    private var captionSettings: some View {
         FloatingCaptionSettingsView(session: session)
     }
 
@@ -1213,20 +1156,32 @@ struct SettingsView: View {
         if session.isUsingNariSTT { return NariCopy.autoDetectDetail }
         if session.isUsingMetaScribe { return SettingsCopy.metaAutoDetectDetail }
         if session.isUsingGeminiTranscriptionMode { return SettingsCopy.geminiAutoDetectDetail }
-        return SettingsCopy.autoDetectDetail
+        return AppText.autoDetectInput
     }
 
-    private var autoDetectionStatus: String {
-        if session.isUsingCohere {
-            return session.isCohereSourceAutoDetectionEnabled ? SettingsCopy.enabled : SettingsCopy.disabled
+    private func languagePicker(_ title: String, choices: [LanguageOption], selection: LanguageOption,
+                                change: @escaping (LanguageOption) -> Void) -> some View {
+        HStack {
+            Text(title)
+            Spacer(minLength: 12)
+            Picker(title, selection: Binding(get: { selection }, set: { language in
+                guard !isSessionConfigurationLocked else { return }
+                change(language)
+            })) {
+                if !choices.contains(selection) {
+                    Text(selection.localizedTitle).tag(selection).disabled(true)
+                }
+                ForEach(choices) { language in
+                    Text(language.localizedTitle).tag(language)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .frame(width: 220, alignment: .trailing)
+            .disabled(isSessionConfigurationLocked)
         }
-        if session.isUsingQwenTranslation { return SettingsCopy.enabled }
-        if session.isUsingGrokSTT { return session.isGrokSourceAutoDetectionEnabled ? SettingsCopy.enabled : SettingsCopy.disabled }
-        if session.isUsingNariSTT {
-            return session.isNariSourceAutoDetectionEnabled ? SettingsCopy.enabled : SettingsCopy.disabled
-        }
-        return session.isUsingGeminiTranscriptionMode || session.isUsingMetaScribe
-            ? SettingsCopy.enabled : SettingsCopy.comingSoon
+        .frame(minHeight: 44)
+        .settingsRowSeparator()
     }
 
     private var isSessionConfigurationLocked: Bool {
@@ -1339,20 +1294,6 @@ struct SettingsView: View {
         }
     }
 
-    private var modelSelection: Binding<IntelligenceModel> {
-        Binding {
-            session.selectedModel
-        } set: { model in
-            guard !isSessionConfigurationLocked else { return }
-            switch model {
-            case .appleSpeechOnly:
-                session.useTranscribeOnlyMode()
-            case .appleSystem, .appleOnDevice:
-                session.useTranslationMode()
-            }
-        }
-    }
-
     private var appVersionSummary: String {
         RunningAppVersion.current().summary ?? SettingsCopy.versionUnavailable
     }
@@ -1431,9 +1372,9 @@ private enum SettingsCategory: String, CaseIterable, Hashable, Identifiable {
     case translation
     case audio
     case voice
+    case readScreenText
     case captions
     case transcripts
-    case readScreenText
     case connections
     case privacy
 
@@ -1594,7 +1535,7 @@ enum SettingsCopy {
         chineseSimplified: "选择 AirTranslate 朗读译文的方式。"
     )
     static let captionsPageDetail = AppText.localized(
-        english: "Choose what appears in the live transcript and the floating caption window.",
+        english: "Customize the floating caption window.",
         korean: "실시간 기록과 플로팅 자막 창에 표시할 내용을 선택합니다.",
         japanese: "ライブ文字起こしとフローティング字幕ウインドウの表示内容を選びます。",
         chineseSimplified: "选择实时记录和浮动字幕窗口中显示的内容。"
@@ -1628,12 +1569,6 @@ enum SettingsCopy {
         korean: "세션이 전사만 하는 동안에는 번역 음성을 사용할 수 없습니다. 번역 페이지에서 번역 방식을 선택하세요.",
         japanese: "セッションが文字起こしのみの間は翻訳の読み上げを使えません。翻訳ページで翻訳ワークフローを選んでください。",
         chineseSimplified: "会话仅转写时无法朗读译文。请在翻译页面选择翻译流程。"
-    )
-    static let liveText = AppText.localized(
-        english: "Live Text",
-        korean: "실시간 텍스트",
-        japanese: "ライブテキスト",
-        chineseSimplified: "实时文本"
     )
     static let input = AppText.localized(
         english: "Input",
@@ -1714,8 +1649,10 @@ enum SettingsCopy {
     )
     static let apiKeysDetail = CredentialsCopy.pageDetail
     static let audioDetail = AppText.localized(
-        english: "Choose where AirTranslate listens from.",
-        korean: "AirTranslate가 어떤 오디오를 들을지 선택합니다."
+        english: "Choose the input, playback device, and volume.",
+        korean: "AirTranslate가 사용할 입력, 재생 기기 및 음량을 선택합니다.",
+        japanese: "入力、再生デバイス、音量を選択します。",
+        chineseSimplified: "选择输入、播放设备和音量。"
     )
     static let outputDetail = AppText.localized(
         english: "Control what appears and whether translated speech plays.",
@@ -1769,27 +1706,6 @@ enum SettingsCopy {
         japanese: "Meta Model APIキーを入力",
         chineseSimplified: "输入 Meta Model API key"
     )
-    static let sessionWorkflow = AppText.localized(english: "Session Workflow", korean: "세션 처리 방식")
-    static let sessionWorkflowDetail = AppText.localized(
-        english: "Choose translated captions or source-only transcription.",
-        korean: "번역 자막 또는 원문 전사만 중에서 선택합니다."
-    )
-    static let realtimeTranslationOutputOnly = AppText.localized(
-        english: "API live translation modes produce translated captions. For source-only captions, choose Apple transcription, OpenAI Audio → Transcribe, or Gemini Transcribe.",
-        korean: "API 실시간 번역 모드는 번역 자막을 만듭니다. 원문 자막만 필요하면 Apple 전사, OpenAI 음성 → 전사 또는 Gemini 전사를 선택하세요.",
-        japanese: "APIライブ翻訳モードは翻訳字幕を生成します。原文字幕のみの場合はApple文字起こし、OpenAI音声の文字起こし、またはGemini文字起こしを選択してください。",
-        chineseSimplified: "API 实时翻译模式会生成翻译字幕。若只需原文字幕，请选择 Apple 转写、OpenAI 语音的转写或 Gemini 转写。"
-    )
-    static let languagePairDetail = AppText.localized(
-        english: "Change the language pair from the console bar at the bottom of the main window.",
-        korean: "언어 조합은 메인 창 하단 콘솔 바에서 변경합니다.",
-        japanese: "言語の組み合わせはメインウインドウ下部のコンソールバーで変更します。",
-        chineseSimplified: "语言组合可在主窗口底部的控制栏中更改。"
-    )
-    static let autoDetectDetail = AppText.localized(
-        english: "Temporarily unavailable while automatic detection is improved.",
-        korean: "자동 감지 개선 중이라 잠시 비활성화되어 있습니다."
-    )
     static let geminiAutoDetectDetail = AppText.localized(
         english: "Gemini detects supported spoken languages automatically, including language changes within a session.",
         korean: "Gemini가 지원하는 음성 언어와 세션 중 언어 전환을 자동으로 감지합니다.",
@@ -1813,21 +1729,6 @@ enum SettingsCopy {
         korean: "발화 차례를 화자 A, B…로 표시합니다. 단일 화자의 지연을 낮추려면 끄세요.",
         japanese: "発話を話者A、B…と表示します。単一話者で低遅延にする場合はオフにしてください。",
         chineseSimplified: "将轮次标记为说话人 A、B…。单人转写需要更低延迟时可关闭。"
-    )
-    static let enabled = AppText.localized(
-        english: "On",
-        korean: "켜짐",
-        japanese: "オン",
-        chineseSimplified: "已开启"
-    )
-    static let disabled = AppText.localized(
-        english: "Off", korean: "꺼짐", japanese: "オフ", chineseSimplified: "已关闭"
-    )
-    static let comingSoon = AppText.localized(
-        english: "Coming soon",
-        korean: "지원 예정",
-        japanese: "近日対応",
-        chineseSimplified: "即将支持"
     )
     static let captureRunningDisabledReason = AppText.localized(
         english: "Stop capture before changing this setting.",
@@ -1984,7 +1885,7 @@ enum SettingsCopy {
         korean: "음량"
     )
     static let liveTranslationVolumeDetail = AppText.localized(
-        english: "Controls the translated speech AirTranslate plays in live translation modes.",
+        english: "Sets the volume for live speech and Speak Again.",
         korean: "실시간 번역 모드에서 AirTranslate가 재생하는 번역 음성 크기를 조절합니다."
     )
     static let speaker = AppText.localized(
@@ -2009,12 +1910,6 @@ enum SettingsCopy {
         korean: "이 스피커가 연결되어 있지 않아 지금은 시스템 기본값으로 재생되며, 다시 연결되면 자동으로 전환됩니다.",
         japanese: "このスピーカーは接続されていません。今はシステムのデフォルトで再生され、再接続すると自動的に切り替わります。",
         chineseSimplified: "此扬声器未连接，目前使用系统默认设备播放，重新连接后会自动切换回来。"
-    )
-    static let voiceOutputDisabledReason = AppText.localized(
-        english: "Turn on Voice Output to adjust translated speech volume.",
-        korean: "번역 음성의 음량을 조절하려면 음성 출력을 켜세요.",
-        japanese: "翻訳音声の音量を調整するには音声出力をオンにしてください。",
-        chineseSimplified: "开启语音输出后才能调整译文语音音量。"
     )
     static let displaySettings = AppText.localized(english: "Display Settings", korean: "표시 설정")
     static let displayContent = AppText.localized(english: "Display Content", korean: "표시 내용")
@@ -2505,7 +2400,7 @@ struct SettingsControlRow<Trailing: View>: View {
 
                 trailing
                     .controlSize(.regular)
-                    .frame(maxWidth: 360, alignment: .trailing)
+                    .layoutPriority(2)
             }
             .frame(minWidth: AirTranslateDesign.settingsRowBreakpoint)
 
@@ -2532,12 +2427,27 @@ struct SettingsToggleRow: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        SettingsControlRow(title: title, detail: detail, systemImage: systemImage, detailLineLimit: detailLineLimit) {
-            Toggle(title, isOn: $isOn)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .tint(AirTranslateDesign.Palette.accent)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                Spacer(minLength: 12)
+                Toggle(title, isOn: $isOn)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .tint(AirTranslateDesign.Palette.accent)
+                    .accessibilityHint(detail)
+            }
+            if !detail.isEmpty {
+                Text(detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
+                    .lineLimit(detailLineLimit)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .padding(.vertical, 6)
+        .settingsRowSeparator()
     }
 }
 
@@ -2599,7 +2509,7 @@ private struct SettingsRowLabel: View {
                 .lineLimit(detailLineLimit)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(minWidth: 210, idealWidth: 230, maxWidth: 300, alignment: .leading)
+        .frame(minWidth: 180, idealWidth: 210, maxWidth: .infinity, alignment: .leading)
         .layoutPriority(1)
     }
 }

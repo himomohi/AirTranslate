@@ -101,6 +101,8 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
         }
     }
 
+    var hasPendingAudio: Bool { queue.sync { !unplayedBuffers.isEmpty } }
+
     func stop() {
         queue.async { [weak self] in
             guard let self else { return }

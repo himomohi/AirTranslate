@@ -50,6 +50,15 @@ struct CaptionLine: Identifiable, Equatable {
         self.speakerLabel = speakerLabel
     }
 
+    func replayText(isRunning: Bool) -> String? {
+        guard isFinal || !isRunning, !isTranslationPreview else { return nil }
+        let text = translatedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text != AppText.translating, text != AppText.translationCancelled,
+              text != NariCopy.translationLanguageUnavailable, text != GrokCopy.translationLanguageUnavailable,
+              text != CohereCopy.translationLanguageUnavailable else { return nil }
+        return text
+    }
+
     func labeled(_ role: MeetingSpeakerRole) -> CaptionLine {
         var line = self
         line.meetingRole = role

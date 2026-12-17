@@ -112,7 +112,7 @@ enum AirTranslateDesign {
     static let settingsSidebarMaximum: CGFloat = 260
     static let settingsDetailMaximum: CGFloat = 760
     static let transcriptPairBreakpoint: CGFloat = 620
-    static let settingsRowBreakpoint: CGFloat = 680
+    static let settingsRowBreakpoint: CGFloat = 500
     static let libraryEditorBreakpoint: CGFloat = 620
     static let transcriptPaneMinimum: CGFloat = 280
     static let workspacePadding: CGFloat = Spacing.lg

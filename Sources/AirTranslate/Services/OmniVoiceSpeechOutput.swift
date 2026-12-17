@@ -31,6 +31,8 @@ final class OmniVoiceSpeechOutput {
         startWorker()
     }
 
+    var hasPendingAudio: Bool { active != nil || pending != nil || player.hasPendingAudio }
+
     func stop() {
         active = nil
         pending = nil

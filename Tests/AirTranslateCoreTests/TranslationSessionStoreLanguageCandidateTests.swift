@@ -285,8 +285,12 @@ struct TranslationSessionStoreLanguageCandidateTests {
     func explicitTranslationModeRestoresTranslationModeFromTranscribeOnly() {
         let session = TranslationSessionStore()
 
-        session.useTranscribeOnlyMode()
+        session.useAppleDefaultMode()
+        session.sourceLanguage = .english
+        session.targetLanguage = .english
+        #expect(session.liveOutputMode == .transcription)
         session.useTranslationMode()
+        #expect(session.targetLanguage != session.sourceLanguage)
 
         #expect(session.liveOutputMode == .translation)
         #expect(session.shouldShowTranslationPane)

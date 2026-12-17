@@ -98,6 +98,8 @@ final class GeminiSpeechOutput: NSObject, AVAudioPlayerDelegate {
         startWorkerIfNeeded()
     }
 
+    var hasPendingAudio: Bool { workerTask != nil || player != nil }
+
     func stop() {
         generation &+= 1
         queuedSpeech.removeAll()
