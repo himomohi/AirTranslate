@@ -84,6 +84,7 @@ private enum SettingsKey {
     static let geminiTranslationModelID = "geminiTranslationModelID"
     static let preferredOpenAIOutputMode = "preferredOpenAIOutputMode"
     static let preferredGeminiModelID = "preferredGeminiModelID"
+    static let geminiCaptionPreviewEnabled = "geminiCaptionPreviewEnabled"
     static let geminiLiveVoiceName = "geminiLiveVoiceName"
     static let metaTranscriptionModelID = "metaTranscriptionModelID"
     static let nariTranscriptionModelID = "nariTranscriptionModelID"
@@ -144,6 +145,7 @@ private enum SettingsKey {
         geminiTranslationModelID,
         preferredOpenAIOutputMode,
         preferredGeminiModelID,
+        geminiCaptionPreviewEnabled,
         geminiLiveVoiceName,
         metaTranscriptionModelID,
         nariTranscriptionModelID,
@@ -1500,6 +1502,14 @@ final class TranslationSessionStore {
         }
     }
     private(set) var preferredGeminiModel = GeminiTranslationModel.gemini4LiveTranslate
+    var geminiCaptionPreviewEnabled = true {
+        didSet {
+            if !geminiCaptionPreviewEnabled { geminiCaptionPreview.reset() }
+            guard !isRestoringSelectedSettings, !screenshotDemoEnabled else { return }
+            settingsDefaults.set(geminiCaptionPreviewEnabled, forKey: SettingsKey.geminiCaptionPreviewEnabled)
+        }
+    }
+
     var geminiLiveVoiceName = "" {
         didSet {
             guard geminiLiveVoiceName != oldValue else { return }
@@ -1825,7 +1835,7 @@ final class TranslationSessionStore {
     private let omniVoiceSpeechOutput = OmniVoiceSpeechOutput()
     private let geminiSpeechOutput = GeminiSpeechOutput()
     private let maiSpeechOutput = MAIVoiceSpeechOutput()
-    private let openAIRealtimeAudioOutput = OpenAIRealtimeAudioOutput()
+    private let openAIRealtimeAudioOutput = OpenAIRealtimeAudioOutput(adaptivePlayback: true)
     private let spellChecker = NSSpellChecker.shared
     private let spellDocumentTag = NSSpellChecker.uniqueSpellDocumentTag()
     private let modelAvailabilityProvider: ((LanguageOption, LanguageOption) async -> [String: ModelAvailability])?
@@ -1959,6 +1969,7 @@ final class TranslationSessionStore {
     private var realtimeTranslationSourceText = ""
     private var realtimeTranslationOnlyText = ""
     private var geminiLiveInputTranscriptText = ""
+    let geminiCaptionPreview = GeminiCaptionPreview()
     private var geminiLiveOutputTranscriptText = ""
     private var metaActiveTurnID: Int32?
     private var metaTurnLineIDs: [Int32: UUID] = [:]
@@ -3289,6 +3300,7 @@ final class TranslationSessionStore {
 
     func pause() {
         guard captureControlState.canPause else { return }
+        geminiCaptionPreview.reset()
         captionTiming.pause()
         if coherePreviewPrefix != nil { discardCoherePreview() }
         meetingMicLane?.pause()
@@ -5753,6 +5765,7 @@ final class TranslationSessionStore {
         qwenTranslationTranscript = QwenCaptionTranscript()
         realtimeTranslationSourceText = ""
         realtimeTranslationOnlyText = ""
+        geminiCaptionPreview.reset()
         geminiLiveInputTranscriptText = ""
         geminiLiveOutputTranscriptText = ""
         metaActiveTurnID = nil
@@ -5945,6 +5958,7 @@ final class TranslationSessionStore {
         } else if geminiTranslationModel.isEnabled {
             preferredGeminiModel = geminiTranslationModel
         }
+        geminiCaptionPreviewEnabled = defaults.object(forKey: SettingsKey.geminiCaptionPreviewEnabled) as? Bool ?? true
         geminiLiveVoiceName = defaults.string(forKey: SettingsKey.geminiLiveVoiceName) ?? ""
         if let modelID = defaults.string(forKey: SettingsKey.metaTranscriptionModelID),
            let model = MetaTranscriptionModel(rawValue: modelID) {
@@ -8632,7 +8646,7 @@ final class TranslationSessionStore {
         }
     }
 
-    private func updateGeminiLiveInputTranscript(_ text: String) {
+    private func updateGeminiLiveInputTranscript(_ text: String, languageCode: String?) {
         guard isRunning, !isPaused else { return }
         guard isUsingGeminiTranslation, !text.isEmpty else { return }
         guard !geminiLiveInputTranscriptText.isEmpty
@@ -8642,6 +8656,10 @@ final class TranslationSessionStore {
             current: geminiLiveInputTranscriptText,
             next: text
         )
+        if geminiCaptionPreviewEnabled, !isMeetingMicLane {
+            geminiCaptionPreview.receive(geminiLiveInputTranscriptText, languageCode: languageCode,
+                                         source: sourceLanguage, target: targetLanguage)
+        }
         refreshGeminiLiveCaptionLine()
     }
 
@@ -9217,6 +9235,7 @@ final class TranslationSessionStore {
         }
         if isFinal {
             currentLineID = nil
+            geminiCaptionPreview.reset()
             if !inputText.isEmpty { geminiLiveInputTranscriptText = "" }
             if !outputText.isEmpty { geminiLiveOutputTranscriptText = "" }
         }
@@ -11338,7 +11357,7 @@ extension TranslationSessionStore: GeminiLiveTranslationServiceDelegate {
     nonisolated func geminiLiveTranslationService(
         _ service: GeminiLiveTranslationService,
         didReceiveInputTranscript text: String,
-        languageCode _: String?,
+        languageCode: String?,
         isFinal: Bool
     ) {
         Task { @MainActor in
@@ -11348,7 +11367,7 @@ extension TranslationSessionStore: GeminiLiveTranslationServiceDelegate {
             if isUsingGeminiTranscriptionMode {
                 updateGeminiLiveTranscription(text, isFinal: isFinal)
             } else {
-                updateGeminiLiveInputTranscript(text)
+                updateGeminiLiveInputTranscript(text, languageCode: languageCode)
             }
         }
     }

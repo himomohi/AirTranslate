@@ -1151,6 +1151,15 @@ enum AppText {
         english: "Transcript saved",
         korean: "기록이 저장되었습니다"
     )
+    static let localCaptionPreview = localized(
+        english: "On-device preview", korean: "기기에서 미리 번역", japanese: "デバイス上のプレビュー", chineseSimplified: "设备端预览"
+    )
+    static let localCaptionPreviewDetail = localized(
+        english: "Preview the latest sentence using installed Apple language packs while Gemini speaks. Only Gemini’s translation is saved or read aloud.",
+        korean: "Gemini가 말하는 동안 설치된 Apple 언어 팩으로 최신 문장을 미리 번역합니다. Gemini 번역만 저장하고 읽어 줍니다.",
+        japanese: "Gemini の読み上げ中に、インストール済みの Apple 言語パックで最新の文を翻訳します。保存と読み上げには Gemini の翻訳だけを使います。",
+        chineseSimplified: "在 Gemini 朗读时，使用已安装的 Apple 语言包预览最新一句的翻译。仅保存和朗读 Gemini 的翻译。"
+    )
     static let speakAgain = localized(english: "Speak Again", korean: "다시 듣기", japanese: "もう一度読み上げる", chineseSimplified: "重新朗读")
     static let stopReplay = localized(english: "Stop Replay", korean: "다시 듣기 중지", japanese: "再生を停止", chineseSimplified: "停止重播")
     static let cancelReplay = localized(english: "Cancel Replay", korean: "다시 듣기 취소", japanese: "再生をキャンセル", chineseSimplified: "取消重播")

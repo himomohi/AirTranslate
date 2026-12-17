@@ -12,21 +12,12 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
 
     private let synthesizer = AVSpeechSynthesizer()
     private let devicePlayer = SpeechDevicePlayer()
-    private var speechVolume: Float = 1
-    /// Guards `queuedSpeechKeys` and `utteranceKeys`: the synthesizer delegate runs off the main thread.
-    private let lock = NSLock()
-    private var queuedSpeechKeys: Set<String> = []
-    /// Keys of utterances spoken straight through the synthesizer (system default speaker).
-    private var utteranceKeys: [ObjectIdentifier: String] = [:]
     private var outputDeviceUID: String?
     /// The connected speaker `outputDeviceUID` resolved to last; nil is the system default.
     private var outputDeviceID: AudioDeviceID?
     /// Utterances rendered with `write` and played on the chosen speaker; their keys
     /// clear once the audio has played, not when the synthesizer finishes rendering.
     private var routedUtterances: [ObjectIdentifier: RoutedUtterance] = [:]
-    /// System-default utterances that wait for routed audio still playing, so the two
-    /// never overlap. Main thread only.
-    private var pendingDirectUtterances: [AVSpeechUtterance] = []
     private var routingGeneration: UInt64 = 0
 
     override init() {
@@ -35,8 +26,7 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
     }
 
     func setVolume(_ volume: Double) {
-        speechVolume = Float(min(max(volume, 0), 1))
-        devicePlayer.setVolume(speechVolume)
+        devicePlayer.setVolume(Float(min(max(volume, 0), 1)))
     }
 
     func setOutputDevice(uid: String?) {
@@ -55,42 +45,15 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
         let selectedVoice = voiceID.isEmpty ? nil : AVSpeechSynthesisVoice(identifier: voiceID)
         utterance.voice = selectedVoice ?? AVSpeechSynthesisVoice(language: language.id)
         outputDeviceID = outputDeviceUID.flatMap(SpeechOutputDeviceCatalog.deviceID(forUID:))
-        let isRouted = outputDeviceID != nil
-
-        let plan: (shouldStopExisting: Bool, backlogDepth: Int)? = lock.withLock {
-            guard !queuedSpeechKeys.contains(speechKey) else { return nil }
-            var shouldStopExisting = false
-            var backlogDepth = queuedSpeechKeys.count
-            if backlogDepth > Self.maximumQueuedUtterances {
-                // Live interpretation favors the newest text: skip the stale queue
-                // instead of letting the synthesizer fall further behind.
-                queuedSpeechKeys.removeAll()
-                utteranceKeys.removeAll()
-                backlogDepth = 0
-                shouldStopExisting = true
-            }
-            queuedSpeechKeys.insert(speechKey)
-            if !isRouted {
-                utteranceKeys[ObjectIdentifier(utterance)] = speechKey
-            }
-            return (shouldStopExisting, backlogDepth)
-        }
-        guard let plan else { return }
-
-        if plan.shouldStopExisting {
+        guard !routedUtterances.values.contains(where: { $0.key == speechKey }) else { return }
+        if routedUtterances.count > Self.maximumQueuedUtterances {
             synthesizer.stopSpeaking(at: .word)
             dropRoutedSpeech()
         }
-        utterance.volume = speechVolume
-        utterance.rate = Self.catchUpSpeechRate(backlogDepth: plan.backlogDepth)
-        if isRouted {
-            speakOnOutputDevice(utterance, key: speechKey)
-        } else if !routedUtterances.isEmpty || !pendingDirectUtterances.isEmpty {
-            // The speaker just changed to System Default while routed audio still plays.
-            pendingDirectUtterances.append(utterance)
-        } else {
-            synthesizer.speak(utterance)
-        }
+        utterance.rate = Self.catchUpSpeechRate(backlogDepth: routedUtterances.count)
+        // Keep even system-default playback inside AirTranslate so ScreenCaptureKit
+        // can exclude it. Direct synthesis may play through a separate speech process.
+        speakOnOutputDevice(utterance, key: speechKey)
     }
 
     static func catchUpSpeechRate(backlogDepth: Int) -> Float {
@@ -101,13 +64,9 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
         return AVSpeechUtteranceDefaultSpeechRate + boost
     }
 
-    var hasPendingAudio: Bool { lock.withLock { !queuedSpeechKeys.isEmpty } }
+    var hasPendingAudio: Bool { !routedUtterances.isEmpty }
 
     func stop() {
-        lock.withLock {
-            queuedSpeechKeys.removeAll()
-            utteranceKeys.removeAll()
-        }
         synthesizer.stopSpeaking(at: .immediate)
         dropRoutedSpeech()
     }
@@ -164,12 +123,6 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
     /// where their playback state lives.
     private func finishSpeaking(_ utterance: AVSpeechUtterance) {
         let id = ObjectIdentifier(utterance)
-        let wasSpokenDirectly: Bool = lock.withLock {
-            guard let key = utteranceKeys.removeValue(forKey: id) else { return false }
-            queuedSpeechKeys.remove(key)
-            return true
-        }
-        guard !wasSpokenDirectly else { return }
         DispatchQueue.main.async { [weak self] in
             self?.updateRoutedUtterance(id) { $0.finishRendering() }
         }
@@ -180,23 +133,14 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
         update(&routed)
         if routed.isDone {
             routedUtterances[id] = nil
-            _ = lock.withLock { queuedSpeechKeys.remove(routed.key) }
-            if routedUtterances.isEmpty { speakPendingDirectUtterances() }
         } else {
             routedUtterances[id] = routed
         }
     }
 
-    private func speakPendingDirectUtterances() {
-        let pending = pendingDirectUtterances
-        pendingDirectUtterances.removeAll()
-        pending.forEach(synthesizer.speak)
-    }
-
     private func dropRoutedSpeech() {
         routingGeneration &+= 1
         routedUtterances.removeAll()
-        pendingDirectUtterances.removeAll()
         devicePlayer.stop()
     }
 

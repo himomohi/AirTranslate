@@ -216,7 +216,11 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
             throw CaptureError.noDisplay
         }
 
-        let filter = SCContentFilter(display: display, excludingWindows: [])
+        let ownApps = content.applications.filter { app in
+            app.processID == ProcessInfo.processInfo.processIdentifier
+                || (!app.bundleIdentifier.isEmpty && app.bundleIdentifier == Bundle.main.bundleIdentifier)
+        }
+        let filter = SCContentFilter(display: display, excludingApplications: ownApps, exceptingWindows: [])
         let configuration = SCStreamConfiguration()
         configuration.width = 2
         configuration.height = 2

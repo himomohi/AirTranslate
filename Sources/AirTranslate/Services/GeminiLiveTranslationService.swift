@@ -436,7 +436,8 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
                         ? nil
                         : GeminiLiveTranslationConfig(
                             targetLanguageCode: targetLanguage.geminiLiveLanguageCode,
-                            echoTargetLanguage: true
+                            // Do not repeat translated audio picked up by a microphone or loopback device.
+                            echoTargetLanguage: false
                         )
                 ),
                 realtimeInputConfig: isTranscription
@@ -445,7 +446,7 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
                         automaticActivityDetection: GeminiLiveActivityDetection(
                             startOfSpeechSensitivity: "START_SENSITIVITY_HIGH",
                             endOfSpeechSensitivity: "END_SENSITIVITY_HIGH",
-                            silenceDurationMs: 250,
+                            silenceDurationMs: 150,
                             prefixPaddingMs: 120
                         )
                     ),

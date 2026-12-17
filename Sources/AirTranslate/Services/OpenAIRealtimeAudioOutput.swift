@@ -14,6 +14,7 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
     private let translatedSampleGain: Float = 1.6
     /// Unplayed audio beyond this is dropped in favor of the newest chunk; nil never drops.
     private let maximumBacklogSeconds: Double?
+    private let adaptivePlayback: Bool
     private var outputVolume: Float = 1
     private var format: AVAudioFormat?
     private var isConfigured = false
@@ -25,7 +26,8 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
     /// dropped (or that were rescheduled) are ignored.
     private var playbackGeneration: UInt64 = 0
 
-    init(maximumBacklogSeconds: Double? = 3) {
+    init(maximumBacklogSeconds: Double? = 3, adaptivePlayback: Bool = false) {
+        self.adaptivePlayback = adaptivePlayback
         self.maximumBacklogSeconds = maximumBacklogSeconds
         configurationObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange,
@@ -165,16 +167,24 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
             self?.queue.async { [weak self] in
                 guard let self, generation == playbackGeneration else { return }
                 unplayedBuffers.removeAll { $0.id == id }
+                if adaptivePlayback && unplayedBuffers.isEmpty { timePitch.rate = 1 }
             }
         }
     }
 
     /// Stops the player and forgets everything it had queued.
     private func dropScheduledAudio() {
+        if adaptivePlayback { timePitch.rate = 1 }
         playbackGeneration &+= 1
         player.stop()
         scheduledFrames = 0
         unplayedBuffers.removeAll()
+    }
+
+    // Allow a small jitter buffer before speeding up. Never slow down below
+    // normal speed and leave screen reading and local TTS on their own clocks.
+    static func livePlaybackRate(backlog: Double) -> Float {
+        Float(1 + min(0.25, max(0, backlog - 0.25) * 0.20))
     }
 
     private func discardBacklogIfNeeded(sampleRate: Double) {
@@ -189,12 +199,19 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
         let playedFrames = max(0, playerTime.sampleTime)
         if scheduledFrames <= playedFrames {
             // Playback caught up with the queue (underrun); realign the accounting.
+            if adaptivePlayback { timePitch.rate = 1 }
             scheduledFrames = playedFrames
             return
         }
 
         guard let maximumBacklogSeconds else { return }
         let backlogSeconds = Double(scheduledFrames - playedFrames) / sampleRate
+        if adaptivePlayback {
+            let rate = Self.livePlaybackRate(backlog: backlogSeconds)
+            if abs(timePitch.rate - rate) >= 0.02 || (rate == 1 && timePitch.rate != 1) {
+                timePitch.rate = rate
+            }
+        }
         guard backlogSeconds > maximumBacklogSeconds else { return }
 
         // Live interpretation favors the newest audio: drop the stale queue and

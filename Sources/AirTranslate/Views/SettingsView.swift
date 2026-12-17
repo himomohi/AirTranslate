@@ -326,6 +326,15 @@ struct SettingsView: View {
                             : SettingsCopy.geminiLiveModeDetail
                     )
                 }
+                if session.isUsingGeminiTranslation {
+                    SettingsToggleRow(
+                        title: AppText.localCaptionPreview,
+                        detail: AppText.localCaptionPreviewDetail,
+                        systemImage: "bolt.fill",
+                        detailLineLimit: nil,
+                        isOn: $session.geminiCaptionPreviewEnabled
+                    )
+                }
             }
             if processingModeSelection.wrappedValue == .openAI {
                 openAIOutputControl

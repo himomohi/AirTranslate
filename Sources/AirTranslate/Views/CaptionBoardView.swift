@@ -544,6 +544,21 @@ private struct CaptionLineView: View, Equatable {
                     lineSpacing: 6,
                     color: AirTranslateDesign.Palette.textPrimary
                 )
+
+                if isLive, session.isUsingGeminiTranslation, line.meetingRole != .me {
+                    let preview = session.geminiCaptionPreview.text
+                    if !preview.isEmpty, !line.translatedText.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(preview) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Label(AppText.localCaptionPreview, systemImage: "bolt.fill")
+                                .font(AirTranslateDesign.Typography.meta)
+                                .foregroundStyle(AirTranslateDesign.Palette.accent)
+                            Text(verbatim: preview)
+                                .font(AirTranslateDesign.Typography.captionTranslation)
+                                .foregroundStyle(AirTranslateDesign.Palette.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
             } else {
                 TurnTranscriptText(
                     sessionID: sessionID,

@@ -66,6 +66,18 @@ actor AppleTranslationService {
         }
     }
 
+    /// Never download assets or prompt for permission during a live session.
+    func installedPreview(_ text: String, source: LanguageOption, target: LanguageOption) async throws -> String? {
+        let options = AppleTranslationOptions(quality: .realtime)
+        let key = Self.cacheKey(source: source, target: target, options: options)
+        guard try await availabilityStatus(source: source, target: target, cacheKey: key) == .installed else {
+            return nil
+        }
+        try Task.checkCancellation()
+        let session = translationSession(source: source, target: target, cacheKey: key)
+        return try await session.translate(text).targetText
+    }
+
     func translate(
         _ text: String, source: LanguageOption, target: LanguageOption, model: IntelligenceModel,
         options: AppleTranslationOptions = .init()
