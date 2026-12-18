@@ -192,13 +192,16 @@ final class GeminiSpeechOutput: NSObject, AVAudioPlayerDelegate {
         nextPlayer.volume = speechVolume
         nextPlayer.delegate = self
         try SpeechOutputRoute.prepare(nextPlayer, on: outputDeviceUID)
+        try await playPrepared(nextPlayer)
+    }
+
+    func playPrepared(_ nextPlayer: AVAudioPlayer) async throws {
         player = nextPlayer
 
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             playbackContinuation = continuation
             guard nextPlayer.play() else {
-                playbackContinuation = nil
-                continuation.resume(throwing: GeminiSpeechOutputError.audioPlaybackFailed)
+                finishPlayback(reportFailure: true)
                 return
             }
         }
@@ -369,6 +372,12 @@ private enum GeminiSpeechOutputError: Error {
 
 extension GeminiSpeechOutput: @MainActor SpeechOutputRouting {
     func setOutputDevice(uid: String?) {
+        guard uid != outputDeviceUID else { return }
         outputDeviceUID = uid
+        // Never let a private clip continue on the old speaker. The worker
+        // can play subsequent clips on the newly verified route.
+        guard let player else { return }
+        player.stop()
+        finishPlayback()
     }
 }

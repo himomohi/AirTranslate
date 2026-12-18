@@ -200,6 +200,8 @@ final class SpeechPlaybackQueue: @unchecked Sendable {
     private var scheduled = 0
     private var generation = 0
 
+    var isEmpty: Bool { lock.withLock { items.isEmpty } }
+
     func append(_ buffer: AVAudioPCMBuffer, completion: @escaping @Sendable () -> Void) {
         lock.withLock { items.append(Item(buffer: buffer, completion: completion)) }
     }
@@ -216,11 +218,13 @@ final class SpeechPlaybackQueue: @unchecked Sendable {
         }
     }
 
-    func finish(generation: Int) -> Item? {
+    func finish(generation: Int, bufferID: ObjectIdentifier) -> Item? {
         lock.withLock {
-            guard self.generation == generation, scheduled > 0 else { return nil }
+            guard self.generation == generation,
+                  let index = items.prefix(scheduled).firstIndex(where: { ObjectIdentifier($0.buffer) == bufferID })
+            else { return nil }
             scheduled -= 1
-            return items.removeFirst()
+            return items.remove(at: index)
         }
     }
 
@@ -287,8 +291,9 @@ private final class SpeechDevicePlayer: @unchecked Sendable {
             try SpeechOutputRoute.start(engine, on: deviceID)
             let generation = batch.generation
             for buffer in batch.buffers {
+                let id = ObjectIdentifier(buffer)
                 player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-                    guard let completion = self?.queue.finish(generation: generation)?.completion else { return }
+                    guard let completion = self?.queue.finish(generation: generation, bufferID: id)?.completion else { return }
                     DispatchQueue.main.async { [weak self] in
                         completion()
                         self?.schedule()

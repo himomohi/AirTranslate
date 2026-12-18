@@ -237,6 +237,10 @@ final class MAIVoiceSpeechOutput: NSObject, AVAudioPlayerDelegate {
         next.volume = volume
         next.delegate = self
         try SpeechOutputRoute.prepare(next, on: outputDeviceUID)
+        try await playPrepared(next)
+    }
+
+    func playPrepared(_ next: AVAudioPlayer) async throws {
         player = next
         try await withCheckedThrowingContinuation { continuation in
             playback = continuation
@@ -449,6 +453,12 @@ enum MAIVoiceError: LocalizedError {
 
 extension MAIVoiceSpeechOutput: @MainActor SpeechOutputRouting {
     func setOutputDevice(uid: String?) {
+        guard uid != outputDeviceUID else { return }
         outputDeviceUID = uid
+        // Never let a private clip continue on the old speaker. The worker
+        // can play subsequent clips on the newly verified route.
+        guard let player else { return }
+        player.stop()
+        finishPlayback()
     }
 }

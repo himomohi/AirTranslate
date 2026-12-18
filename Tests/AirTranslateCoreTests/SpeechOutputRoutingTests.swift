@@ -1,10 +1,58 @@
-import AVFAudio
+@preconcurrency import AVFAudio
 import Testing
 @testable import AirTranslate
+
+private final class ClipProbe: AVAudioPlayer, @unchecked Sendable {
+    // AVAudioPlayer needs a valid backing clip even when play() is overridden.
+    static func silent() throws -> ClipProbe {
+        let wave = try #require(Data(base64Encoded: "UklGRjQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YRAAAAAAAAAAAAAAAAAAAAAAAAAA"))
+        return try ClipProbe(data: wave)
+    }
+
+    var started = false
+    var stopped = false
+    var canStart = true
+    override func play() -> Bool { started = true; return canStart }
+    override func stop() { stopped = true }
+}
 
 @Suite
 struct SpeechOutputRoutingTests {
     private static let unknownUID = "AirTranslate.Tests.NoSuchSpeaker"
+
+    @Test @MainActor func failedGeminiClipReleasesPlaybackForReplay() async throws {
+        let output = GeminiSpeechOutput()
+        let clip = try ClipProbe.silent()
+        clip.canStart = false
+        do {
+            try await output.playPrepared(clip)
+            Issue.record("Expected the clip to fail to start")
+        } catch {
+            #expect(clip.started)
+            #expect(!output.hasPendingAudio)
+        }
+    }
+
+    @Test @MainActor func changingSpeakerStopsActiveCloudClipsAndFinishesTheirWaiters() async throws {
+        let gemini = GeminiSpeechOutput()
+        let mai = MAIVoiceSpeechOutput(keyProvider: { nil })
+        let first = try ClipProbe.silent()
+        let second = try ClipProbe.silent()
+        let g = Task { try await gemini.playPrepared(first) }
+        let m = Task { try await mai.playPrepared(second) }
+        defer { gemini.stop(); mai.stop() }
+        for _ in 0..<100 where !first.started || !second.started { await Task.yield() }
+        try #require(first.started && second.started)
+        gemini.setOutputDevice(uid: nil)
+        mai.setOutputDevice(uid: nil)
+        #expect(!first.stopped && !second.stopped)
+        gemini.setOutputDevice(uid: "headphones")
+        mai.setOutputDevice(uid: "headphones")
+        try #require(first.stopped && second.stopped)
+        try await g.value
+        try await m.value
+        #expect(!gemini.hasPendingAudio)
+    }
 
     @Test func connectedSpeakerMustMatchTheAppliedRoute() throws {
         try SpeechOutputRoute.verify(UInt32(12), actual: UInt32(12))
@@ -46,11 +94,11 @@ struct SpeechOutputRoutingTests {
         queue.reroute()
         let current = try #require(queue.takeBatch())
         #expect(current.buffers == [first])
-        #expect(queue.finish(generation: old.generation) == nil)
+        #expect(queue.finish(generation: old.generation, bufferID: ObjectIdentifier(first)) == nil)
         #expect(queue.takeBatch() == nil)
-        #expect(queue.finish(generation: current.generation)?.buffer === first)
+        #expect(queue.finish(generation: current.generation, bufferID: ObjectIdentifier(first))?.buffer === first)
         #expect(queue.takeBatch()?.buffers == [next])
-        #expect(queue.finish(generation: current.generation)?.buffer === next)
+        #expect(queue.finish(generation: current.generation, bufferID: ObjectIdentifier(next))?.buffer === next)
         #expect(queue.takeBatch() == nil)
     }
 
@@ -62,15 +110,34 @@ struct SpeechOutputRoutingTests {
         queue.append(played) {}
         queue.append(pending) {}
         let generation = try #require(queue.takeBatch()).generation
-        let completion = await Task.detached { queue.finish(generation: generation)?.completion }.value
+        let playedID = ObjectIdentifier(played)
+        let completion = await Task.detached { queue.finish(generation: generation, bufferID: playedID)?.completion }.value
         queue.reroute()
         let rerouted = try #require(queue.takeBatch())
         #expect(rerouted.buffers.count == 1)
         #expect(rerouted.buffers.first === pending)
         let notify = try #require(completion)
         notify()
-        #expect(queue.finish(generation: generation) == nil)
-        #expect(queue.finish(generation: rerouted.generation)?.buffer === pending)
+        #expect(queue.finish(generation: generation, bufferID: playedID) == nil)
+        #expect(queue.finish(generation: rerouted.generation, bufferID: ObjectIdentifier(pending))?.buffer === pending)
+    }
+
+    @Test func realtimeRerouteKeepsOnlyUnfinishedBufferIDs() throws {
+        let queue = SpeechPlaybackQueue()
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 24000, channels: 1))
+        let first = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 64))
+        let second = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 64))
+        queue.append(first) {}
+        queue.append(second) {}
+        let batch = try #require(queue.takeBatch())
+        let id = ObjectIdentifier(second)
+        #expect(queue.finish(generation: batch.generation, bufferID: id)?.buffer === second)
+        queue.reroute()
+        let moved = try #require(queue.takeBatch())
+        #expect(moved.buffers == [first])
+        #expect(queue.finish(generation: batch.generation, bufferID: ObjectIdentifier(first)) == nil)
+        #expect(queue.finish(generation: moved.generation, bufferID: ObjectIdentifier(first)) != nil)
+        #expect(queue.isEmpty)
     }
 
     @Test

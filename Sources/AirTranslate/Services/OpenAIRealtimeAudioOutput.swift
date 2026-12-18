@@ -19,12 +19,7 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
     private var format: AVAudioFormat?
     private var isConfigured = false
     private var scheduledFrames: AVAudioFramePosition = 0
-    /// Buffers scheduled but not yet played, so an engine rebuild can schedule them again.
-    private var unplayedBuffers: [(id: UInt64, buffer: AVAudioPCMBuffer)] = []
-    private var nextBufferID: UInt64 = 0
-    /// Bumped whenever the player is stopped, so completions it fires for buffers it
-    /// dropped (or that were rescheduled) are ignored.
-    private var playbackGeneration: UInt64 = 0
+    private let playback = SpeechPlaybackQueue()
 
     init(maximumBacklogSeconds: Double? = 3, adaptivePlayback: Bool = false) {
         self.adaptivePlayback = adaptivePlayback
@@ -103,7 +98,7 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
         }
     }
 
-    var hasPendingAudio: Bool { queue.sync { !unplayedBuffers.isEmpty } }
+    var hasPendingAudio: Bool { queue.sync { !playback.isEmpty } }
 
     func stop() {
         queue.async { [weak self] in
@@ -146,9 +141,8 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
         do {
             try SpeechOutputRoute.start(engine, on: outputDeviceID)
             discardBacklogIfNeeded(sampleRate: sampleRate)
-            nextBufferID &+= 1
-            unplayedBuffers.append((nextBufferID, buffer))
-            schedule(buffer, id: nextBufferID)
+            playback.append(buffer) {}
+            schedulePendingBuffers()
             if !player.isPlaying {
                 player.play()
             }
@@ -158,25 +152,33 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
         }
     }
 
-    private func schedule(_ buffer: AVAudioPCMBuffer, id: UInt64) {
-        let generation = playbackGeneration
-        scheduledFrames += AVAudioFramePosition(buffer.frameLength)
-        player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-            self?.queue.async { [weak self] in
-                guard let self, generation == playbackGeneration else { return }
-                unplayedBuffers.removeAll { $0.id == id }
-                if adaptivePlayback && unplayedBuffers.isEmpty { timePitch.rate = 1 }
+    private func schedulePendingBuffers() {
+        guard let batch = playback.takeBatch() else { return }
+        let generation = batch.generation
+        for buffer in batch.buffers {
+            let id = ObjectIdentifier(buffer)
+            scheduledFrames += AVAudioFramePosition(buffer.frameLength)
+            player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+                // Retire synchronously before a queued device change can reschedule this buffer.
+                guard let self, playback.finish(generation: generation, bufferID: id) != nil,
+                      adaptivePlayback, playback.isEmpty else { return }
+                queue.async { [weak self] in
+                    guard let self, playback.isEmpty else { return }
+                    timePitch.rate = 1
+                }
             }
         }
     }
 
-    /// Stops the player and forgets everything it had queued.
     private func dropScheduledAudio() {
+        playback.discard()
+        stopPlayer()
+    }
+
+    private func stopPlayer() {
         if adaptivePlayback { timePitch.rate = 1 }
-        playbackGeneration &+= 1
         player.stop()
         scheduledFrames = 0
-        unplayedBuffers.removeAll()
     }
 
     // Allow a small jitter buffer before speeding up. Never slow down below
@@ -217,14 +219,13 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
         dropScheduledAudio()
     }
 
-    /// A fresh engine follows the system default output; a chosen speaker is set on
-    /// its output unit before anything is connected. Audio that had not finished playing
+    /// Audio that had not finished playing
     /// is scheduled again on the new engine; a buffer that was partly played replays
     /// whole, since chunks are short and repeating a fraction beats losing speech.
     private func rebuildEngine() {
-        let carriedBuffers = unplayedBuffers
         let sampleRate = format?.sampleRate
-        dropScheduledAudio()
+        playback.reroute()
+        stopPlayer()
         engine.stop()
         if isConfigured {
             engine.detach(player)
@@ -234,14 +235,14 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
         format = nil
         scheduledFrames = 0
         engine = AVAudioEngine()
-        guard let sampleRate, !carriedBuffers.isEmpty,
-              configuredFormat(sampleRate: sampleRate) != nil else { return }
+        guard !playback.isEmpty else { return }
+        guard let sampleRate, configuredFormat(sampleRate: sampleRate) != nil else {
+            playback.discard()
+            return
+        }
         do {
             try SpeechOutputRoute.start(engine, on: outputDeviceID)
-            unplayedBuffers = carriedBuffers
-            for (id, buffer) in carriedBuffers {
-                schedule(buffer, id: id)
-            }
+            schedulePendingBuffers()
             player.play()
         } catch {
             dropScheduledAudio()
