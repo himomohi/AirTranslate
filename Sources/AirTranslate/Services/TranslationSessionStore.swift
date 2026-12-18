@@ -1202,7 +1202,13 @@ final class TranslationSessionStore {
     }
 
     var hasOpenAIAPIKey = OpenAIAPIKeyStore.hasAPIKey()
-    var hasGeminiAPIKey = GeminiAPIKeyStore.hasAPIKey()
+    var hasGeminiAPIKey = GeminiAPIKeyStore.hasAPIKey() {
+        didSet {
+            if !hasGeminiAPIKey, screenTextInterpreter != nil {
+                stopScreenTextReading()
+            }
+        }
+    }
     var hasAzureSpeechAPIKey = AzureSpeechAPIKeyStore.hasAPIKey()
     var hasOpenRouterAPIKey = OpenRouterAPIKeyStore.hasAPIKey()
     var hasJevAPIKey = JevAPIKeyStore.hasAPIKey()
@@ -2490,7 +2496,6 @@ final class TranslationSessionStore {
         screenTextSessionGeneration &+= 1
         screenTextReader?.stop()
         screenTextReader = nil
-        if isTranscriptPersistenceEnabled { saveVisibleTranscript() }
         // Cancelling the newest task cancels the whole chain it waits on.
         screenTextTranslationTask?.cancel()
         screenTextTranslationTask = nil
@@ -2499,6 +2504,10 @@ final class TranslationSessionStore {
         stopSpeaking()
         isReadingScreenText = false
         statusMessage = AppText.ready
+        if isTranscriptPersistenceEnabled {
+            // Read Screen translates independently of the audio session's output mode.
+            _ = saveVisibleTranscript(content: savedTranscriptContentMode)
+        }
     }
 
     private func beginScreenTextReading(in region: CGRect) {
@@ -6557,7 +6566,8 @@ final class TranslationSessionStore {
         clearsStagedText: Bool,
         reloadsLibrary: Bool
     ) -> Bool {
-        guard isTranscriptPersistenceEnabled else { return false }
+        // Screen captions already follow their own stop-time save policy.
+        guard isTranscriptPersistenceEnabled, !hasScreenTextCaptions else { return false }
 
         let savesFromCaptionLines = hasGeminiLiveCaptionStream || (usesAppleCaptionRollover && lines.count > 1)
         let currentSourceText = savesFromCaptionLines
@@ -6618,7 +6628,8 @@ final class TranslationSessionStore {
         let savedFiles = savedTranscriptFiles(
             sourceText: sourceText,
             translatedText: activeAutosaveTranslatedText,
-            baseFileName: baseFileName
+            baseFileName: baseFileName,
+            content: effectiveSavedTranscriptContentMode
         )
 
         for savedFile in savedFiles {
@@ -6665,12 +6676,13 @@ final class TranslationSessionStore {
     private func savedTranscriptFiles(
         sourceText: String,
         translatedText: String,
-        baseFileName: String
+        baseFileName: String,
+        content: SavedTranscriptContentMode
     ) -> [(fileName: String, text: String)] {
         let sourceText = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
         let translatedText = translatedText.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        switch effectiveSavedTranscriptContentMode {
+        switch content {
         case .original:
             return [(baseFileName, sourceText)]
         case .translation:
@@ -6710,18 +6722,24 @@ final class TranslationSessionStore {
     /// is one, the translation as a second file, whatever the saved-content setting is.
     @discardableResult
     func saveVisibleTranscript() -> Bool {
+        saveVisibleTranscript(content: .originalAndTranslation)
+    }
+
+    private func saveVisibleTranscript(content: SavedTranscriptContentMode) -> Bool {
         let meeting = meetingTranscriptTexts()
         let sourceText = (meeting?.source ?? savedSourceTranscriptFromLines).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !sourceText.isEmpty else { return false }
         let translatedText = (meeting?.translated ?? savedTranslationTranscriptFromLines).trimmingCharacters(in: .whitespacesAndNewlines)
-        let baseFileName = makeTranscriptFileName(for: sourceText, date: Date())
-        var files = [(fileName: String, text: String)]()
-        if translatedText.isEmpty {
-            files.append((baseFileName, sourceText))
-        } else {
-            files.append((transcriptVariantFileName(baseFileName, suffix: "original"), sourceText))
-            files.append((transcriptVariantFileName(baseFileName, suffix: "translation"), translatedText))
-        }
+        // A translation-only screen save must not expose source text in either
+        // the file name or the contents if translation has not arrived yet.
+        let title = content == .translation ? translatedText : sourceText
+        guard !title.isEmpty else { return false }
+        let files = savedTranscriptFiles(
+            sourceText: sourceText,
+            translatedText: translatedText,
+            baseFileName: makeTranscriptFileName(for: title, date: Date()),
+            content: translatedText.isEmpty ? .original : content
+        )
         for file in files where !writeTranscriptText(file.text, fileName: file.fileName) {
             return false
         }

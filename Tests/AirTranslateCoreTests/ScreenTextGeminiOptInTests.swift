@@ -56,6 +56,55 @@ struct ScreenTextGeminiOptInTests {
         #expect(!session.isScreenTextUsingGeminiLiveForTesting)
     }
 
+    @Test func losingGeminiKeyClosesInterpreterAndRejectsFurtherScreenText() async throws {
+        let fixture = try ScreenTextFixture { text, _ in text }
+        defer { fixture.cleanUp() }
+        let session = fixture.session
+        session.hasGeminiAPIKey = true
+        session.screenTextUsesGeminiLive = true
+        session.beginScreenTextReadingForTesting()
+        try #require(session.isScreenTextUsingGeminiLiveForTesting)
+        session.hasGeminiAPIKey = false
+        try #require(!session.isScreenTextUsingGeminiLiveForTesting)
+        #expect(!session.isReadingScreenText)
+        await session.handleScreenTextForTesting("New text", endsUnit: true)
+        #expect(session.lines.isEmpty)
+    }
+
+    @Test(arguments: SavedTranscriptContentMode.allCases)
+    func automaticSaveUsesSelectedContentOnceEvenAtTermination(mode: SavedTranscriptContentMode) async throws {
+        let fixture = try ScreenTextFixture { _, _ in "Translation" }
+        defer { fixture.cleanUp() }
+        let session = fixture.session
+        session.isTranscriptPersistenceEnabled = true
+        session.savedTranscriptContentMode = mode
+        session.beginScreenTextReadingForTesting()
+        await session.handleScreenTextForTesting("Private original", endsUnit: true)
+        session.stopScreenTextReading()
+        session.prepareForTermination()
+        let files = try FileManager.default.contentsOfDirectory(at: fixture.directory, includingPropertiesForKeys: nil)
+        let texts = try files.map { try String(contentsOf: $0, encoding: .utf8) }
+        switch mode {
+        case .original: #expect(texts == ["Private original"])
+        case .translation:
+            #expect(texts == ["Translation"])
+            #expect(!files.contains { $0.lastPathComponent.contains("Private") })
+        case .originalAndTranslation: #expect(texts.sorted() == ["Private original", "Translation"])
+        }
+    }
+
+    @Test func translationOnlyDoesNotSaveSourceWhenTranslationIsMissing() throws {
+        let fixture = try ScreenTextFixture { text, _ in text }
+        defer { fixture.cleanUp() }
+        let session = fixture.session
+        session.isTranscriptPersistenceEnabled = true
+        session.savedTranscriptContentMode = .translation
+        session.beginScreenTextReadingForTesting()
+        session.lines = [CaptionLine(sourceText: "Private original", translatedText: "", createdAt: Date(), isFinal: true)]
+        session.stopScreenTextReading()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.directory.path).isEmpty)
+    }
+
     @Test func readScreenDropsPreviousMeetingTurns() throws {
         let fixture = try ScreenTextFixture { text, _ in text }
         defer { fixture.cleanUp() }
