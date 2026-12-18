@@ -70,6 +70,20 @@ enum SpeechOutputDeviceCatalog {
     }
 }
 
+/// A clip that is ready for transport controls after its route has been verified.
+@MainActor
+protocol PreparedSpeechClip: AnyObject {
+    var volume: Float { get set }
+    var isPlaying: Bool { get }
+    func play() -> Bool
+    func stop()
+    func clearDelegate()
+}
+
+extension AVAudioPlayer: PreparedSpeechClip {
+    func clearDelegate() { delegate = nil }
+}
+
 /// A disconnected selection resolves to nil before playback. A resolved device
 /// that rejects assignment must never silently fall back to another speaker.
 enum SpeechOutputRoute {

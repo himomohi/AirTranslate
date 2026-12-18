@@ -98,7 +98,7 @@ final class MAIVoiceSpeechOutput: NSObject, AVAudioPlayerDelegate {
     private var activeText: String?
     private var worker: Task<Void, Never>?
     private var generation: UInt64 = 0
-    private var player: AVAudioPlayer?
+    private var player: (any PreparedSpeechClip)?
     private var playback: CheckedContinuation<Void, Error>?
     private var volume: Float = 1
     private var outputDeviceUID: String?
@@ -187,7 +187,7 @@ final class MAIVoiceSpeechOutput: NSObject, AVAudioPlayerDelegate {
         worker = nil
         pending = nil
         activeText = nil
-        player?.delegate = nil
+        player?.clearDelegate()
         player?.stop()
         finishPlayback()
     }
@@ -240,7 +240,7 @@ final class MAIVoiceSpeechOutput: NSObject, AVAudioPlayerDelegate {
         try await playPrepared(next)
     }
 
-    func playPrepared(_ next: AVAudioPlayer) async throws {
+    func playPrepared(_ next: any PreparedSpeechClip) async throws {
         player = next
         try await withCheckedThrowingContinuation { continuation in
             playback = continuation
@@ -251,7 +251,7 @@ final class MAIVoiceSpeechOutput: NSObject, AVAudioPlayerDelegate {
     private func finishPlayback(failed: Bool = false) {
         let continuation = playback
         playback = nil
-        player?.delegate = nil
+        player?.clearDelegate()
         player = nil
         if failed { continuation?.resume(throwing: MAIVoiceError.invalidAudio) }
         else { continuation?.resume() }

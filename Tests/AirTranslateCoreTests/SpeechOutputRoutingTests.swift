@@ -2,27 +2,25 @@
 import Testing
 @testable import AirTranslate
 
-private final class ClipProbe: AVAudioPlayer, @unchecked Sendable {
-    // AVAudioPlayer needs a valid backing clip even when play() is overridden.
-    static func silent() throws -> ClipProbe {
-        let wave = try #require(Data(base64Encoded: "UklGRjQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YRAAAAAAAAAAAAAAAAAAAAAAAAAA"))
-        return try ClipProbe(data: wave)
-    }
-
+@MainActor
+private final class ClipProbe: PreparedSpeechClip {
+    var volume: Float = 1
     var started = false
     var stopped = false
     var canStart = true
-    override func play() -> Bool { started = true; return canStart }
-    override func stop() { stopped = true }
+    var isPlaying: Bool { started && canStart && !stopped }
+    func play() -> Bool { started = true; return canStart }
+    func stop() { stopped = true }
+    func clearDelegate() {}
 }
 
 @Suite
 struct SpeechOutputRoutingTests {
     private static let unknownUID = "AirTranslate.Tests.NoSuchSpeaker"
 
-    @Test @MainActor func failedGeminiClipReleasesPlaybackForReplay() async throws {
+    @Test @MainActor func failedGeminiClipReleasesPlaybackForReplay() async {
         let output = GeminiSpeechOutput()
-        let clip = try ClipProbe.silent()
+        let clip = ClipProbe()
         clip.canStart = false
         do {
             try await output.playPrepared(clip)
@@ -36,8 +34,8 @@ struct SpeechOutputRoutingTests {
     @Test @MainActor func changingSpeakerStopsActiveCloudClipsAndFinishesTheirWaiters() async throws {
         let gemini = GeminiSpeechOutput()
         let mai = MAIVoiceSpeechOutput(keyProvider: { nil })
-        let first = try ClipProbe.silent()
-        let second = try ClipProbe.silent()
+        let first = ClipProbe()
+        let second = ClipProbe()
         let g = Task { try await gemini.playPrepared(first) }
         let m = Task { try await mai.playPrepared(second) }
         defer { gemini.stop(); mai.stop() }

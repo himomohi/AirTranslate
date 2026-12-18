@@ -2587,6 +2587,8 @@ final class TranslationSessionStore {
     }
 
     #if DEBUG
+    @ObservationIgnored var screenTextSpeechForTesting: ((String, LanguageOption, String) -> Void)?
+
     /// Starts a screen-reading session without capturing the screen.
     func beginScreenTextReadingForTesting() {
         startScreenTextSession(prewarm: false)
@@ -2679,7 +2681,14 @@ final class TranslationSessionStore {
             statusMessage = AppText.readingScreenText
             // Screen OCR has its own cloud opt-in, independent of live audio TTS.
             guard replayLineID == nil, !isMeetingMicLane else { return }
-            speechOutput.speak(translated, language: target, voiceID: screenTextAppleVoiceIDs[target.id] ?? "")
+            let voiceID = screenTextAppleVoiceIDs[target.id] ?? ""
+            #if DEBUG
+            if let screenTextSpeechForTesting {
+                screenTextSpeechForTesting(translated, target, voiceID)
+                return
+            }
+            #endif
+            speechOutput.speak(translated, language: target, voiceID: voiceID)
         }
     }
 

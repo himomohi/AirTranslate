@@ -46,7 +46,7 @@ final class GeminiSpeechOutput: NSObject, AVAudioPlayerDelegate {
     private var prefetchedWave: PrefetchedWave?
     private var generation: UInt64 = 0
     private var workerTask: Task<Void, Never>?
-    private var player: AVAudioPlayer?
+    private var player: (any PreparedSpeechClip)?
     private var playbackContinuation: CheckedContinuation<Void, Error>?
 
     var onFailure: (() -> Void)?
@@ -108,7 +108,7 @@ final class GeminiSpeechOutput: NSObject, AVAudioPlayerDelegate {
         prefetchedWave = nil
         workerTask?.cancel()
         workerTask = nil
-        player?.delegate = nil
+        player?.clearDelegate()
         player?.stop()
         player = nil
         finishPlayback()
@@ -195,7 +195,7 @@ final class GeminiSpeechOutput: NSObject, AVAudioPlayerDelegate {
         try await playPrepared(nextPlayer)
     }
 
-    func playPrepared(_ nextPlayer: AVAudioPlayer) async throws {
+    func playPrepared(_ nextPlayer: any PreparedSpeechClip) async throws {
         player = nextPlayer
 
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
@@ -210,7 +210,7 @@ final class GeminiSpeechOutput: NSObject, AVAudioPlayerDelegate {
     private func finishPlayback(reportFailure: Bool = false) {
         let continuation = playbackContinuation
         playbackContinuation = nil
-        player?.delegate = nil
+        player?.clearDelegate()
         player = nil
         if reportFailure {
             continuation?.resume(throwing: GeminiSpeechOutputError.audioPlaybackFailed)

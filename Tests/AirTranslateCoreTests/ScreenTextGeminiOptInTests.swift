@@ -18,12 +18,17 @@ struct ScreenTextGeminiOptInTests {
         #expect(fixture.defaults.object(forKey: "screenTextUsesGeminiLive") == nil)
         #expect(!session.screenTextUsesGeminiLive)
         #expect(!session.screenTextReadsThroughGeminiLive)
+        session.screenTextAppleVoiceID = "local-korean"
+        session.speechSynthesisModel = .gemini38Flash
 
         session.beginScreenTextReadingForTesting()
         await session.handleScreenTextForTesting("Hello there.", endsUnit: true)
 
         #expect(!session.isScreenTextUsingGeminiLiveForTesting)
         #expect(await recorder.texts == ["Hello there."])
+        #expect(fixture.spoken.map { $0.text } == ["번역: Hello there."])
+        #expect(fixture.spoken.first?.language == .korean)
+        #expect(fixture.spoken.first?.voiceID == "local-korean")
         #expect(session.lines.last?.translatedText == "번역: Hello there.")
         session.stopScreenTextReading()
     }
@@ -263,6 +268,7 @@ private final class ScreenTextFixture {
     let defaults: UserDefaults
     let directory: URL
     let translate: @Sendable (String, AppleTranslationOptions) async throws -> String
+    private(set) var spoken: [(text: String, language: LanguageOption, voiceID: String)] = []
     lazy var session = makeSession()
 
     init(translate: @escaping @Sendable (String, AppleTranslationOptions) async throws -> String) throws {
@@ -284,7 +290,10 @@ private final class ScreenTextFixture {
         )
         session.sourceLanguage = .english
         session.targetLanguage = .korean
-        session.translatedVoiceVolume = 0
+        // Muting still initializes the system speech synthesizer and audio graph.
+        session.screenTextSpeechForTesting = { [weak self] text, language, voiceID in
+            self?.spoken.append((text, language, voiceID))
+        }
         return session
     }
 
