@@ -284,7 +284,7 @@ private final class SpeechDevicePlayer: @unchecked Sendable {
                 player.volume = volume
                 format = nextFormat
             }
-            if !engine.isRunning { try engine.start() }
+            try SpeechOutputRoute.start(engine, on: deviceID)
             let generation = batch.generation
             for buffer in batch.buffers {
                 player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
@@ -322,7 +322,6 @@ private final class SpeechDevicePlayer: @unchecked Sendable {
     private func currentEngine() -> AVAudioEngine {
         if let engine { return engine }
         let engine = AVAudioEngine()
-        if let deviceID { try? engine.outputNode.auAudioUnit.setDeviceID(deviceID) }
         engine.attach(player)
         configurationObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main

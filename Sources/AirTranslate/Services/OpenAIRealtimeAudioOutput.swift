@@ -144,9 +144,7 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
         buffer.frameLength = AVAudioFrameCount(sampleCount)
 
         do {
-            if !engine.isRunning {
-                try engine.start()
-            }
+            try SpeechOutputRoute.start(engine, on: outputDeviceID)
             discardBacklogIfNeeded(sampleRate: sampleRate)
             nextBufferID &+= 1
             unplayedBuffers.append((nextBufferID, buffer))
@@ -236,13 +234,10 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
         format = nil
         scheduledFrames = 0
         engine = AVAudioEngine()
-        if let outputDeviceID {
-            try? engine.outputNode.auAudioUnit.setDeviceID(outputDeviceID)
-        }
         guard let sampleRate, !carriedBuffers.isEmpty,
               configuredFormat(sampleRate: sampleRate) != nil else { return }
         do {
-            try engine.start()
+            try SpeechOutputRoute.start(engine, on: outputDeviceID)
             unplayedBuffers = carriedBuffers
             for (id, buffer) in carriedBuffers {
                 schedule(buffer, id: id)

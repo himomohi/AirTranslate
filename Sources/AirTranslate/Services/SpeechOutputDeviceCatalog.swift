@@ -1,3 +1,4 @@
+import AVFAudio
 import CoreAudio
 import Foundation
 
@@ -66,5 +67,30 @@ enum SpeechOutputDeviceCatalog {
         guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &value) == noErr,
               let string = value?.takeRetainedValue() else { return nil }
         return string as String
+    }
+}
+
+/// A disconnected selection resolves to nil before playback. A resolved device
+/// that rejects assignment must never silently fall back to another speaker.
+enum SpeechOutputRoute {
+    enum Failure: Error { case wrongDevice, preparationFailed }
+
+    static func verify<ID: Equatable>(_ requested: ID?, actual: @autoclosure () -> ID?) throws {
+        if let requested, actual() != requested { throw Failure.wrongDevice }
+    }
+
+    static func start(_ engine: AVAudioEngine, on device: AudioDeviceID?) throws {
+        if !engine.isRunning {
+            if let device { try engine.outputNode.auAudioUnit.setDeviceID(device) }
+            try engine.start()
+        }
+        try verify(device, actual: engine.outputNode.auAudioUnit.deviceID)
+    }
+
+    static func prepare(_ player: AVAudioPlayer, on uid: String?) throws {
+        let connected = uid.flatMap { SpeechOutputDeviceCatalog.deviceID(forUID: $0) == nil ? nil : $0 }
+        if let connected { player.currentDevice = connected }
+        guard player.prepareToPlay() else { throw Failure.preparationFailed }
+        try verify(connected, actual: player.currentDevice)
     }
 }

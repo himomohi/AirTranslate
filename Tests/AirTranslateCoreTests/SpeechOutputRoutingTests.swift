@@ -6,6 +6,20 @@ import Testing
 struct SpeechOutputRoutingTests {
     private static let unknownUID = "AirTranslate.Tests.NoSuchSpeaker"
 
+    @Test func connectedSpeakerMustMatchTheAppliedRoute() throws {
+        try SpeechOutputRoute.verify(UInt32(12), actual: UInt32(12))
+        try SpeechOutputRoute.verify(nil, actual: "system-default")
+        #expect(throws: SpeechOutputRoute.Failure.wrongDevice) {
+            try SpeechOutputRoute.verify(UInt32(12), actual: UInt32(99))
+        }
+        #expect(throws: SpeechOutputRoute.Failure.wrongDevice) {
+            try SpeechOutputRoute.verify("chosen", actual: nil)
+        }
+        #expect(throws: SpeechOutputRoute.Failure.wrongDevice) {
+            try SpeechOutputRoute.verify("chosen", actual: "other")
+        }
+    }
+
     @Test func packagedShaderAndSwiftPMShaderLocations() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

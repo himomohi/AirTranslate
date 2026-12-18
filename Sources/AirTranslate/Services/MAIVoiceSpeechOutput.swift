@@ -235,11 +235,8 @@ final class MAIVoiceSpeechOutput: NSObject, AVAudioPlayerDelegate {
     private func play(_ audio: Data) async throws {
         let next = try AVAudioPlayer(data: audio)
         next.volume = volume
-        if let uid = outputDeviceUID, SpeechOutputDeviceCatalog.deviceID(forUID: uid) != nil {
-            next.currentDevice = uid
-        }
         next.delegate = self
-        guard next.prepareToPlay() else { throw MAIVoiceError.invalidAudio }
+        try SpeechOutputRoute.prepare(next, on: outputDeviceUID)
         player = next
         try await withCheckedThrowingContinuation { continuation in
             playback = continuation

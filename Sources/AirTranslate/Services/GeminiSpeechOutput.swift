@@ -190,13 +190,8 @@ final class GeminiSpeechOutput: NSObject, AVAudioPlayerDelegate {
         try Task.checkCancellation()
         let nextPlayer = try AVAudioPlayer(data: audioData)
         nextPlayer.volume = speechVolume
-        if let uid = outputDeviceUID, SpeechOutputDeviceCatalog.deviceID(forUID: uid) != nil {
-            nextPlayer.currentDevice = uid
-        }
         nextPlayer.delegate = self
-        guard nextPlayer.prepareToPlay() else {
-            throw GeminiSpeechOutputError.audioPlaybackFailed
-        }
+        try SpeechOutputRoute.prepare(nextPlayer, on: outputDeviceUID)
         player = nextPlayer
 
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
