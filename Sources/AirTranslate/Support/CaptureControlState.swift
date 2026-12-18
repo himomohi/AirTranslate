@@ -47,7 +47,7 @@ extension TranslationSessionStore {
             isRunning: isRunning,
             isStarting: isStarting,
             isPaused: isPaused,
-            isFinishing: isFinishingAzureMAI || isFinishingCohere || isFinishingNariSTT
+            isFinishing: isWaitingForMeetingMic || isFinishingAzureMAI || isFinishingCohere || isFinishingNariSTT
                 || isFinishingGrokSTT || isFinishingQwenTranslation || isFinishingHyMT,
             isReconnectingQwen: isReconnectingQwenTranslation,
             isReconnectingNari: isReconnectingNariSTT,

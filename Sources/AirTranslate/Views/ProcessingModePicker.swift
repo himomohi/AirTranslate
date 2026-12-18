@@ -24,6 +24,7 @@ private enum EngineHubFilter: String, CaseIterable, Identifiable {
 
 struct ProcessingModePicker: View {
     @Bindable var session: TranslationSessionStore
+    var compact = false
     @Environment(\.openSettings) private var openSettings
     @State private var isPresented = false
     @State private var filter: EngineHubFilter = .all
@@ -31,7 +32,7 @@ struct ProcessingModePicker: View {
 
     private var currentEngine: ProcessingEngine { .current(for: session) }
 
-    nonisolated private static let maximumListHeight: CGFloat = 375
+    nonisolated private static let maximumListHeight: CGFloat = 310
     private static let onDeviceEngines: [ProcessingEngine] = [.apple, .hyMT, .cohere]
     private static let cloudRealtimeEngines: [ProcessingEngine] = [.openAI, .gemini, .qwen]
     private static let cloudTranscribeEngines: [ProcessingEngine] = [.azure, .grok, .nari, .meta]
@@ -44,20 +45,21 @@ struct ProcessingModePicker: View {
                 Image(systemName: currentEngine.credentialProvider == nil ? "desktopcomputer" : "cpu")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(AirTranslateDesign.Palette.accent)
-                Text(currentModelTitle)
+                Text(compact ? currentEngine.title : currentModelTitle)
                     .font(AirTranslateDesign.Typography.label)
                     .foregroundStyle(AirTranslateDesign.Palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Image(systemName: "chevron.up.chevron.down")
+                Image(systemName: session.isRunning || session.isStarting ? "lock.fill" : "chevron.up.chevron.down")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
             }
-            .padding(.horizontal, AirTranslateDesign.Spacing.xs)
-            .frame(minWidth: 100, maxWidth: 210, minHeight: 32)
+            .padding(.horizontal, AirTranslateDesign.Spacing.sm)
+            .frame(minHeight: 32)
             .background(AirTranslateDesign.Palette.raisedHover, in: Capsule())
             .overlay { Capsule().strokeBorder(AirTranslateDesign.Palette.hairline) }
             .contentShape(Capsule())
+            .frame(maxWidth: compact ? 160 : 220)
         }
         .buttonStyle(.plain)
         .airFocusRing(cornerRadius: 16)
@@ -79,17 +81,13 @@ struct ProcessingModePicker: View {
                         .accessibilityIdentifier("processingModePricingInfo")
                 }
 
-                Picker(ModePickerCopy.filterLabel, selection: $filter) {
+                AirSegments(title: ModePickerCopy.filterLabel) {
                     ForEach(EngineHubFilter.allCases) { item in
-                        Image(systemName: item.systemImage)
-                            .accessibilityLabel(item.title)
-                            .tag(item)
+                        AirSegment(icon: item.systemImage, title: item.title, selected: filter == item) {
+                            filter = item
+                        }
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .help("\(ModePickerCopy.filterLabel): \(filter.title)")
-                .accessibilityValue(filter.title)
 
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 12) {
@@ -104,31 +102,19 @@ struct ProcessingModePicker: View {
                         }
                         if filter != .cloud && !visibleOnDevice.isEmpty {
                             engineSection(title: ModePickerCopy.onDeviceSection) {
-                                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                                    ForEach(visibleOnDevice) { engine in
-                                        engineCard(engine)
-                                    }
-                                }
+                                providerRows(visibleOnDevice)
                             }
                         }
 
                         if filter != .onDevice && !visibleCloudRealtime.isEmpty {
                             engineSection(title: ModePickerCopy.cloudRealtimeSection) {
-                                VStack(spacing: 6) {
-                                    ForEach(visibleCloudRealtime) { engine in
-                                        engineCard(engine)
-                                    }
-                                }
+                                providerRows(visibleCloudRealtime)
                             }
                         }
 
                         if filter != .onDevice && !visibleCloudTranscribe.isEmpty {
                             engineSection(title: ModePickerCopy.cloudTranscribeSection) {
-                                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                                    ForEach(visibleCloudTranscribe) { engine in
-                                        engineCard(engine)
-                                    }
-                                }
+                                providerRows(visibleCloudTranscribe)
                             }
                         }
                     }
@@ -174,6 +160,13 @@ struct ProcessingModePicker: View {
                             .accessibilityValue(session.speechSynthesisModel.title)
                             .accessibilityIdentifier("mainSpeechSynthesisModelPicker")
                         }
+                        if session.speechSynthesisModel == .omniVoice, !session.isOmniVoiceInstalled {
+                            OmniVoiceDownloadButton(session: session)
+                                .disabled(session.isRunning || session.isStarting)
+                            if let error = session.omniVoiceInstallationError {
+                                Text(error).foregroundStyle(.secondary)
+                            }
+                        }
                         if session.speechSynthesisModel.isMAIVoice && !session.hasOpenRouterAPIKey {
                             Button(MAIVoiceCopy.configure) {
                                 session.requestedSettingsCategoryID = "apiKeys"
@@ -214,7 +207,7 @@ struct ProcessingModePicker: View {
                 }
             }
             .padding(14)
-            .frame(width: 520)
+            .frame(width: 460)
             .onAppear {
                 guard !session.isRunning, !session.isStarting else { return }
                 if !session.isUsingHyMT && !session.isHyMTModelInstalled { session.refreshHyMTModel() }
@@ -227,6 +220,14 @@ struct ProcessingModePicker: View {
     private func visibleEngines(from engines: [ProcessingEngine]) -> [ProcessingEngine] {
         guard filter == .ready else { return engines }
         return engines.filter { session.engineReadiness(for: $0).canStart }
+    }
+
+    private func providerRows(_ engines: [ProcessingEngine]) -> some View {
+        VStack(spacing: 6) {
+            ForEach(engines) { engine in
+                engineCard(engine)
+            }
+        }
     }
 
     private func engineSection<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -548,11 +549,19 @@ private struct ProcessingModeRow: View {
                         .accessibilityHidden(true)
 
                     Text(displayTitle)
+                        .layoutPriority(1)
                         .font(.system(size: 13, weight: .semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.9)
 
                     Spacer(minLength: 4)
+
+                    Text(isSelected && blockingReason == nil ? ModePickerCopy.selected : status)
+                        .font(AirTranslateDesign.Typography.meta)
+                        .foregroundStyle(blockingReason == nil ? AirTranslateDesign.Palette.textSecondary : AirTranslateDesign.Palette.warning)
+                        .lineLimit(1)
+                        .frame(maxWidth: 168, alignment: .trailing)
+                        .accessibilityHidden(true)
 
                     Image(systemName: statusSymbol)
                         .font(.system(size: 11, weight: .semibold))
@@ -625,10 +634,10 @@ private enum ModePickerCopy {
     static let qwenDedicatedTranslation = AppText.localized(english: "Dedicated realtime translation", korean: "실시간 번역 전용", japanese: "リアルタイム翻訳専用", chineseSimplified: "专用实时翻译")
     static let qwenPromptedVoiceConversation = AppText.localized(english: "Voice conversation · app translation instructions", korean: "음성 대화 · 앱 번역 지시 적용", japanese: "音声会話 · アプリの翻訳指示を適用", chineseSimplified: "语音对话 · 应用翻译指令")
     static let speechModelAvailabilityDetail = AppText.localized(
-        english: "Choose how AirTranslate reads translated text in its Apple or local Hy-MT2 text translation workflow, including text transcribed by STT providers: Apple system speech, Gemini TTS, or MAI Voice through OpenRouter. Realtime speech-translation providers use their own audio output.",
-        korean: "Apple 또는 로컬 Hy-MT2로 텍스트를 번역하는 흐름(전사 제공자의 결과를 번역하는 경우 포함)에서 번역문을 읽을 음성을 선택합니다(Apple 시스템 음성, Gemini TTS 또는 OpenRouter의 MAI Voice). 실시간 음성 번역 제공자는 자체 오디오 출력을 사용합니다.",
-        japanese: "AppleまたはローカルHy-MT2でテキストを翻訳するフロー（音声認識プロバイダーの文字起こし結果を翻訳する場合を含む）で読み上げる音声を選択します（Appleシステム音声、Gemini TTS または OpenRouter の MAI Voice）。リアルタイム音声翻訳プロバイダーは独自の音声出力を使用します。",
-        chineseSimplified: "选择在 Apple 或本地 Hy-MT2 文本翻译流程中朗读译文的语音，也包括翻译语音识别提供方转写出的文本（Apple 系统语音、Gemini TTS 或 OpenRouter 的 MAI Voice）。实时语音翻译提供方使用自己的音频输出。"
+        english: "Choose the voice for translated text. Realtime speech-translation providers use their own audio output.",
+        korean: "번역문을 읽을 음성을 선택합니다. 실시간 음성 번역 제공자는 자체 오디오 출력을 사용합니다.",
+        japanese: "翻訳文を読み上げる音声を選択します。リアルタイム音声翻訳プロバイダーは独自の音声出力を使用します。",
+        chineseSimplified: "选择朗读译文的语音。实时语音翻译提供方使用自己的音频输出。"
     )
     static let keyRequired = AppText.localized(english: "API key required", korean: "API 키 필요", japanese: "APIキーが必要", chineseSimplified: "需要 API 密钥")
     static let keySaved = AppText.localized(english: "API key saved", korean: "API 키 저장됨", japanese: "APIキー保存済み", chineseSimplified: "API 密钥已保存")

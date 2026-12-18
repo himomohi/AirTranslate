@@ -93,8 +93,11 @@ enum AirTranslateDesign {
         static let enter = Animation.easeOut(duration: 0.22)
     }
 
-    static let mainWindowMinimumWidth: CGFloat = 900
-    static let mainWindowMinimumHeight: CGFloat = 560
+    static let mainWindowMinimumWidth: CGFloat = 1140
+    static let mainWindowMinimumHeight: CGFloat = 600
+    static let mainWindowDefaultWidth: CGFloat = 1200
+    static let mainWindowDefaultHeight: CGFloat = 680
+    static let consoleBarMaximumWidth: CGFloat = 1240
     static let settingsWindowMinimumWidth: CGFloat = 900
     static let settingsWindowMinimumHeight: CGFloat = 650
     static let libraryMinimumWidth: CGFloat = 740
@@ -109,7 +112,7 @@ enum AirTranslateDesign {
     static let settingsSidebarMaximum: CGFloat = 260
     static let settingsDetailMaximum: CGFloat = 760
     static let transcriptPairBreakpoint: CGFloat = 620
-    static let settingsRowBreakpoint: CGFloat = 680
+    static let settingsRowBreakpoint: CGFloat = 500
     static let libraryEditorBreakpoint: CGFloat = 620
     static let transcriptPaneMinimum: CGFloat = 280
     static let workspacePadding: CGFloat = Spacing.lg
@@ -404,6 +407,28 @@ struct AirChip: View {
         .padding(.vertical, AirTranslateDesign.Spacing.xxs)
         .background(AirTranslateDesign.Palette.raisedHover, in: Capsule())
         .overlay { Capsule().strokeBorder(AirTranslateDesign.Palette.hairline) }
+    }
+}
+
+/// A secondary console button with an icon and a short label, the size of `AirIconButton`.
+struct AirChipButtonStyle: ButtonStyle {
+    var isActive = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(isActive ? AirTranslateDesign.Palette.danger : AirTranslateDesign.Palette.textSecondary)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .background(
+                isActive ? AirTranslateDesign.Palette.dangerFill
+                    : configuration.isPressed ? AirTranslateDesign.Palette.accentSoft : AirTranslateDesign.Palette.raisedHover,
+                in: Capsule()
+            )
+            .overlay { Capsule().strokeBorder(AirTranslateDesign.Palette.hairline) }
+            .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.96 : 1))
+            .animation(reduceMotion ? nil : AirTranslateDesign.Motion.quick, value: configuration.isPressed)
     }
 }
 

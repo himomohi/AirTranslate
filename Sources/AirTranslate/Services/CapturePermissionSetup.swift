@@ -97,6 +97,14 @@ final class CapturePermissionSetup {
         return usesMicrophone ? [.microphone, .speechRecognition] : [.speechRecognition, .screenRecording]
     }
 
+    /// Meeting needs the microphone and Screen Recording (for Mac audio), Screen Recording last.
+    static func steps(for source: AudioInputSource, usesAppleSpeech: Bool) -> [PrivacySettingsPane] {
+        guard source == .meeting else {
+            return steps(usesMicrophone: source == .microphone, usesAppleSpeech: usesAppleSpeech)
+        }
+        return [.microphone] + (usesAppleSpeech ? [.speechRecognition] : []) + [.screenRecording]
+    }
+
     func state(for steps: [PrivacySettingsPane]) -> State {
         steps == plan ? state : .idle
     }

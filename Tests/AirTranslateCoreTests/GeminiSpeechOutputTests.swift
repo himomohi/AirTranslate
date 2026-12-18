@@ -38,6 +38,53 @@ struct GeminiSpeechOutputTests {
         #expect(payload["model"] as? String == model.apiModelID)
         #expect(serializedBody.contains(text))
         #expect(!serializedBody.contains(apiKey))
+        #expect(Self.voice(in: payload) == "Kore")
+    }
+
+    @Test
+    func requestUsesSelectedVoice() throws {
+        let request = try GeminiSpeechOutput.makeRequest(text: "hi", model: .gemini38Flash, voice: "Puck", apiKey: "test-only")
+        let body = try #require(request.httpBody)
+        let payload = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(Self.voice(in: payload) == "Puck")
+    }
+
+    @Test
+    func voiceCatalogIsUniqueAndIncludesDefault() {
+        let names = GeminiSpeechOutput.voices.map(\.name)
+        #expect(names.count == 30)
+        #expect(Set(names).count == names.count)
+        #expect(names.contains(GeminiSpeechOutput.defaultVoice))
+    }
+
+    private static func voice(in payload: [String: Any]) -> String? {
+        let config = payload["generation_config"] as? [String: Any]
+        let speech = config?["speech_config"] as? [[String: Any]]
+        return speech?.first?["voice"] as? String
+    }
+
+    private static let wave = Data("RIFF".utf8) + Data(repeating: 0, count: 60)
+
+    @Test
+    func readsAudioFromInteractionSteps() throws {
+        let body = """
+        {"status":"completed","steps":[{"type":"model_output","content":[
+          {"type":"audio","mime_type":"audio/wav","data":"\(Self.wave.base64EncodedString())"}
+        ]}]}
+        """
+        #expect(try GeminiSpeechOutput.audioData(fromResponse: Data(body.utf8)) == Self.wave)
+    }
+
+    @Test
+    func readsLegacyOutputAudioField() throws {
+        let body = #"{"output_audio":{"data":"\#(Self.wave.base64EncodedString())"}}"#
+        #expect(try GeminiSpeechOutput.audioData(fromResponse: Data(body.utf8)) == Self.wave)
+    }
+
+    @Test
+    func rejectsResponseWithoutAudio() {
+        let body = #"{"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"hi"}]}]}"#
+        #expect(throws: (any Error).self) { try GeminiSpeechOutput.audioData(fromResponse: Data(body.utf8)) }
     }
 
     @Test

@@ -10,7 +10,7 @@ actor AppleTranslationService {
 
     private var availabilityByQuality: [AppleTranslationQuality: LanguageAvailability] = [:]
     private var sessionsByLanguagePair: [CacheKey: TranslationSession] = [:]
-    private var availabilityByLanguagePair: [CacheKey: LanguageAvailability.Status] = [:]
+    private var installedPairs: Set<CacheKey> = []
     private var readySessionKeys = Set<CacheKey>()
     private var activationAttempts = Set<CacheKey>()
 
@@ -64,6 +64,18 @@ actor AppleTranslationService {
             fallback.quality = .realtime
             try await prepareOnce(source: source, target: target, model: model, options: fallback)
         }
+    }
+
+    /// Never download assets or prompt for permission during a live session.
+    func installedPreview(_ text: String, source: LanguageOption, target: LanguageOption) async throws -> String? {
+        let options = AppleTranslationOptions(quality: .realtime)
+        let key = Self.cacheKey(source: source, target: target, options: options)
+        guard try await availabilityStatus(source: source, target: target, cacheKey: key) == .installed else {
+            return nil
+        }
+        try Task.checkCancellation()
+        let session = translationSession(source: source, target: target, cacheKey: key)
+        return try await session.translate(text).targetText
     }
 
     func translate(
@@ -205,17 +217,13 @@ actor AppleTranslationService {
         target: LanguageOption,
         cacheKey: CacheKey
     ) async throws -> LanguageAvailability.Status {
-        if let status = availabilityByLanguagePair[cacheKey] {
-            if status == .unsupported {
-                throw TranslationServiceError.unsupportedPair(source.localizedTitle, target.localizedTitle)
-            }
-            return status
-        }
+        // A pack can be installed while Gemini Live is already running.
+        if installedPairs.contains(cacheKey) { return .installed }
 
         let sourceLanguage = Locale.Language(identifier: source.id)
         let targetLanguage = Locale.Language(identifier: target.id)
         let status = await languageAvailability(quality: cacheKey.quality).status(from: sourceLanguage, to: targetLanguage)
-        availabilityByLanguagePair[cacheKey] = status
+        if status == .installed { installedPairs.insert(cacheKey) }
         if status == .unsupported {
             throw TranslationServiceError.unsupportedPair(source.localizedTitle, target.localizedTitle)
         }

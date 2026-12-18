@@ -29,6 +29,8 @@ enum CaptureStartRecoveryAction: Equatable {
     case generalSettings
     case privacy(PrivacySettingsPane)
     case retry
+    /// Restarts Read Screen Text (not audio capture) after it stopped on a failure.
+    case retryScreenTextReading
 
     static func forFailure(_ error: Error, audioInputSource _: AudioInputSource) -> Self {
         if let grokError = error as? GrokTranscriptionError, grokError == .missingKey { return .apiKeys }
@@ -82,6 +84,7 @@ private enum SettingsKey {
     static let geminiTranslationModelID = "geminiTranslationModelID"
     static let preferredOpenAIOutputMode = "preferredOpenAIOutputMode"
     static let preferredGeminiModelID = "preferredGeminiModelID"
+    static let geminiCaptionPreviewEnabled = "geminiCaptionPreviewEnabled"
     static let geminiLiveVoiceName = "geminiLiveVoiceName"
     static let metaTranscriptionModelID = "metaTranscriptionModelID"
     static let nariTranscriptionModelID = "nariTranscriptionModelID"
@@ -96,6 +99,12 @@ private enum SettingsKey {
     static let translatedVoiceVolume = "translatedVoiceVolume"
     static let appleTranslationQuality = "appleTranslationQuality"
     static let appleFastCaptionsEnabled = "appleFastCaptionsEnabled"
+    static let screenTextUsesGeminiLive = "screenTextUsesGeminiLive"
+    static let screenTextGeminiVoice = "screenTextGeminiVoice"
+    static let screenTextGeminiVoiceStyle = "screenTextGeminiVoiceStyle"
+    static let screenTextMaximumPlaybackRate = "screenTextMaximumPlaybackRate"
+    static let screenTextAppleVoiceIDs = "screenTextAppleVoiceIDs"
+    static let screenTextSubtitleColorsOnly = "screenTextSubtitleColorsOnly"
     static let appleProtectedTermsText = "appleProtectedTermsText"
     static let isJevSelectionEnabled = "isJevSelectionEnabled"
     static let isTranscriptLintEnabled = "isTranscriptLintEnabled"
@@ -125,6 +134,83 @@ private enum SettingsKey {
     static let coherePreviewTranslationEnabled = "coherePreviewTranslationEnabled"
     static let cohereSourceLanguageID = "cohereSourceLanguageID"
     static let cohereSourceAutoDetectionEnabled = "cohereSourceAutoDetectionEnabled"
+    static let speechOutputDeviceID = "speechOutputDeviceID"
+    static let speechOutputDeviceName = "speechOutputDeviceName"
+    static let all: [String] = [
+        sourceLanguageID,
+        targetLanguageID,
+        selectedModelID,
+        openAITranscriptionModelID,
+        openAITranslationModelID,
+        geminiTranslationModelID,
+        preferredOpenAIOutputMode,
+        preferredGeminiModelID,
+        geminiCaptionPreviewEnabled,
+        geminiLiveVoiceName,
+        metaTranscriptionModelID,
+        nariTranscriptionModelID,
+        grokTranscriptionModelID,
+        nariSourceAutoDetectionEnabled,
+        grokSourceAutoDetectionEnabled,
+        metaSpeakerLabelsEnabled,
+        isDubbingEnabled,
+        appleVoiceOutputEnabled,
+        providerVoiceOutputEnabled,
+        speechSynthesisModelID,
+        translatedVoiceVolume,
+        appleTranslationQuality,
+        appleFastCaptionsEnabled,
+        screenTextUsesGeminiLive,
+        screenTextGeminiVoice,
+        screenTextGeminiVoiceStyle,
+        screenTextMaximumPlaybackRate,
+        screenTextAppleVoiceIDs,
+        screenTextSubtitleColorsOnly,
+        appleProtectedTermsText,
+        isJevSelectionEnabled,
+        isTranscriptLintEnabled,
+        isTranscriptPersistenceEnabled,
+        floatingCaptionDisplayMode,
+        floatingCaptionTextSize,
+        floatingCaptionLineCount,
+        keepsFloatingCaptionAboveOtherWindows,
+        floatingCaptionStability,
+        floatingCaptionTextAlignment,
+        floatingCaptionCustomPointSize,
+        floatingCaptionTextColorHex,
+        floatingCaptionBackgroundColorHex,
+        floatingCaptionBackgroundOpacity,
+        floatingCaptionStyle,
+        paragraphBreakSilenceInterval,
+        savedTranscriptContentMode,
+        sessionDurationMode,
+        audioInputSource,
+        selectedMicrophoneInputDeviceID,
+        isAppleSourceAutoDetectionEnabled,
+        captionHistorySize,
+        cohereEnabled,
+        cohereTranscribeModel,
+        cohereTranscriptMode,
+        cohereCaptionPacing,
+        coherePreviewTranslationEnabled,
+        cohereSourceLanguageID,
+        cohereSourceAutoDetectionEnabled,
+        speechOutputDeviceID,
+        speechOutputDeviceName,
+        "hyMTEnabled",
+        "hyMTTerminologyText",
+        "azureMAIEnabled",
+        "azureSpeechEndpoint",
+        "azureTranscriptionModel",
+        "maiStreamingEndpoint",
+        "maiStreamingDeployment",
+        "maiVoiceName",
+        "geminiTTSVoiceName",
+        "qwenTranslationModelID",
+        "preferredQwenTranslationModelID",
+        "qwenWorkspaceID",
+        "qwenVoiceOutputEnabled"
+    ]
 }
 
 private struct TranslationRequest {
@@ -193,7 +279,6 @@ struct StartConfiguration: Equatable {
     let grokTranscriptionModel: GrokTranscriptionModel
     let qwenTranslationModel: QwenTranslationModel
     let qwenWorkspaceID: String
-    let qwenAudioOutputEnabled: Bool
     let usesNariSourceAutoDetection: Bool
     let usesGrokSourceAutoDetection: Bool
     let azureMAIEnabled: Bool
@@ -227,7 +312,6 @@ struct StartConfiguration: Equatable {
         metaTranscriptionModel: MetaTranscriptionModel = .off,
         qwenTranslationModel: QwenTranslationModel = .off,
         qwenWorkspaceID: String = "",
-        qwenAudioOutputEnabled: Bool = false,
         grokTranscriptionModel: GrokTranscriptionModel = .off,
         usesGrokSourceAutoDetection: Bool = true,
         nariTranscriptionModel: NariTranscriptionModel = .off,
@@ -262,7 +346,6 @@ struct StartConfiguration: Equatable {
         self.metaTranscriptionModel = metaTranscriptionModel
         self.qwenTranslationModel = qwenTranslationModel
         self.qwenWorkspaceID = qwenWorkspaceID
-        self.qwenAudioOutputEnabled = qwenAudioOutputEnabled
         self.grokTranscriptionModel = grokTranscriptionModel
         self.usesGrokSourceAutoDetection = usesGrokSourceAutoDetection
         self.nariTranscriptionModel = nariTranscriptionModel
@@ -562,6 +645,7 @@ final class TranslationSessionStore {
     private static let defaultTranscriptCheckpointInterval: TimeInterval = 30
     private static let transcribeOnlyNoticeDisplayDuration: TimeInterval = 10
     static let geminiSessionRefreshInterval: TimeInterval = 570
+    private static let geminiLiveCaptionRolloverByteCount = 4_000
     static let metaSessionRefreshInterval: TimeInterval = 3_300
     private static let appleAutoDetectionMinimumConfidence = 0.35
     private static let appleAutoDetectionLanguageSwitchMinimumConfidence = 0.72
@@ -580,6 +664,92 @@ final class TranslationSessionStore {
     var isRunning = false
     var isStarting = false
     var isPaused = false
+    /// Whether a screen region is being read, translated and spoken.
+    private(set) var isReadingScreenText = false
+    private var hasScreenTextCaptions = false
+    private typealias TranscriptFile = (fileName: String, text: String)
+    // Freeze the allowed content and destinations at stop, independently of
+    // visible captions and later changes to the saved-content preference.
+    @ObservationIgnored private var pendingScreenSaves: [[TranscriptFile]] = []
+    /// Whether the user is dragging out the region to read.
+    private(set) var isPickingScreenTextRegion = false
+    @ObservationIgnored private var screenTextReader: ScreenTextReader?
+    @ObservationIgnored private var screenTextRegionPicker: ScreenTextRegionPicker?
+    @ObservationIgnored private var screenTextTranslationTask: Task<Void, Never>?
+    /// Bumped whenever screen reading starts or stops, so queued work from an earlier
+    /// session never publishes or speaks into a later one.
+    @ObservationIgnored private var screenTextSessionGeneration = 0
+    @ObservationIgnored private var screenTextInterpreter: GeminiLiveTextInterpreter?
+    /// Words waiting for the end of a caption unit (Apple Translation path).
+    @ObservationIgnored private var screenTextUnit = ""
+    @ObservationIgnored private var screenTextLineIDs: [Int: UUID] = [:]
+    /// Gemini Live speech for screen text. Held turns are released in bursts, and the
+    /// interpreter never resends a turn, so this keeps all accepted speech.
+    @ObservationIgnored private var createdScreenTextAudioOutput: OpenAIRealtimeAudioOutput?
+    private var screenTextAudioOutput: OpenAIRealtimeAudioOutput {
+        if let createdScreenTextAudioOutput { return createdScreenTextAudioOutput }
+        let output = OpenAIRealtimeAudioOutput(maximumBacklogSeconds: nil)
+        output.setOutputDevice(uid: selectedSpeechOutputDeviceUID)
+        createdScreenTextAudioOutput = output
+        return output
+    }
+    /// Opt-in: read screen text through Gemini Live (translate and speak in one step).
+    /// Off until the user turns it on, even when a Gemini key is saved; screen text then
+    /// goes through Apple Translation and the selected voice.
+    var screenTextUsesGeminiLive = false {
+        didSet {
+            guard screenTextUsesGeminiLive != oldValue else { return }
+            if !screenTextUsesGeminiLive, screenTextInterpreter != nil {
+                stopScreenTextReading()
+            }
+            settingsDefaults.set(screenTextUsesGeminiLive, forKey: SettingsKey.screenTextUsesGeminiLive)
+        }
+    }
+    var screenTextGeminiVoice = GeminiLiveTextInterpreter.Configuration.defaultVoice {
+        didSet {
+            guard screenTextGeminiVoice != oldValue else { return }
+            settingsDefaults.set(screenTextGeminiVoice, forKey: SettingsKey.screenTextGeminiVoice)
+        }
+    }
+    var screenTextGeminiVoiceStyle = "" {
+        didSet {
+            guard screenTextGeminiVoiceStyle != oldValue else { return }
+            settingsDefaults.set(screenTextGeminiVoiceStyle, forKey: SettingsKey.screenTextGeminiVoiceStyle)
+        }
+    }
+    var screenTextMaximumPlaybackRate = GeminiLiveTextInterpreter.maxRate {
+        didSet {
+            let range = GeminiLiveTextInterpreter.maximumPlaybackRateRange
+            let rate = screenTextMaximumPlaybackRate.isFinite
+                ? min(max(screenTextMaximumPlaybackRate, range.lowerBound), range.upperBound)
+                : GeminiLiveTextInterpreter.maxRate
+            if screenTextMaximumPlaybackRate != rate {
+                screenTextMaximumPlaybackRate = rate
+            }
+            guard rate != oldValue else { return }
+            settingsDefaults.set(rate, forKey: SettingsKey.screenTextMaximumPlaybackRate)
+            screenTextInterpreter?.setMaximumPlaybackRate(rate)
+        }
+    }
+    private var screenTextAppleVoiceIDs: [String: String] = [:]
+    var screenTextAppleVoiceID: String {
+        get { screenTextAppleVoiceIDs[targetLanguage.id] ?? "" }
+        set {
+            screenTextAppleVoiceIDs[targetLanguage.id] = newValue.isEmpty ? nil : newValue
+            settingsDefaults.set(screenTextAppleVoiceIDs, forKey: SettingsKey.screenTextAppleVoiceIDs)
+        }
+    }
+    /// Read Screen Text reads only white or yellow text, skipping other text on screen.
+    var screenTextSubtitleColorsOnly = false {
+        didSet {
+            guard screenTextSubtitleColorsOnly != oldValue else { return }
+            settingsDefaults.set(screenTextSubtitleColorsOnly, forKey: SettingsKey.screenTextSubtitleColorsOnly)
+            screenTextReader?.subtitleColorsOnly = screenTextSubtitleColorsOnly
+        }
+    }
+    /// Whether Read Screen Text sends recognized text to Gemini Live: only after the
+    /// user opted in, and only with a Gemini key.
+    var screenTextReadsThroughGeminiLive: Bool { screenTextUsesGeminiLive && hasGeminiAPIKey }
     var speechSynthesisModel = SpeechSynthesisModel.appleSystem {
         didSet {
             guard speechSynthesisModel != oldValue else { return }
@@ -587,13 +757,36 @@ final class TranslationSessionStore {
             stopSpeaking()
         }
     }
+    private(set) var isOmniVoiceInstalled = OmniVoiceSynthesizer.isInstalled
+    private(set) var isOmniVoiceInstalling = false
+    private(set) var omniVoiceInstallationError: String?
+
+    func installOmniVoice() async {
+        guard !isOmniVoiceInstalling else { return }
+        isOmniVoiceInstalling = true
+        omniVoiceInstallationError = nil
+        defer { isOmniVoiceInstalling = false }
+        do {
+            try await omniVoiceSpeechOutput.install()
+            isOmniVoiceInstalled = true
+        } catch {
+            isOmniVoiceInstalled = false
+            omniVoiceInstallationError = error.localizedDescription
+        }
+    }
+
     var isDubbingEnabled = false {
         didSet {
+            if isMeetingMicLane, isDubbingEnabled {
+                isDubbingEnabled = false
+                return
+            }
             if !isApplyingVoiceOutputDefault {
                 rememberVoiceOutputPreference(isDubbingEnabled)
             }
             persistSelectedSettings()
             if isDubbingEnabled {
+                reconnectQwenForVoiceIfNeeded()
                 if isUsingProviderRealtimeTranslation {
                     openAIRealtimeAudioOutput.stop()
                 } else {
@@ -602,6 +795,8 @@ final class TranslationSessionStore {
             } else {
                 stopSpeaking()
                 dubbingSpeechProgress.reset()
+                appleDubbingProgressByLineID.removeAll()
+                appleDubbingLineOrder.removeAll()
             }
         }
     }
@@ -634,6 +829,17 @@ final class TranslationSessionStore {
             syncLiveOutputModeWithLanguagePair()
         }
     }
+    var usesAutomaticInputLanguage: Bool {
+        if isUsingCohere { return isCohereSourceAutoDetectionEnabled }
+        if isUsingQwenTranslation { return true }
+        if isUsingGrokSTT { return isGrokSourceAutoDetectionEnabled }
+        if isUsingNariSTT { return isNariSourceAutoDetectionEnabled }
+        return isUsingAppleSourceAutoDetection
+            || isUsingOpenAIRealtimeTranslation
+            || isUsingGeminiTranscriptionMode
+            || isUsingMetaScribe
+    }
+
     var sourceLanguageChoices: [LanguageOption] {
         isUsingCohere ? CohereLanguage.languageOptions : LanguageOption.supported
     }
@@ -1000,7 +1206,13 @@ final class TranslationSessionStore {
     }
 
     var hasOpenAIAPIKey = OpenAIAPIKeyStore.hasAPIKey()
-    var hasGeminiAPIKey = GeminiAPIKeyStore.hasAPIKey()
+    var hasGeminiAPIKey = GeminiAPIKeyStore.hasAPIKey() {
+        didSet {
+            if !hasGeminiAPIKey, screenTextInterpreter != nil {
+                stopScreenTextReading()
+            }
+        }
+    }
     var hasAzureSpeechAPIKey = AzureSpeechAPIKeyStore.hasAPIKey()
     var hasOpenRouterAPIKey = OpenRouterAPIKeyStore.hasAPIKey()
     var hasJevAPIKey = JevAPIKeyStore.hasAPIKey()
@@ -1166,6 +1378,13 @@ final class TranslationSessionStore {
     var maiVoiceName = "" {
         didSet { persistSelectedSettings(); stopSpeaking() }
     }
+    var geminiTTSVoiceName = GeminiSpeechOutput.defaultVoice {
+        didSet {
+            guard geminiTTSVoiceName != oldValue else { return }
+            persistSelectedSettings()
+            stopSpeaking()
+        }
+    }
     private(set) var availableMAIVoices: [String] = []
     private(set) var maiVoiceCatalogMessage: String?
 
@@ -1297,6 +1516,14 @@ final class TranslationSessionStore {
         }
     }
     private(set) var preferredGeminiModel = GeminiTranslationModel.gemini4LiveTranslate
+    var geminiCaptionPreviewEnabled = true {
+        didSet {
+            if !geminiCaptionPreviewEnabled { geminiCaptionPreview.reset() }
+            guard !isRestoringSelectedSettings, !screenshotDemoEnabled else { return }
+            settingsDefaults.set(geminiCaptionPreviewEnabled, forKey: SettingsKey.geminiCaptionPreviewEnabled)
+        }
+    }
+
     var geminiLiveVoiceName = "" {
         didSet {
             guard geminiLiveVoiceName != oldValue else { return }
@@ -1442,6 +1669,7 @@ final class TranslationSessionStore {
         didSet {
             persistSelectedSettings()
             guard !isTranscriptPersistenceEnabled else { return }
+            pendingScreenSaves.removeAll()
 
             transcriptCheckpointTask?.cancel()
             transcriptCheckpointTask = nil
@@ -1541,6 +1769,23 @@ final class TranslationSessionStore {
         didSet { persistSelectedSettings() }
     }
     var microphoneInputDevices = MicrophoneDeviceCatalog.availableInputDevices()
+    /// Speaker for translated speech. Changing it applies at once, even during capture.
+    var speechOutputDeviceID = SpeechOutputDevice.systemDefaultID {
+        didSet {
+            if let device = speechOutputDevices.first(where: { $0.id == speechOutputDeviceID }), device.isConnected {
+                speechOutputDeviceName = device.name
+            }
+            persistSelectedSettings()
+            refreshSpeechOutputDevices()
+        }
+    }
+    /// Name of the chosen speaker, kept to show it while it is disconnected.
+    private(set) var speechOutputDeviceName = ""
+    var speechOutputDevices: [SpeechOutputDevice] = []
+    var selectedSpeechOutputDevice: SpeechOutputDevice? {
+        speechOutputDevices.first { $0.id == speechOutputDeviceID }
+    }
+    @ObservationIgnored private var speechOutputDeviceListener: AudioObjectPropertyListenerBlock?
     var statusMessage = AppText.ready
     var captureStartFailureMessage: String?
     var captureStartRecoveryAction: CaptureStartRecoveryAction?
@@ -1555,6 +1800,7 @@ final class TranslationSessionStore {
         }
     }
     var lines: [CaptionLine] = []
+    @ObservationIgnored private var hasGeminiLiveCaptionStream = false
     var savedTranscripts: [SavedTranscript] = []
     @ObservationIgnored private var isTranscriptLibraryPresented = false
     @ObservationIgnored private var openedTranscriptDigests: [String: SHA256.Digest] = [:]
@@ -1577,6 +1823,16 @@ final class TranslationSessionStore {
 
     private let systemAudioCapture = SystemAudioCapture()
     private let microphoneAudioCapture = MicrophoneAudioCapture()
+    /// Meeting: a second pipeline, set up like this one, that transcribes the microphone
+    /// ("You") while this one transcribes Mac audio ("Others").
+    private(set) var meetingMicLane: TranslationSessionStore?
+    /// True on the microphone pipeline of a meeting: it never speaks or saves files itself.
+    @ObservationIgnored private(set) var isMeetingMicLane = false
+    private(set) var isWaitingForMeetingMic = false
+    @ObservationIgnored private var onMeetingMicStopped: (() -> Void)?
+    @ObservationIgnored private var restartMeetingMicOnResume = false
+    /// Called on the microphone pipeline of a meeting when it fails.
+    @ObservationIgnored private var onMeetingMicLaneFailure: ((String) -> Void)?
     @ObservationIgnored private var transcriber = LiveSpeechTranscriber()
     @ObservationIgnored private let floatingCaptionLayoutCache = FloatingCaptionLayoutCache()
     @ObservationIgnored private var openAITranscriber = OpenAIRealtimeTranscriber()
@@ -1591,9 +1847,13 @@ final class TranslationSessionStore {
     private let openAITranslator = OpenAITranslationService()
     private let foundationTranscriptPolisher = FoundationTranscriptPolisher()
     private let speechOutput = TranslatedSpeechOutput()
+    private(set) var replayLineID: UUID?
+    private(set) var isReplayQueued = false
+    @ObservationIgnored private var replayTask: Task<Void, Never>?
+    private let omniVoiceSpeechOutput = OmniVoiceSpeechOutput()
     private let geminiSpeechOutput = GeminiSpeechOutput()
     private let maiSpeechOutput = MAIVoiceSpeechOutput()
-    private let openAIRealtimeAudioOutput = OpenAIRealtimeAudioOutput()
+    private let openAIRealtimeAudioOutput = OpenAIRealtimeAudioOutput(adaptivePlayback: true)
     private let spellChecker = NSSpellChecker.shared
     private let spellDocumentTag = NSSpellChecker.uniqueSpellDocumentTag()
     private let modelAvailabilityProvider: ((LanguageOption, LanguageOption) async -> [String: ModelAvailability])?
@@ -1720,11 +1980,14 @@ final class TranslationSessionStore {
     private var appleRecognitionTranslationState = AppleRecognitionTranslationPolicy.State()
     private var appleSpeechSegmentIDByLineID: [UUID: String] = [:]
     @ObservationIgnored private var unfinishedAppleLineBySegment: [String: UUID] = [:]
+    /// 번역이 누락된 Apple 줄을 원문마다 한 번만 다시 요청해 무한 재시도를 막는다.
+    @ObservationIgnored private var recoveredAppleTranslationKeys: Set<String> = []
     private var appleSpeechRevisionByLineID: [UUID: Int] = [:]
     private var appleSmallPartialFlushTasksBySegmentID: [String: Task<Void, Never>] = [:]
     private var realtimeTranslationSourceText = ""
     private var realtimeTranslationOnlyText = ""
     private var geminiLiveInputTranscriptText = ""
+    let geminiCaptionPreview = GeminiCaptionPreview()
     private var geminiLiveOutputTranscriptText = ""
     private var metaActiveTurnID: Int32?
     private var metaTurnLineIDs: [Int32: UUID] = [:]
@@ -1900,6 +2163,10 @@ final class TranslationSessionStore {
             : transcriptsDirectoryURL
         self.transcriptCheckpointInterval = transcriptCheckpointInterval
         restoreSelectedSettings()
+        omniVoiceSpeechOutput.onFailure = { [weak self] error in
+            if case OmniVoiceError.modelMissing = error { self?.isOmniVoiceInstalled = false }
+            self?.statusMessage = error.localizedDescription
+        }
         geminiSpeechOutput.onFailure = { [weak self] in
             self?.statusMessage = AppText.geminiSpeechOutputFailed
         }
@@ -1907,6 +2174,8 @@ final class TranslationSessionStore {
             self?.statusMessage = error.localizedDescription
         }
         applyTranslatedVoiceVolume()
+        refreshSpeechOutputDevices()
+        observeSpeechOutputDeviceChanges()
         syncLiveOutputModeWithLanguagePair()
         systemAudioCapture.delegate = self
         microphoneAudioCapture.delegate = self
@@ -1976,6 +2245,7 @@ final class TranslationSessionStore {
 
     func start() {
         guard !isPreparingApplicationTermination else { return }
+        stopScreenTextReading()
         isPreviewingFloatingCaptions = false
         guard !isRunning, !isStarting, !capturePermissionSetup.isRequesting else { return }
         capturePermissionSetup.dismissPendingSetup()
@@ -2018,7 +2288,7 @@ final class TranslationSessionStore {
                     self.captureStopTask = nil
                 }
                 try validatePipelineStart(generation: generation, configuration: configuration)
-                if configuration.audioInputSource == .systemAudio {
+                if configuration.audioInputSource.capturesSystemAudio {
                     try systemAudioCapture.requestScreenRecordingAccess()
                 }
                 try validatePipelineStart(generation: generation, configuration: configuration)
@@ -2108,6 +2378,8 @@ final class TranslationSessionStore {
                 captureStartFailureMessage = nil
                 captureStartRecoveryAction = nil
                 statusMessage = AppText.listeningForSpeech(from: configuration.audioInputSource)
+                startMeetingMicLaneIfNeeded(for: configuration.audioInputSource)
+                reconnectQwenForVoiceIfNeeded()
                 PipelineDiagnostics.record(
                     "capture.running",
                     sessionID: diagnosticsSessionID,
@@ -2138,7 +2410,7 @@ final class TranslationSessionStore {
         generation: UInt64
     ) async throws {
         switch configuration.audioInputSource {
-        case .systemAudio:
+        case .systemAudio, .meeting:
             try await systemAudioCapture.start(
                 sampleRate: configuration.sampleRate,
                 generation: generation
@@ -2152,8 +2424,277 @@ final class TranslationSessionStore {
         }
     }
 
+    // MARK: - Screen text
+
+    func toggleScreenTextReading() {
+        if isReadingScreenText || isPickingScreenTextRegion {
+            stopScreenTextReading()
+        } else {
+            startScreenTextReading()
+        }
+    }
+
+    /// Keeps reading the text of the last screen region (or one the user drags out when
+    /// there is none on a connected screen): each new line is translated into the target
+    /// language and spoken.
+    func startScreenTextReading() {
+        startScreenTextReading(picksRegion: false)
+    }
+
+    /// Whether "Change Region" can be used now.
+    var canChangeScreenTextRegion: Bool {
+        !isPickingScreenTextRegion && (isReadingScreenText || (!isRunning && !isStarting))
+    }
+
+    /// Lets the user drag out a new region: reading switches to it without stopping speech,
+    /// or starts on it when not reading.
+    func changeScreenTextRegion() {
+        guard canChangeScreenTextRegion else { return }
+        guard isReadingScreenText else { return startScreenTextReading(picksRegion: true) }
+        pickScreenTextRegion { [weak self] region in
+            ScreenTextRegion.save(region)
+            self?.screenTextReader?.setRegion(region)
+        }
+    }
+
+    private func startScreenTextReading(picksRegion: Bool) {
+        guard !isReadingScreenText, !isPickingScreenTextRegion, !isRunning, !isStarting else { return }
+        guard systemAudioCapture.screenRecordingAccessOutcome() == .allowed else {
+            presentCaptureStartFailure(
+                CaptureError.screenRecordingNotGranted.localizedDescription,
+                recoveryAction: .privacy(.screenRecording)
+            )
+            return
+        }
+        dismissCaptureStartFailure()
+        if !picksRegion, let region = ScreenTextRegion.saved(),
+           ScreenTextRegion.isOnScreen(region, screens: NSScreen.screens.map(\.frame)) {
+            beginScreenTextReading(in: region)
+        } else {
+            pickScreenTextRegion { [weak self] region in self?.beginScreenTextReading(in: region) }
+        }
+    }
+
+    private func pickScreenTextRegion(then onPicked: @escaping (CGRect) -> Void) {
+        isPickingScreenTextRegion = true
+        let picker = ScreenTextRegionPicker()
+        picker.onPicked = { [weak self] region in
+            self?.screenTextRegionPicker = nil
+            self?.isPickingScreenTextRegion = false
+            onPicked(region)
+        }
+        picker.onCancel = { [weak self] in
+            self?.screenTextRegionPicker = nil
+            self?.isPickingScreenTextRegion = false
+        }
+        screenTextRegionPicker = picker
+        picker.begin()
+    }
+
+    func stopScreenTextReading() {
+        if isPickingScreenTextRegion {
+            screenTextRegionPicker?.end()
+            screenTextRegionPicker = nil
+            isPickingScreenTextRegion = false
+        }
+        guard isReadingScreenText else {
+            retryScreenSaves()
+            return
+        }
+        screenTextSessionGeneration &+= 1
+        screenTextReader?.stop()
+        screenTextReader = nil
+        // Cancelling the newest task cancels the whole chain it waits on.
+        screenTextTranslationTask?.cancel()
+        screenTextTranslationTask = nil
+        screenTextInterpreter?.stop()
+        screenTextInterpreter = nil
+        stopSpeaking()
+        isReadingScreenText = false
+        statusMessage = AppText.ready
+        if isTranscriptPersistenceEnabled {
+            // Read Screen translates independently of the audio session's output mode.
+            let files = visibleTranscriptFiles(content: savedTranscriptContentMode)
+            if !files.isEmpty { pendingScreenSaves.append(files) }
+            retryScreenSaves()
+        }
+    }
+
+    private func beginScreenTextReading(in region: CGRect) {
+        guard !isRunning, !isStarting else { return }
+        ScreenTextRegion.save(region)
+        let reader = ScreenTextReader(region: region, language: sourceLanguage)
+        reader.onRegionChanged = { region in ScreenTextRegion.save(region) }
+        reader.subtitleColorsOnly = screenTextSubtitleColorsOnly
+        reader.onText = { [weak self] text, endsUnit in self?.handleScreenText(text, endsUnit: endsUnit) }
+        reader.onFailure = { [weak self] error in
+            self?.stopScreenTextReading()
+            if ScreenTextReader.isPermissionDenial(error) {
+                self?.presentCaptureStartFailure(
+                    CaptureError.screenRecordingNotGranted.localizedDescription,
+                    recoveryAction: .privacy(.screenRecording)
+                )
+            } else {
+                self?.presentCaptureStartFailure(
+                    error.localizedDescription, recoveryAction: .retryScreenTextReading
+                )
+            }
+        }
+        screenTextReader = reader
+        startScreenTextSession()
+        reader.start()
+    }
+
+    /// Resets the captions and picks how screen text is translated and spoken.
+    private func startScreenTextSession(prewarm: Bool = true) {
+        meetingMicLane = nil
+        resetLiveSessionState(clearsVisibleLines: true)
+        stopSpeaking()
+        applyTranslatedVoiceVolume()
+        screenTextUnit = ""
+        screenTextLineIDs.removeAll()
+        screenTextSessionGeneration &+= 1
+        isReadingScreenText = true
+        statusMessage = AppText.readingScreenText
+        if screenTextReadsThroughGeminiLive {
+            let interpreter = GeminiLiveTextInterpreter(
+                configuration: .init(
+                    voice: screenTextGeminiVoice,
+                    voiceStyle: screenTextGeminiVoiceStyle,
+                    maximumPlaybackRate: screenTextMaximumPlaybackRate,
+                    sourceLanguage: sourceLanguage.title,
+                    targetLanguage: targetLanguage.title
+                ),
+                audio: screenTextAudioOutput
+            )
+            screenTextAudioOutput.setVolume(translatedVoiceVolume)
+            interpreter.allowsPlayback = { [weak self] in self?.replayLineID == nil }
+            interpreter.onTurnStarted = { [weak self] turn, text in
+                guard let self else { return }
+                screenTextLineIDs[turn] = appendScreenTextLine(text).id
+            }
+            interpreter.onTranscript = { [weak self] turn, translation in
+                guard let self, let id = screenTextLineIDs[turn] else { return }
+                showScreenTextTranslation(translation, lineID: id)
+            }
+            interpreter.onError = { [weak self] message in
+                guard let self, isReadingScreenText else { return }
+                statusMessage = message ?? AppText.readingScreenText
+            }
+            screenTextInterpreter = interpreter
+            if prewarm { interpreter.prepare() }
+        }
+    }
+
+    #if DEBUG
+    @ObservationIgnored var screenTextSpeechForTesting: ((String, LanguageOption, String) -> Void)?
+
+    /// Starts a screen-reading session without capturing the screen.
+    func beginScreenTextReadingForTesting() {
+        startScreenTextSession(prewarm: false)
+    }
+
+    func handleScreenTextForTesting(_ words: String, endsUnit: Bool) async {
+        handleScreenText(words, endsUnit: endsUnit)
+        await screenTextTranslationTask?.value
+    }
+
+    var isScreenTextUsingGeminiLiveForTesting: Bool { screenTextInterpreter != nil }
+    #endif
+
+    private func isCurrentScreenTextSession(_ generation: Int) -> Bool {
+        !Task.isCancelled && isReadingScreenText && generation == screenTextSessionGeneration
+    }
+
+    private func appendScreenTextLine(_ text: String) -> CaptionLine {
+        hasScreenTextCaptions = true
+        let line = CaptionLine(sourceText: text, translatedText: "", createdAt: Date(), isFinal: true)
+        lines.append(line)
+        if lines.count > 200 { lines.removeFirst(lines.count - 200) }
+        return line
+    }
+
+    private func showScreenTextTranslation(_ translation: String, lineID: UUID) {
+        guard isReadingScreenText, let index = lines.lastIndex(where: { $0.id == lineID }) else { return }
+        let line = lines[index]
+        lines[index] = CaptionLine(
+            id: line.id, sourceText: line.sourceText, translatedText: translation,
+            translatedSourceText: line.sourceText, createdAt: line.createdAt, isFinal: true,
+            revision: line.revision + 1
+        )
+    }
+
+    private func handleScreenText(_ words: String, endsUnit: Bool) {
+        guard isReadingScreenText else { return }
+        if let screenTextInterpreter {
+            // One caption card per unit Gemini receives (see onTurnStarted).
+            screenTextInterpreter.enqueue(words, endsUnit: endsUnit)
+            return
+        }
+        if !words.isEmpty { screenTextUnit = GeminiLiveTextInterpreter.joined(screenTextUnit, words) }
+        let wordCount = screenTextUnit.split(whereSeparator: \.isWhitespace).count
+        guard !screenTextUnit.isEmpty,
+              endsUnit || wordCount >= GeminiLiveTextInterpreter.maxUnitWords else { return }
+        let text = screenTextUnit
+        screenTextUnit = ""
+        let line = appendScreenTextLine(text)
+
+        let source = sourceLanguage
+        let target = targetLanguage
+        let model: IntelligenceModel = selectedModel == .appleOnDevice ? .appleOnDevice : .appleSystem
+        let options = appleTranslationOptions
+        let generation = screenTextSessionGeneration
+        // Chain lines so translations land and are spoken in screen order. Cancelling the
+        // newest task cancels the ones it waits on.
+        let previous = screenTextTranslationTask
+        screenTextTranslationTask = Task { @MainActor [weak self] in
+            await withTaskCancellationHandler {
+                await previous?.value
+            } onCancel: {
+                previous?.cancel()
+            }
+            guard let self, isCurrentScreenTextSession(generation) else { return }
+            let translated: String
+            if source.id == target.id {
+                translated = text
+            } else {
+                do {
+                    translated = try await translator.translate(
+                        text, source: source, target: target, model: model, options: options
+                    )
+                } catch {
+                    guard isCurrentScreenTextSession(generation) else { return }
+                    statusMessage = error.localizedDescription
+                    return
+                }
+                // Apple Translation hands back the source when it can't keep a protected
+                // term; report the unit as failed instead of speaking it as a translation.
+                if await translator.didKeepOriginalForProtectedTerms {
+                    guard isCurrentScreenTextSession(generation) else { return }
+                    didKeepOriginalForAppleProtectedTerms = true
+                    statusMessage = AppleTranslationCopy.termsFallback
+                    return
+                }
+            }
+            guard isCurrentScreenTextSession(generation) else { return }
+            showScreenTextTranslation(translated, lineID: line.id)
+            statusMessage = AppText.readingScreenText
+            // Screen OCR has its own cloud opt-in, independent of live audio TTS.
+            guard replayLineID == nil, !isMeetingMicLane else { return }
+            let voiceID = screenTextAppleVoiceIDs[target.id] ?? ""
+            #if DEBUG
+            if let screenTextSpeechForTesting {
+                screenTextSpeechForTesting(translated, target, voiceID)
+                return
+            }
+            #endif
+            speechOutput.speak(translated, language: target, voiceID: voiceID)
+        }
+    }
+
     func stop() {
-        guard isRunning || isStarting else { return }
+        guard isRunning || isStarting, !isWaitingForMeetingMic else { return }
+        meetingMicLane?.stop()
         if isUsingHyMT, isRunning {
             finishHyMTCapture()
             return
@@ -2340,7 +2881,24 @@ final class TranslationSessionStore {
         try await drainAzureTranslations()
     }
 
-    private func finishPipeline(statusOverride: String?) {
+    private func finishPipeline(statusOverride: String?, captureStopScheduled: Bool = false) {
+        guard !isWaitingForMeetingMic else { return }
+        meetingMicLane?.stop()
+        // Providers finish asynchronously. Keep both sets of captions until the
+        // microphone has committed its last turn, even if Mac audio drained first.
+        if let lane = meetingMicLane, lane.isRunning {
+            isWaitingForMeetingMic = true
+            transcriptCheckpointTask?.cancel()
+            audioSamplePipelineRegistry.clear()
+            if !isFinishingHyMT { scheduleCaptureStop() }
+            lane.onMeetingMicStopped = { [weak self] in
+                guard let self else { return }
+                isWaitingForMeetingMic = false
+                finishPipeline(statusOverride: statusOverride, captureStopScheduled: true)
+            }
+            return
+        }
+        restartMeetingMicOnResume = false
         let captureAlreadyStoppingForHyMT = isFinishingHyMT
         hyMTFinishTask?.cancel()
         hyMTFinishTask = nil
@@ -2391,7 +2949,10 @@ final class TranslationSessionStore {
             showToast(AppText.transcriptSavedToast)
         }
 
-        if !captureAlreadyStoppingForHyMT { scheduleCaptureStop() }
+        if !captureAlreadyStoppingForHyMT && !captureStopScheduled { scheduleCaptureStop() }
+        let notifyParent = onMeetingMicStopped
+        onMeetingMicStopped = nil
+        notifyParent?()
     }
 
     private func scheduleCaptureStop() {
@@ -2483,7 +3044,6 @@ final class TranslationSessionStore {
             metaTranscriptionModel: metaTranscriptionModel,
             qwenTranslationModel: qwenTranslationModel,
             qwenWorkspaceID: qwenWorkspaceID,
-            qwenAudioOutputEnabled: isUsingQwenTranslation && isDubbingEnabled,
             grokTranscriptionModel: grokTranscriptionModel,
             usesGrokSourceAutoDetection: isGrokSourceAutoDetectionEnabled,
             nariTranscriptionModel: nariTranscriptionModel,
@@ -2543,6 +3103,7 @@ final class TranslationSessionStore {
         }
         guard didEndLifecycle, isRunning || isStarting else { return }
 
+        onMeetingMicLaneFailure?(error.localizedDescription)
         finishPipeline(statusOverride: error.localizedDescription)
     }
 
@@ -2588,7 +3149,7 @@ final class TranslationSessionStore {
         if translationSessionWarmupGeneration == generation {
             cancelTranslationSessionWarmup()
         }
-        if configuration.audioInputSource == .systemAudio,
+        if configuration.audioInputSource.capturesSystemAudio,
            SystemAudioCapture.isUserStoppedError(error) {
             handleSystemAudioCaptureStoppedByUser(generation: generation)
             return
@@ -2789,6 +3350,7 @@ final class TranslationSessionStore {
         _ message: String,
         recoveryAction: CaptureStartRecoveryAction?
     ) {
+        onMeetingMicLaneFailure?(message)
         statusMessage = message
         captureStartFailureMessage = message
         captureStartRecoveryAction = recoveryAction
@@ -2796,8 +3358,17 @@ final class TranslationSessionStore {
 
     func pause() {
         guard captureControlState.canPause else { return }
+        geminiCaptionPreview.reset()
         captionTiming.pause()
         if coherePreviewPrefix != nil { discardCoherePreview() }
+        if let lane = meetingMicLane, lane.isStarting {
+            // Invalidate the start generation before a pending permission reply
+            // can publish the microphone pipeline during the pause.
+            restartMeetingMicOnResume = true
+            lane.stop()
+        } else {
+            meetingMicLane?.pause()
+        }
 
         if isUsingQwenTranslation {
             pauseQwenCapture()
@@ -2827,6 +3398,12 @@ final class TranslationSessionStore {
 
     func resume() {
         guard captureControlState.canResume else { return }
+        if restartMeetingMicOnResume {
+            restartMeetingMicOnResume = false
+            meetingMicLane?.start()
+        } else {
+            meetingMicLane?.resume()
+        }
         if isUsingQwenTranslation {
             resumeQwenCapture()
             return
@@ -2908,6 +3485,8 @@ final class TranslationSessionStore {
     }
 
     func prepareForTermination() {
+        meetingMicLane?.prepareForTermination()
+        stopScreenTextReading()
         if (isUsingHyMT || isUsingCohere), isRunning || isStarting {
             if isUsingHyMT {
                 freezeHyMTRecognition()
@@ -2937,7 +3516,7 @@ final class TranslationSessionStore {
 
     var capturePermissionSteps: [PrivacySettingsPane] {
         CapturePermissionSetup.steps(
-            usesMicrophone: audioInputSource == .microphone,
+            for: audioInputSource,
             usesAppleSpeech: usesAppleSpeechTranscriber(for: currentStartConfiguration())
         )
     }
@@ -2998,6 +3577,40 @@ final class TranslationSessionStore {
     var selectedMicrophoneDevice: MicrophoneInputDevice {
         microphoneInputDevices.first { $0.id == selectedMicrophoneInputDeviceID }
             ?? .systemDefault
+    }
+
+    private var selectedSpeechOutputDeviceUID: String? {
+        speechOutputDeviceID == SpeechOutputDevice.systemDefaultID ? nil : speechOutputDeviceID
+    }
+
+    /// Re-reads the connected speakers and re-applies the chosen one to every output.
+    /// A disconnected choice stays selected; the outputs play on the system default
+    /// until it reconnects.
+    func refreshSpeechOutputDevices() {
+        let devices = SpeechOutputDeviceCatalog.availableOutputDevices(
+            selectedID: speechOutputDeviceID, selectedName: speechOutputDeviceName
+        )
+        if devices != speechOutputDevices { speechOutputDevices = devices }
+        let uid = selectedSpeechOutputDeviceUID
+        speechOutput.setOutputDevice(uid: uid)
+        omniVoiceSpeechOutput.setOutputDevice(uid: uid)
+        geminiSpeechOutput.setOutputDevice(uid: uid)
+        maiSpeechOutput.setOutputDevice(uid: uid)
+        openAIRealtimeAudioOutput.setOutputDevice(uid: uid)
+        createdScreenTextAudioOutput?.setOutputDevice(uid: uid)
+    }
+
+    private func observeSpeechOutputDeviceChanges() {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.refreshSpeechOutputDevices() }
+        }
+        speechOutputDeviceListener = listener
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
     }
 
     func refreshMicrophoneInputDevices() {
@@ -3413,7 +4026,7 @@ final class TranslationSessionStore {
         if isTranscribeOnlyMode {
             selectedModel = .appleSystem
         }
-        if (isUsingNariSTT || isUsingGrokSTT || (isUsingCohere && !isCohereSourceAutoDetectionEnabled)), sourceLanguage == targetLanguage {
+        if !usesAutomaticInputLanguage, sourceLanguage == targetLanguage {
             updateLanguagePair(source: sourceLanguage, target: fallbackTargetLanguage(excluding: sourceLanguage, preferred: .korean))
         }
         if openAITranscriptionModel.isEnabled || openAITranslationModel.isEnabled {
@@ -3730,8 +4343,19 @@ final class TranslationSessionStore {
         PipelineDiagnostics.record("floating.activity", values: ["active": active ? 1 : 0])
     }
 
+    /// While Read Screen runs, a new line gets its translation a moment after it appears; the
+    /// floating captions keep showing the latest translated line meanwhile, so they don't blink
+    /// empty (an empty caption window also stops taking clicks, so it couldn't be dragged).
+    private var screenTextFloatingLine: CaptionLine? {
+        guard isReadingScreenText else { return nil }
+        return lines.last { !$0.translatedText.isEmpty } ?? lines.last
+    }
+
     var floatingSourceText: String {
         guard isFloatingCaptionPresentationActive else { return "" }
+        if let line = screenTextFloatingLine {
+            return floatingCaptionText(from: line.sourceText, usesPrimaryFont: floatingSourceUsesPrimaryFont)
+        }
         let displayText = floatingPresentedSourceText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !displayText.isEmpty {
             return floatingCaptionText(from: displayText, usesPrimaryFont: floatingSourceUsesPrimaryFont)
@@ -3747,6 +4371,9 @@ final class TranslationSessionStore {
 
     var floatingTranslationText: String {
         guard isFloatingCaptionPresentationActive else { return "" }
+        if let line = screenTextFloatingLine {
+            return line.translatedText.isEmpty ? "" : floatingCaptionText(from: line.translatedText)
+        }
         // 임시 번역은 플로팅 자막의 확정 이력과 유지 시간에 영향을 주지 않는다.
         if isUsingCohere, let line = lines.last, line.isTranslationPreview {
             return floatingCaptionText(from: line.translatedText)
@@ -3778,22 +4405,22 @@ final class TranslationSessionStore {
     }
 
     var hasTranscriptContent: Bool {
-        !lines.isEmpty
+        !lines.isEmpty || !(meetingMicLane?.lines.isEmpty ?? true)
     }
 
     var shouldShowTranscript: Bool {
-        isRunning || !lines.isEmpty
+        isRunning || hasTranscriptContent
     }
 
     var waitingForTranscriptMessage: String {
-        guard audioInputSource == .systemAudio, captureControlState.phase == .running else {
+        guard audioInputSource.capturesSystemAudio, captureControlState.phase == .running else {
             return AppText.waitingForTranscript
         }
         return audioStatusMessage(sampleCount: audioSampleCount, level: latestAudioLevel)
     }
 
     var shouldShowTranslationPane: Bool {
-        !isTranscribeOnlyMode
+        isReadingScreenText || hasScreenTextCaptions || !isTranscribeOnlyMode
     }
 
     var availableFloatingCaptionDisplayModes: [FloatingCaptionDisplayMode] {
@@ -4247,7 +4874,7 @@ final class TranslationSessionStore {
             qwenTranslator = QwenRealtimeTranslationService()
             configureQwenCallbacks(service: qwenTranslator, generation: generation)
             try await qwenTranslator.start(workspaceID: configuration.qwenWorkspaceID,
-                targetLanguage: configuration.targetLanguage, audioOutputEnabled: configuration.qwenAudioOutputEnabled,
+                targetLanguage: configuration.targetLanguage, audioOutputEnabled: isDubbingEnabled,
                 model: configuration.qwenTranslationModel)
         } else if configuration.nariTranscriptionModel.isEnabled {
             nariTranscriber = NariRealtimeTranscriber()
@@ -4842,6 +5469,7 @@ final class TranslationSessionStore {
     private func receiveQwenAudio(_ audio: Data, service: QwenRealtimeTranslationService?, generation: UInt64) {
         guard let service, service === qwenTranslator, isUsingQwenTranslation,
               pipelineLifecycle.acceptsSample(generation: generation), isRunning, !isPaused, isDubbingEnabled else { return }
+        guard replayLineID == nil else { return }
         openAIRealtimeAudioOutput.playPCM16Base64(audio.base64EncodedString(), sampleRate: 24_000)
     }
 
@@ -4900,6 +5528,16 @@ final class TranslationSessionStore {
         handleFatalPipelineError(error, generation: generation)
     }
 
+    private func reconnectQwenForVoiceIfNeeded() {
+        guard isUsingQwenTranslation, isDubbingEnabled, isRunning, !isPaused,
+              !isFinishingQwenTranslation, !isReconnectingQwenTranslation,
+              qwenTranslator.isStreamingTextOnly else { return }
+        // Reuse the ordered drain/reconnect so neither protocol loses its final
+        // response. The replacement socket negotiates the current preference.
+        pauseQwenCapture()
+        resumeQwenCapture()
+    }
+
     private func pauseQwenCapture() {
         audioSamplePipelineRegistry.clear()
         qwenTranslator.setPaused(true)
@@ -4939,7 +5577,7 @@ final class TranslationSessionStore {
                 try await service.start(
                     workspaceID: configuration.qwenWorkspaceID,
                     targetLanguage: configuration.targetLanguage,
-                    audioOutputEnabled: configuration.qwenAudioOutputEnabled,
+                    audioOutputEnabled: isDubbingEnabled,
                     model: configuration.qwenTranslationModel
                 )
                 guard !Task.isCancelled, service === qwenTranslator,
@@ -4957,6 +5595,7 @@ final class TranslationSessionStore {
                 isReconnectingQwenTranslation = false
                 isPaused = false
                 statusMessage = AppText.listeningForSpeech(from: audioInputSource)
+                reconnectQwenForVoiceIfNeeded()
             } catch is CancellationError {
             } catch {
                 receiveQwenError(error, service: service, generation: generation)
@@ -5163,6 +5802,7 @@ final class TranslationSessionStore {
         unfinishedAppleLineBySegment.removeAll()
         appleSpeechRevisionByLineID.removeAll()
         appleDubbingProgressByLineID.removeAll()
+        recoveredAppleTranslationKeys.removeAll()
         appleDubbingLineOrder.removeAll()
         cancelAppleSmallPartialFlushTasks()
         committedSourceText = ""
@@ -5202,10 +5842,13 @@ final class TranslationSessionStore {
         if !clearsVisibleLines {
             clearPendingTranslationPlaceholders(message: AppText.translationCancelled)
         }
-        qwenSourceTranscript = QwenCaptionTranscript()
-        qwenTranslationTranscript = QwenCaptionTranscript()
+        if clearsVisibleLines {
+            qwenSourceTranscript = QwenCaptionTranscript()
+            qwenTranslationTranscript = QwenCaptionTranscript()
+        }
         realtimeTranslationSourceText = ""
         realtimeTranslationOnlyText = ""
+        geminiCaptionPreview.reset()
         geminiLiveInputTranscriptText = ""
         geminiLiveOutputTranscriptText = ""
         metaActiveTurnID = nil
@@ -5398,6 +6041,7 @@ final class TranslationSessionStore {
         } else if geminiTranslationModel.isEnabled {
             preferredGeminiModel = geminiTranslationModel
         }
+        geminiCaptionPreviewEnabled = defaults.object(forKey: SettingsKey.geminiCaptionPreviewEnabled) as? Bool ?? true
         geminiLiveVoiceName = defaults.string(forKey: SettingsKey.geminiLiveVoiceName) ?? ""
         if let modelID = defaults.string(forKey: SettingsKey.metaTranscriptionModelID),
            let model = MetaTranscriptionModel(rawValue: modelID) {
@@ -5424,6 +6068,19 @@ final class TranslationSessionStore {
         appleTranslationQuality = defaults.string(forKey: SettingsKey.appleTranslationQuality)
             .flatMap(AppleTranslationQuality.init(rawValue:)) ?? .realtime
         appleFastCaptionsEnabled = defaults.bool(forKey: SettingsKey.appleFastCaptionsEnabled)
+        if defaults.object(forKey: SettingsKey.screenTextUsesGeminiLive) != nil {
+            screenTextUsesGeminiLive = defaults.bool(forKey: SettingsKey.screenTextUsesGeminiLive)
+        }
+        if let voice = defaults.string(forKey: SettingsKey.screenTextGeminiVoice),
+           GeminiTranslationModel.presetVoiceNames.contains(voice) {
+            screenTextGeminiVoice = voice
+        }
+        screenTextGeminiVoiceStyle = defaults.string(forKey: SettingsKey.screenTextGeminiVoiceStyle) ?? ""
+        if let rate = defaults.object(forKey: SettingsKey.screenTextMaximumPlaybackRate) as? NSNumber {
+            screenTextMaximumPlaybackRate = rate.floatValue
+        }
+        screenTextAppleVoiceIDs = defaults.dictionary(forKey: SettingsKey.screenTextAppleVoiceIDs) as? [String: String] ?? [:]
+        screenTextSubtitleColorsOnly = defaults.bool(forKey: SettingsKey.screenTextSubtitleColorsOnly)
         appleProtectedTermsText = String((defaults.string(forKey: SettingsKey.appleProtectedTermsText) ?? "").prefix(8_000))
         isJevSelectionEnabled = defaults.bool(forKey: SettingsKey.isJevSelectionEnabled)
         if defaults.object(forKey: SettingsKey.isTranscriptLintEnabled) != nil {
@@ -5509,11 +6166,16 @@ final class TranslationSessionStore {
         isAppleSourceAutoDetectionEnabled = isAppleSourceAutoDetectionAvailable
             && defaults.bool(forKey: SettingsKey.isAppleSourceAutoDetectionEnabled)
         refreshMicrophoneInputDevices()
+        if let deviceID = defaults.string(forKey: SettingsKey.speechOutputDeviceID) {
+            speechOutputDeviceName = defaults.string(forKey: SettingsKey.speechOutputDeviceName) ?? ""
+            speechOutputDeviceID = deviceID
+        }
         azureSpeechEndpoint = defaults.string(forKey: "azureSpeechEndpoint") ?? ""
         azureTranscriptionModel = defaults.string(forKey: "azureTranscriptionModel").flatMap(AzureTranscriptionModel.init(rawValue:)) ?? .transcribe2
         maiStreamingEndpoint = defaults.string(forKey: "maiStreamingEndpoint") ?? ""
         maiStreamingDeployment = defaults.string(forKey: "maiStreamingDeployment") ?? ""
         maiVoiceName = defaults.string(forKey: "maiVoiceName") ?? ""
+        geminiTTSVoiceName = defaults.string(forKey: "geminiTTSVoiceName") ?? GeminiSpeechOutput.defaultVoice
         let restoredHyMTMode = defaults.bool(forKey: "hyMTEnabled")
         let restoredCohereMode = defaults.bool(forKey: SettingsKey.cohereEnabled)
         cohereTranscribeModel = defaults.string(forKey: SettingsKey.cohereTranscribeModel)
@@ -5648,6 +6310,7 @@ final class TranslationSessionStore {
         defaults.set(maiStreamingEndpoint, forKey: "maiStreamingEndpoint")
         defaults.set(maiStreamingDeployment, forKey: "maiStreamingDeployment")
         defaults.set(maiVoiceName, forKey: "maiVoiceName")
+        defaults.set(geminiTTSVoiceName, forKey: "geminiTTSVoiceName")
         defaults.set(metaTranscriptionModel.id, forKey: SettingsKey.metaTranscriptionModelID)
         defaults.set(qwenTranslationModel.rawValue, forKey: "qwenTranslationModelID")
         defaults.set((qwenTranslationModel.isEnabled ? qwenTranslationModel : preferredQwenModel).rawValue,
@@ -5691,6 +6354,8 @@ final class TranslationSessionStore {
         defaults.set(sessionDurationMode.id, forKey: SettingsKey.sessionDurationMode)
         defaults.set(audioInputSource.id, forKey: SettingsKey.audioInputSource)
         defaults.set(selectedMicrophoneInputDeviceID, forKey: SettingsKey.selectedMicrophoneInputDeviceID)
+        defaults.set(speechOutputDeviceID, forKey: SettingsKey.speechOutputDeviceID)
+        defaults.set(speechOutputDeviceName, forKey: SettingsKey.speechOutputDeviceName)
         defaults.set(isAppleSourceAutoDetectionEnabled, forKey: SettingsKey.isAppleSourceAutoDetectionEnabled)
     }
 
@@ -5920,17 +6585,19 @@ final class TranslationSessionStore {
         clearsStagedText: Bool,
         reloadsLibrary: Bool
     ) -> Bool {
-        guard isTranscriptPersistenceEnabled else { return false }
+        // Screen captions already follow their own stop-time save policy.
+        guard isTranscriptPersistenceEnabled, !hasScreenTextCaptions else { return false }
 
-        let currentSourceText = usesAppleCaptionRollover && lines.count > 1
-            ? appleSavedSourceTranscriptText
+        let savesFromCaptionLines = hasGeminiLiveCaptionStream || (usesAppleCaptionRollover && lines.count > 1)
+        let currentSourceText = savesFromCaptionLines
+            ? savedSourceTranscriptFromLines
             : visibleTranscript().trimmingCharacters(in: .whitespacesAndNewlines)
-        if !currentSourceText.isEmpty {
+        if !currentSourceText.isEmpty || hasGeminiLiveCaptionStream {
             activeAutosaveSourceText = currentSourceText
         }
-        if usesAppleCaptionRollover && lines.count > 1 {
-            let translatedText = appleSavedTranslatedTranscriptText
-            if !translatedText.isEmpty {
+        if savesFromCaptionLines {
+            let translatedText = savedTranslationTranscriptFromLines
+            if !translatedText.isEmpty || hasGeminiLiveCaptionStream {
                 activeAutosaveTranslatedText = translatedText
             }
         }
@@ -5960,6 +6627,11 @@ final class TranslationSessionStore {
             activeAutosaveTranslatedText = qwenTranslationTranscript.completed
         }
 
+        if let meeting = meetingTranscriptTexts() {
+            activeAutosaveSourceText = meeting.source
+            activeAutosaveTranslatedText = meeting.translated
+        }
+
         return persistStagedTranscriptSave(clearsStagedText: clearsStagedText, reloadsLibrary: reloadsLibrary)
     }
 
@@ -5975,7 +6647,8 @@ final class TranslationSessionStore {
         let savedFiles = savedTranscriptFiles(
             sourceText: sourceText,
             translatedText: activeAutosaveTranslatedText,
-            baseFileName: baseFileName
+            baseFileName: baseFileName,
+            content: effectiveSavedTranscriptContentMode
         )
 
         for savedFile in savedFiles {
@@ -5995,15 +6668,25 @@ final class TranslationSessionStore {
         return true
     }
 
-    private var appleSavedSourceTranscriptText: String {
-        lines
+    private var savedSourceTranscriptFromLines: String {
+        if hasGeminiLiveCaptionStream {
+            return lines.lazy.map(\.sourceText)
+                .filter { $0 != AppText.geminiLiveTranslationSource }
+                .joined()
+        }
+        return lines
             .map { $0.sourceText.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .joined(separator: "\n\n")
     }
 
-    private var appleSavedTranslatedTranscriptText: String {
-        lines
+    private var savedTranslationTranscriptFromLines: String {
+        if hasGeminiLiveCaptionStream {
+            return lines.lazy.map(\.translatedText)
+                .filter { $0 != AppText.translating && $0 != AppText.translationCancelled }
+                .joined()
+        }
+        return lines
             .map { $0.translatedText.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && $0 != AppText.translating }
             .joined(separator: "\n\n")
@@ -6012,12 +6695,13 @@ final class TranslationSessionStore {
     private func savedTranscriptFiles(
         sourceText: String,
         translatedText: String,
-        baseFileName: String
+        baseFileName: String,
+        content: SavedTranscriptContentMode
     ) -> [(fileName: String, text: String)] {
         let sourceText = sourceText.trimmingCharacters(in: .whitespacesAndNewlines)
         let translatedText = translatedText.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        switch effectiveSavedTranscriptContentMode {
+        switch content {
         case .original:
             return [(baseFileName, sourceText)]
         case .translation:
@@ -6032,6 +6716,91 @@ final class TranslationSessionStore {
                 )
             }
             return files
+        }
+    }
+
+    /// Whether the captions on screen can be saved now (not while capture is running, which
+    /// saves through its own autosave).
+    var canSaveVisibleTranscript: Bool {
+        hasTranscriptContent && !isRunning && !isStarting
+    }
+
+    /// Whether the captions on screen can be cleared now: not during capture or Read Screen.
+    var canClearVisibleTranscript: Bool {
+        canSaveVisibleTranscript && !isReadingScreenText && !isPickingScreenTextRegion
+    }
+
+    /// Clears the captions on screen so the next session starts empty. Saved transcripts stay.
+    func clearVisibleTranscript() {
+        guard canClearVisibleTranscript else { return }
+        retryScreenSaves()
+        meetingMicLane = nil
+        resetLiveSessionState(clearsVisibleLines: true)
+    }
+
+    /// Saves the captions on screen to the transcript library: the original and, when there
+    /// is one, the translation as a second file, whatever the saved-content setting is.
+    @discardableResult
+    func saveVisibleTranscript() -> Bool {
+        writeVisibleTranscript(visibleTranscriptFiles(content: .originalAndTranslation))
+    }
+
+    private func visibleTranscriptFiles(content: SavedTranscriptContentMode) -> [TranscriptFile] {
+        let meeting = meetingTranscriptTexts()
+        let sourceText = (meeting?.source ?? savedSourceTranscriptFromLines).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !sourceText.isEmpty else { return [] }
+        let translatedText = (meeting?.translated ?? savedTranslationTranscriptFromLines).trimmingCharacters(in: .whitespacesAndNewlines)
+        // A translation-only screen save must not expose source text in either
+        // the file name or the contents if translation has not arrived yet.
+        let title = content == .translation ? translatedText : sourceText
+        guard !title.isEmpty else { return [] }
+        return savedTranscriptFiles(
+            sourceText: sourceText,
+            translatedText: translatedText,
+            baseFileName: makeTranscriptFileName(for: title, date: Date()),
+            content: translatedText.isEmpty ? .original : content
+        )
+    }
+
+    private func retryScreenSaves() {
+        guard !pendingScreenSaves.isEmpty else { return }
+        pendingScreenSaves = pendingScreenSaves.filter { !writeVisibleTranscript($0) }
+    }
+
+    private func writeVisibleTranscript(_ files: [TranscriptFile]) -> Bool {
+        guard !files.isEmpty else { return false }
+        do {
+            try ensureTranscriptDirectoryExists()
+            try Self.writeNewTranscriptFiles(files, in: transcriptsDirectoryURL)
+        } catch {
+            statusMessage = AppText.saveLibraryFailed(error.localizedDescription)
+            return false
+        }
+        loadSavedTranscripts()
+        showToast(AppText.transcriptSavedToast)
+        return true
+    }
+
+    /// Stage the whole export before publishing any part. Never replace a file
+    /// created by another save while this one was pending.
+    static func writeNewTranscriptFiles(_ files: [(fileName: String, text: String)], in directory: URL) throws {
+        let manager = FileManager.default
+        let stage = directory.appendingPathComponent(".save-" + UUID().uuidString, isDirectory: true)
+        try manager.createDirectory(at: stage, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: stage) }
+        for file in files {
+            try file.text.write(to: stage.appendingPathComponent(file.fileName), atomically: true, encoding: .utf8)
+        }
+        var published: [URL] = []
+        do {
+            for file in files {
+                let destination = directory.appendingPathComponent(file.fileName)
+                try manager.moveItem(at: stage.appendingPathComponent(file.fileName), to: destination)
+                published.append(destination)
+            }
+        } catch {
+            for destination in published { try? manager.removeItem(at: destination) }
+            throw error
         }
     }
 
@@ -6137,7 +6906,8 @@ final class TranslationSessionStore {
             legacyTranscriptVariantFileName(fileName, suffix: "original"),
             legacyTranscriptVariantFileName(fileName, suffix: "translation")
         ]
-        return fileNames.contains { FileManager.default.fileExists(atPath: transcriptURL(fileName: $0).path) }
+        return pendingScreenSaves.contains { files in files.contains { fileNames.contains($0.fileName) } }
+            || fileNames.contains { FileManager.default.fileExists(atPath: transcriptURL(fileName: $0).path) }
     }
 
     private func shortFileTitle(from sourceText: String) -> String {
@@ -8006,9 +8776,9 @@ final class TranslationSessionStore {
         }
     }
 
-    private func updateGeminiLiveInputTranscript(_ text: String) {
+    private func updateGeminiLiveInputTranscript(_ text: String, languageCode: String?) {
         guard isRunning, !isPaused else { return }
-        guard isUsingGeminiTranslation else { return }
+        guard isUsingGeminiTranslation, !text.isEmpty else { return }
         guard !geminiLiveInputTranscriptText.isEmpty
             || text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted) != nil else { return }
 
@@ -8016,12 +8786,16 @@ final class TranslationSessionStore {
             current: geminiLiveInputTranscriptText,
             next: text
         )
+        if geminiCaptionPreviewEnabled, !isMeetingMicLane {
+            geminiCaptionPreview.receive(geminiLiveInputTranscriptText, languageCode: languageCode,
+                                         source: sourceLanguage, target: targetLanguage)
+        }
         refreshGeminiLiveCaptionLine()
     }
 
     private func updateGeminiLiveOutputTranscript(_ text: String) {
         guard isRunning, !isPaused else { return }
-        guard isUsingGeminiTranslation else { return }
+        guard isUsingGeminiTranslation, !text.isEmpty else { return }
         guard !geminiLiveOutputTranscriptText.isEmpty
             || text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted) != nil else { return }
 
@@ -8538,12 +9312,19 @@ final class TranslationSessionStore {
         if !inputText.isEmpty { captionTiming.markSource() }
         if !outputText.isEmpty { captionTiming.markTranslation() }
 
+        hasGeminiLiveCaptionStream = true
         lastRecognizedText = inputText.isEmpty ? outputText : inputText
         lastRecognitionAt = Date()
         transcriptCleanupTask?.cancel()
 
-        let sourceText = inputText.isEmpty ? AppText.geminiLiveTranslationSource : inputText
-        let translatedText = outputText.isEmpty ? AppText.translating : outputText
+        let isFinal = max(inputText.utf8.count, outputText.utf8.count) >= Self.geminiLiveCaptionRolloverByteCount
+        let presentationSource = inputText.isEmpty ? AppText.geminiLiveTranslationSource : inputText
+        let sourceText = inputText.isEmpty
+            ? (isFinal ? "" : presentationSource)
+            : geminiLiveInputTranscriptText
+        let translatedText = outputText.isEmpty
+            ? (isFinal ? "" : AppText.translating)
+            : geminiLiveOutputTranscriptText
 
         if let currentLineID,
            let index = lineIndex(for: currentLineID) {
@@ -8554,7 +9335,7 @@ final class TranslationSessionStore {
                 translatedText: translatedText,
                 translatedSourceText: sourceText,
                 createdAt: existingLine.createdAt,
-                isFinal: false,
+                isFinal: isFinal,
                 revision: existingLine.revision + 1,
                 usesLongSessionDisplay: usesLongSessionMode,
                 reusingDisplayFrom: existingLine
@@ -8566,7 +9347,7 @@ final class TranslationSessionStore {
                 translatedText: translatedText,
                 translatedSourceText: sourceText,
                 createdAt: Date(),
-                isFinal: false,
+                isFinal: isFinal,
                 revision: 1,
                 usesLongSessionDisplay: usesLongSessionMode
             )
@@ -8580,8 +9361,13 @@ final class TranslationSessionStore {
             presentFloatingSourceText(inputText, identity: floatingIdentity(for: currentLineID))
         }
         if !outputText.isEmpty {
-            updateFloatingTranslationPresentation(outputText, sourceText: sourceText, identity: floatingIdentity(for: currentLineID))
-            speakTranslatedDeltaIfNeeded(outputText)
+            updateFloatingTranslationPresentation(outputText, sourceText: presentationSource, identity: floatingIdentity(for: currentLineID))
+        }
+        if isFinal {
+            currentLineID = nil
+            geminiCaptionPreview.reset()
+            if !inputText.isEmpty { geminiLiveInputTranscriptText = "" }
+            if !outputText.isEmpty { geminiLiveOutputTranscriptText = "" }
         }
     }
 
@@ -8971,6 +9757,7 @@ final class TranslationSessionStore {
                 activeTranslationRequest = nil
                 translationTask = nil
                 translationDriverID = nil
+                requeueMissedAppleTranslationsIfIdle()
                 startTranslationDriverIfNeeded()
             }
         }
@@ -9064,6 +9851,36 @@ final class TranslationSessionStore {
             }
             translationOperationTask = nil
             activeTranslationRequest = nil
+        }
+    }
+
+    /// 다음 구간의 요청에 밀려 취소·폐기된 이전 Apple 줄은 다시 번역 요청이 오지 않아
+    /// "번역 중" 상태로 남고 읽어주기도 건너뛴다. 대기열이 비면 최근 줄을 한 번씩 다시 요청한다.
+    private func requeueMissedAppleTranslationsIfIdle() {
+        guard isRunning, !isPaused, !isTranscribeOnlyMode,
+              activeTranslationRequest == nil, latestTranslationRequest == nil,
+              orderedTranslationRequests.isEmpty else { return }
+        for line in lines.suffix(8) {
+            guard line.id != currentLineID,
+                  let segmentID = appleSpeechSegmentIDByLineID[line.id],
+                  line.translatedSourceText != line.sourceText,
+                  !unavailableTranslationLineIDs.contains(line.id)
+            else { continue }
+            let key = "\(line.id.uuidString)|\(line.sourceText)"
+            guard recoveredAppleTranslationKeys.insert(key).inserted else { continue }
+            let identity = AppleTranslationRequestIdentity(
+                lineID: line.id, sourceText: line.sourceText, segmentID: segmentID,
+                revision: appleSpeechRevisionByLineID[line.id] ?? 0, isFinal: true
+            )
+            requestTranslation(
+                for: line, source: sourceLanguageByLineID[line.id] ?? sourceLanguage,
+                target: targetLanguage, preservesOrdering: true, bypassesDebounce: true,
+                force: true, appleIdentity: identity
+            )
+        }
+        if recoveredAppleTranslationKeys.count > 64 {
+            let recent = Set(lines.suffix(8).map { "\($0.id.uuidString)|\($0.sourceText)" })
+            recoveredAppleTranslationKeys.formIntersection(recent)
         }
     }
 
@@ -9809,13 +10626,55 @@ final class TranslationSessionStore {
         (isUsingAppleSourceAutoDetection ? recognizedLanguage : sourceLanguage, targetLanguage)
     }
 
+    // Keep transcription running during manual playback. Incoming live audio is
+    // skipped so playback can resume at the current point instead of falling behind.
+    private var hasPendingSpeech: Bool {
+        speechOutput.hasPendingAudio || omniVoiceSpeechOutput.hasPendingAudio
+            || geminiSpeechOutput.hasPendingAudio || maiSpeechOutput.hasPendingAudio
+            || openAIRealtimeAudioOutput.hasPendingAudio || createdScreenTextAudioOutput?.hasPendingAudio == true
+    }
+
+    func toggleReplay(_ line: CaptionLine) {
+        let cancelling = replayLineID == line.id
+        cancelReplay()
+        guard !cancelling, let text = line.replayText(isRunning: isRunning) else { return }
+        let language = targetLanguage
+        replayLineID = line.id
+        isReplayQueued = hasPendingSpeech
+        replayTask = Task { @MainActor [weak self] in
+            while self?.hasPendingSpeech == true {
+                do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            }
+            guard !Task.isCancelled, let self else { return }
+            isReplayQueued = false
+            speechOutput.speak(text, language: language)
+            while speechOutput.hasPendingAudio {
+                do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            }
+            replayLineID = nil
+            replayTask = nil
+        }
+    }
+
+    private func cancelReplay() {
+        guard replayLineID != nil else { return }
+        replayTask?.cancel()
+        replayTask = nil
+        if !isReplayQueued { speechOutput.stop() }
+        replayLineID = nil
+        isReplayQueued = false
+    }
+
     private func speak(_ text: String) {
-        guard !text.isEmpty else { return }
+        guard replayLineID == nil else { return }
+        guard !text.isEmpty, !isMeetingMicLane else { return }
         switch speechSynthesisModel {
         case .appleSystem:
             speechOutput.speak(text, language: targetLanguage)
+        case .omniVoice:
+            omniVoiceSpeechOutput.speak(text, language: targetLanguage)
         case .gemini38Flash, .gemini38FlashLite:
-            geminiSpeechOutput.speak(text, model: speechSynthesisModel)
+            geminiSpeechOutput.speak(text, model: speechSynthesisModel, voice: geminiTTSVoiceName)
         case .maiVoice21, .maiVoice21Flash:
             maiSpeechOutput.speak(text, model: speechSynthesisModel, language: targetLanguage, voiceName: maiVoiceName)
         }
@@ -9869,14 +10728,26 @@ final class TranslationSessionStore {
     }
 
     private func primeDubbingBaselineToCurrentTranslation() {
+        let lastLine = lines.last
+        let translatedText = lastLine?.isTranslationPreview == true ? "" : (lastLine?.translatedText ?? "")
         dubbingSpeechProgress.prime(
-            with: lines.last?.isTranslationPreview == true ? "" : (lines.last?.translatedText ?? ""),
+            with: translatedText,
             languageID: targetLanguage.id
         )
+        if let lastLine {
+            var progress = appleDubbingProgressByLineID[lastLine.id] ?? DubbingSpeechProgress()
+            progress.prime(with: translatedText, languageID: targetLanguage.id)
+            appleDubbingProgressByLineID[lastLine.id] = progress
+            if !appleDubbingLineOrder.contains(lastLine.id) {
+                appleDubbingLineOrder.append(lastLine.id)
+            }
+        }
     }
 
     private func stopSpeaking() {
+        cancelReplay()
         speechOutput.stop()
+        omniVoiceSpeechOutput.stop()
         geminiSpeechOutput.stop()
         maiSpeechOutput.stop()
         openAIRealtimeAudioOutput.stop()
@@ -9884,9 +10755,11 @@ final class TranslationSessionStore {
 
     private func applyTranslatedVoiceVolume() {
         speechOutput.setVolume(translatedVoiceVolume)
+        omniVoiceSpeechOutput.setVolume(translatedVoiceVolume)
         geminiSpeechOutput.setVolume(translatedVoiceVolume)
         maiSpeechOutput.setVolume(translatedVoiceVolume)
         openAIRealtimeAudioOutput.setVolume(translatedVoiceVolume)
+        createdScreenTextAudioOutput?.setVolume(translatedVoiceVolume)
     }
 
     private static func clampedVolume(_ volume: Double, minimum: Double = 0) -> Double {
@@ -10002,8 +10875,11 @@ final class TranslationSessionStore {
     }
 
     private func removeAllLines() {
+        hasScreenTextCaptions = false
+        cancelReplay()
         unfinishedAppleLineBySegment.removeAll()
         lines.removeAll()
+        hasGeminiLiveCaptionStream = false
         lineIndexByID.removeAll()
     }
 
@@ -10015,6 +10891,19 @@ final class TranslationSessionStore {
     }
 
 #if DEBUG
+    func attachMeetingLaneForTesting(_ lane: TranslationSessionStore) {
+        meetingMicLane = lane
+    }
+
+    func setQwenServiceForTesting(_ service: QwenRealtimeTranslationService) {
+        qwenTranslator = service
+    }
+
+    func deliverGeminiTurnForTesting(source: String, translation: String) {
+        updateGeminiLiveInputTranscript(source, languageCode: nil)
+        updateGeminiLiveOutputTranscript(translation)
+    }
+
     func stopHyMTFromSystemMenuForTesting(generation: UInt64) {
         handleSystemAudioCaptureStoppedByUser(generation: generation)
     }
@@ -10081,7 +10970,11 @@ final class TranslationSessionStore {
         handleSystemAudioCaptureStoppedByUser(generation: generation)
     }
 
-    func beginPermissionSuspendedStartForTesting() -> UInt64? {
+    enum SuspendedStartValidation { case valid, cancelled, failed }
+
+    func beginPermissionSuspendedStartForTesting(
+        onValidation: @escaping @MainActor (SuspendedStartValidation) -> Void = { _ in }
+    ) -> UInt64? {
         guard !isRunning, !isStarting else { return nil }
 
         invalidateCaptureStartAttempt()
@@ -10092,7 +10985,11 @@ final class TranslationSessionStore {
         statusMessage = AppText.checkingSpeechPermission
         captureStartTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            defer { self.completeCaptureStartAttempt(generation: generation) }
+            var outcome = SuspendedStartValidation.failed
+            defer {
+                self.completeCaptureStartAttempt(generation: generation)
+                onValidation(outcome)
+            }
             do {
                 await withCheckedContinuation { continuation in
                     self.permissionSuspendedStartContinuations[generation] = continuation
@@ -10102,7 +10999,9 @@ final class TranslationSessionStore {
                     generation: generation,
                     configuration: configuration
                 )
+                outcome = .valid
             } catch let error as CancellationError {
+                outcome = .cancelled
                 await self.handleCancelledCaptureStart(
                     generation: generation,
                     error: error
@@ -10239,6 +11138,130 @@ final class TranslationSessionStore {
     }
 
 #endif
+}
+
+// MARK: - Meeting
+
+extension TranslationSessionStore {
+    private static let meetingMicLaneSuiteName = "AirTranslate.MeetingMicLane"
+
+    /// Lines to show: in a meeting, both pipelines' turns in time order, labeled by speaker.
+    var displayLines: [CaptionLine] {
+        guard let lane = meetingMicLane else { return lines }
+        return MeetingTranscript.merge(
+            lane.lines.map { $0.labeled(.me) },
+            lines.map { $0.labeled(.others) }
+        ) { $0.createdAt }
+    }
+
+    /// Builds the microphone pipeline for a meeting, mirroring this session's engine and
+    /// already-verified readiness state so it can start immediately without re-checking local assets.
+    func makeMeetingMicLane(for source: AudioInputSource) -> TranslationSessionStore? {
+        guard source == .meeting, !isMeetingMicLane,
+              let defaults = UserDefaults(suiteName: Self.meetingMicLaneSuiteName)
+        else { return nil }
+        persistSelectedSettings()
+        defaults.removePersistentDomain(forName: Self.meetingMicLaneSuiteName)
+        for key in SettingsKey.all {
+            if let value = settingsDefaults.object(forKey: key) { defaults.set(value, forKey: key) }
+        }
+        defaults.set(AudioInputSource.microphone.rawValue, forKey: SettingsKey.audioInputSource)
+        defaults.set(false, forKey: SettingsKey.isTranscriptPersistenceEnabled)
+
+        let lane = TranslationSessionStore(
+            modelAvailabilityProvider: modelAvailabilityProvider,
+            modelAssetDownloader: modelAssetDownloader,
+            translationSessionPreparer: translationSessionPreparer,
+            settingsDefaults: defaults,
+            transcriptsDirectoryURL: transcriptsDirectoryOverride
+        )
+        lane.isMeetingMicLane = true
+        lane.isDubbingEnabled = false
+        lane.isTranscriptPersistenceEnabled = false
+        lane.modelAvailabilityTask?.cancel()
+        lane.modelAvailabilityTask = nil
+        lane.modelAvailabilityByModelID = modelAvailabilityByModelID
+        lane.hyMTModelTask?.cancel()
+        lane.hyMTModelTask = nil
+        lane.isHyMTModelChecking = false
+        lane.isHyMTModelInstalled = isHyMTModelInstalled
+        if isUsingCohere, lane.cohereTranscribeModel == cohereTranscribeModel {
+            lane.cohereModelTask?.cancel()
+            lane.cohereModelTask = nil
+            lane.isCohereModelChecking = false
+            lane.isCohereModelInstalled = isCohereModelInstalled
+        }
+        lane.hasOpenAIAPIKey = hasOpenAIAPIKey
+        lane.hasGeminiAPIKey = hasGeminiAPIKey
+        lane.hasMetaAPIKey = hasMetaAPIKey
+        lane.hasAzureSpeechAPIKey = hasAzureSpeechAPIKey
+        lane.hasNariAPIKey = hasNariAPIKey
+        lane.hasGrokAPIKey = hasGrokAPIKey
+        lane.hasQwenAPIKey = hasQwenAPIKey
+        lane.hasJevAPIKey = hasJevAPIKey
+        lane.onMeetingMicLaneFailure = { [weak self] message in
+            self?.showToast(AppText.meetingMicrophoneFailed(message))
+        }
+        return lane
+    }
+
+    /// Starts the microphone pipeline of a meeting, set up like this one but on the microphone.
+    private func startMeetingMicLaneIfNeeded(for source: AudioInputSource) {
+        meetingMicLane?.stop()
+        meetingMicLane = nil
+        guard let lane = makeMeetingMicLane(for: source) else { return }
+        meetingMicLane = lane
+        lane.start()
+    }
+
+    /// The meeting transcript, "[time] Speaker: text" per turn, and its translation
+    /// (empty when not translating). Nil when not in a meeting.
+    func meetingTranscriptTexts() -> (source: String, translated: String)? {
+        guard let lane = meetingMicLane else { return nil }
+        let turns = MeetingTranscript.merge(
+            lane.meetingExportLines.map { $0.labeled(.me) },
+            meetingExportLines.map { $0.labeled(.others) }
+        ) { $0.createdAt }
+        let placeholders: Set<String> = [AppText.geminiLiveTranslationSource]
+        let source = MeetingTranscript.text(from: turns.compactMap { line in
+            guard !placeholders.contains(line.sourceText) else { return nil }
+            return MeetingTranscriptEntry(
+                speaker: meetingSpeakerName(for: line),
+                createdAt: line.createdAt,
+                text: line.sourceText
+            )
+        })
+        guard !isTranscribeOnlyMode, !lane.isTranscribeOnlyMode else { return (source, "") }
+        let skipped: Set<String> = [AppText.translating, AppText.translationCancelled]
+        let translated = MeetingTranscript.text(from: turns.compactMap { line in
+            let isGeminiStream = line.meetingRole == .me ? lane.hasGeminiLiveCaptionStream : hasGeminiLiveCaptionStream
+            guard line.isFinal || isGeminiStream, !line.isTranslationPreview,
+                  !skipped.contains(line.translatedText) else { return nil }
+            return MeetingTranscriptEntry(
+                speaker: meetingSpeakerName(for: line),
+                createdAt: line.createdAt,
+                text: line.translatedText
+            )
+        })
+        return (source, translated)
+    }
+
+    private var meetingExportLines: [CaptionLine] {
+        guard let line = lines.last,
+              !qwenSourceTranscript.completed.isEmpty || !qwenSourceTranscript.partial.isEmpty
+                || !qwenTranslationTranscript.completed.isEmpty || !qwenTranslationTranscript.partial.isEmpty
+        else { return lines }
+        // Qwen has one cumulative row per lane. Each side commits independently.
+        return [CaptionLine(id: line.id, sourceText: qwenSourceTranscript.completed,
+                            translatedText: qwenTranslationTranscript.completed,
+                            createdAt: line.createdAt, isFinal: true)]
+    }
+
+    private func meetingSpeakerName(for line: CaptionLine) -> String {
+        let role = (line.meetingRole ?? .others).title
+        guard let label = line.speakerLabel, !label.isEmpty else { return role }
+        return "\(role) · \(AppText.speakerLabel(label))"
+    }
 }
 
 extension TranslationSessionStore: SystemAudioCaptureDelegate {
@@ -10482,6 +11505,7 @@ extension TranslationSessionStore: LiveSpeechTranscriberDelegate {
                   isRunning,
                   !isPaused,
                   isDubbingEnabled,
+                  replayLineID == nil,
                   openAITranslationModel.usesRealtimeAudioTranslation
             else {
                 return
@@ -10508,7 +11532,7 @@ extension TranslationSessionStore: GeminiLiveTranslationServiceDelegate {
     nonisolated func geminiLiveTranslationService(
         _ service: GeminiLiveTranslationService,
         didReceiveInputTranscript text: String,
-        languageCode _: String?,
+        languageCode: String?,
         isFinal: Bool
     ) {
         Task { @MainActor in
@@ -10518,7 +11542,7 @@ extension TranslationSessionStore: GeminiLiveTranslationServiceDelegate {
             if isUsingGeminiTranscriptionMode {
                 updateGeminiLiveTranscription(text, isFinal: isFinal)
             } else {
-                updateGeminiLiveInputTranscript(text)
+                updateGeminiLiveInputTranscript(text, languageCode: languageCode)
             }
         }
     }
@@ -10546,6 +11570,7 @@ extension TranslationSessionStore: GeminiLiveTranslationServiceDelegate {
                   isRunning,
                   !isPaused,
                   isDubbingEnabled,
+                  replayLineID == nil,
                   isUsingGeminiTranslation
             else {
                 return

@@ -74,13 +74,14 @@ struct GeminiLiveTranslationServiceTests {
 
         #expect(detection["startOfSpeechSensitivity"] as? String == "START_SENSITIVITY_HIGH")
         #expect(detection["endOfSpeechSensitivity"] as? String == "END_SENSITIVITY_HIGH")
-        #expect(detection["silenceDurationMs"] as? Int == 250)
+        #expect(try #require(detection["silenceDurationMs"] as? Int) <= 150)
         #expect(detection["prefixPaddingMs"] as? Int == 120)
         #expect(setup["model"] as? String == "models/gemini-4-live-translate")
         let generationConfig = try #require(setup["generationConfig"] as? [String: Any])
         #expect(generationConfig["responseModalities"] as? [String] == ["AUDIO"])
         #expect(generationConfig["speechConfig"] == nil)
-        #expect(generationConfig["translationConfig"] != nil)
+        let translation = try #require(generationConfig["translationConfig"] as? [String: Any])
+        #expect(translation["echoTargetLanguage"] as? Bool == false)
         #expect(setup["outputAudioTranscription"] != nil)
     }
 

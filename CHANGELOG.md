@@ -4,6 +4,27 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## Unreleased
+
+### Added
+
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > Read Screen Text and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+- **Read Screen Text** lets you pick a region of the screen, such as video subtitles. AirTranslate reads new text in that region with macOS OCR, translates it with Apple Translation and speaks it with the selected voice. To use Gemini Live instead, turn on **Speak Screen Text with Gemini Live** in **Settings > Read Screen Text** and save a Gemini key. AirTranslate then sends recognized text from the region and the surrounding caption context to Google. It is off by default, even when a Gemini key is saved. Start it from the console button, **Capture > Read Screen Text** (⇧⌘O), or the menu bar panel tile.
+- Read Screen Text remembers its region and starts on it next time. **Change Region** picks a new one without stopping speech. While reading, drag the outline's handle to move it, or its edges to resize it.
+- The global shortcut ⌥⌘O starts and stops Read Screen Text from any app by default. Change, clear or reset it in **Settings > Read Screen Text**. It needs no Accessibility permission.
+- **Save Transcript** and **Clear** buttons on the caption board. Save writes the original and the translation as two files in Saved Transcripts. Clear empties the board; saved transcripts are kept.
+- **Settings > Output > Speaker** chooses where translated speech plays: System Default or any connected output device. The choice is remembered. If the speaker is disconnected, it stays selected and speech plays on the system default until it reconnects. You can change it during capture.
+
+### Fixed
+
+- Read Screen Text no longer reads the same text again when a dense region changes slightly, scrolls, or briefly goes blank.
+- Read Screen Text commits text only once two reads in a row agree (a blank read in between does not count), so misreads of moving or blurred captions, which change from frame to frame, are no longer spoken as new lines.
+- Read Screen Text no longer repeats a caption whose end or a contraction is misread from read to read, or that was first misread and then read correctly.
+- Once Read Screen Text has read normal-case dialogue, it skips short all-caps text such as game HUD prompts and weapon names.
+- Read Screen Text ignores on-screen numbers and symbols such as game HUDs and timestamps.
+- Read Screen Text no longer reads a caption twice when OCR glues or splits words at punctuation (for example "shut.the" vs "shut the").
+- Segmented controls in Settings (Output Mode, Session Length) no longer overflow outside their card at narrow Settings widths.
+
 ## 1.27.4 - 2026-12-12
 
 ### Fixed
@@ -142,6 +163,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 
 ### Added
 
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+
 - Local latency trace diagnostics (`AIRTRANSLATE_LATENCY_TRACE=1`) emit opaque `session_id` and `line_id` UUIDs across caption presentation and translation stages on a serial `.utility` write queue without recording transcript text, and `script/summarize_latency_trace.py` computes `first_source_to_translation_ms` for matched `(session_id, line_id)` pairs.
 - Added generation-guarded next-utterance audio prefetching for Gemini TTS and MAI Voice speech synthesis.
 
@@ -164,6 +187,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 
 ### Added
 
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+
 - Apple Mode has a **Quality First / Fast Captions** switch in the main window. During capture, a selection applies to the next capture. Fast Captions uses a shorter recognition context and realtime translation for earlier drafts, with a possible accuracy trade-off.
 - **Set Up Permissions** checks the requirements for the selected input and engine. It skips permissions that are already allowed and helps resume setup after a visit to macOS System Settings.
 
@@ -179,6 +204,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 
 ### Added
 
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+
 - The bottom-left corner of the main window shows the installed version and flags a new stable release. Open the version menu to check again, read the release notes, or download the official DMG. AirTranslate verifies the download against GitHub’s SHA-256 digest before opening it for installation in Finder.
 
 ## 1.18.1 - 2026-11-22
@@ -190,6 +217,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 ## 1.18.0 - 2026-11-22
 
 ### Added
+
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
 
 - Optional local Hy-MT2 1.8B translation: download verified Q4_K_M weights (1.13 GB) in Settings > General, then translate Apple Speech captions on this Mac without an API key or a translation server. Includes download progress/cancellation, model removal, and a local text translation check. Existing defaults are preserved.
 - Optional local translation terminology and recent caption context. Acronym terms normalize matching phonetic spellings in translation input while preserving the recognized original; deterministic decoding reduces variation in repeated short translations.
@@ -215,6 +244,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 
 ### Added
 
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+
 - Settings > General adds optional EmbeddingGemma 2 file transcription using the independent public reader v2 reproduction. It runs locally on Apple Silicon with macOS 27 or later, supports English audio files up to 60 minutes / 2 GB, and works separately from live captions. It does not restore punctuation or capitalization, translate audio, or identify speakers.
 - A frozen audio encoder produces time-based representations; a trained reader compares them with English word embeddings and blank, then CTC decoding produces the transcript. The original experiment's code and reader weights are not public, so this option uses separately released models and does not promise the original "one hour in about 13 seconds" result.
 - Models and supporting data download from Hugging Face only after choosing Download models (about 935 MB). Files use a pinned revision with size and SHA-256 checks. At least 2 GiB of free space is required for installation; first model loading and local compilation can take additional time and space. Audio and transcript results are never uploaded by this option, and no API key is needed.
@@ -228,6 +259,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 ## 1.16.0 - 2026-10-04
 
 ### Added
+
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
 
 - Floating-only mode starts or resumes capture and minimizes the main window only after capture is running. Menu-bar and app-menu controls provide start/stop and pause/resume. Startup failures keep the main controls available.
 - Previous-caption history shows one prior block for up to eight seconds and two lines, with Reduce Motion support.
@@ -256,6 +289,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 
 ### Added
 
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+
 - Optional MAI-Transcribe-2-Streaming transcription through Microsoft Foundry, with intermediate source captions and Apple translation of finalized text. Configure the resource endpoint, resource key, and deployment name in API Keys.
 - MAI-Voice-2.1 and MAI-Voice-2.1-Flash translated speech through OpenRouter, with a separate Keychain entry and voices matched to the target language. Korean is supported; Japanese is currently absent from the provider's voice catalog.
 
@@ -282,6 +317,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 
 ### Added
 
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+
 - The bottom-right mode control now opens a provider and model picker so the active provider's model can be changed directly from the main workspace.
 - The main picker exposes model choices for Apple, OpenAI, Gemini, Qwen, and Nari, including Qwen Audio 3.1, Gemini Live and TTS, and Nari GA options where applicable.
 
@@ -293,6 +330,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 ## 1.13.0 - 2026-09-24
 
 ### Added
+
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
 
 - Translated speech output can now use Google Gemini 3.8 Flash TTS or Gemini 3.8 Flash-Lite TTS as user-selectable alternatives to the default Apple system voice.
 
@@ -310,6 +349,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 
 ### Added
 
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+
 - Qwen LiveTranslate can use `qwen-audio-3.1-realtime-plus` as an alternate realtime model while preserving the existing Qwen3.8 default and saved model choice.
 - Settings > General includes Qwen Audio 3.1 ASR Flash Filetrans for asynchronous transcription from a user-provided public HTTPS audio URL. QwenCloud fetches that URL; local audio-file uploads are not supported by this workflow.
 
@@ -322,6 +363,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 ## 1.11.0 - 2026-09-20
 
 ### Added
+
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
 
 - Qwen LiveTranslate uses `qwen3.8-livetranslate-flash-realtime` for microphone or Mac-audio translation with a Singapore workspace API key and workspace ID. Keys stay in a dedicated macOS Keychain item; selected audio goes directly to Alibaba Cloud Singapore.
 - Qwen returns original transcripts and translated captions with automatic source-language detection. Speech output is optional, starts off, and has an independent saved preference.
@@ -341,6 +384,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 ## 1.10.0 - 2026-09-18
 
 ### Added
+
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
 
 - Optional Grok STT uses SpaceXAI (xAI) Grok Voice Transcribe 2.0 for microphone or Mac-audio transcription.
 - API Keys includes a dedicated SpaceXAI (xAI) entry; keys are stored separately in macOS Keychain and audio goes directly to xAI only when Grok capture starts.
@@ -367,6 +412,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 
 ### Added
 
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+
 - Added precise #RRGGBB color-code input with keyboard Apply for caption text and background colors.
 
 - Added a resizable floating caption window that can be adjusted in both width and height.
@@ -378,6 +425,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 ## 1.9.0 - 2026-09-16
 
 ### Added
+
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
 
 - Added optional Nari STT with Qwen3-ASR realtime transcription. It sends microphone or Mac audio to Nari only after the user selects Nari STT and configures a Nari API key, then uses the existing Apple Translation workflow when translation output is enabled.
 - Added Nari model selection for the current GA STT IDs `qwen3-asr-fast` and `qwen3-asr`. Model availability, limits, and paid-credit requirements follow Nari's current provider documentation and account state.
@@ -401,6 +450,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 
 ### Added
 
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+
 - Azure MAI is available as a preview transcription engine. It sends 5-second audio segments to Azure Speech MAI-Transcribe-2 only after the user configures an Azure Speech endpoint and API key, then uses Apple Translation for captions.
 - Focused Apple caption pipeline tests now cover audio-segment metadata, repeated final utterances, stale recognition rejection, bounded partial translation requests, and Stage rewrite presentation.
 
@@ -419,6 +470,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 
 ### Added
 
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+
 - Caption Stability (Responsive / Balanced / Steady) and Caption Alignment (Center / Left) controls in Settings and the menu bar for the floating caption window.
 
 ### Changed
@@ -432,6 +485,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 ## 1.7.0 - 2026-09-02
 
 ### Added
+
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
 
 - Meta Scribe mode powered by Muse Voice Transcribe adds realtime transcription, speaker labels, and 25-language code-switching before AirTranslate's existing translation layer.
 
@@ -468,6 +523,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 
 ### Added
 
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+
 - Added optional Gemini 3.5 Transcribe Live for source-only captions with automatic spoken-language detection. It remains opt-in and requires a user-provided Gemini API key.
 
 ### Changed
@@ -482,6 +539,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 ## 1.5.1 - 2026-08-09
 
 ### Added
+
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
 
 - Added per-permission rows with available status or System Settings verification guidance, focused settings actions and refresh, translation-asset progress/error/retry states, and app version/build details.
 
@@ -502,6 +561,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 ## 1.5.0 - 2026-08-02
 
 ### Added
+
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
 
 - Added the optional `gpt-live-transcribe` GPT Transcription mode for source-language captions. It requires a user-provided OpenAI API key; Apple Mode remains the default local-first path.
 - Added focused regression coverage for GPT transcription selection and restore behavior, session configuration locking, permission cancellation, external capture stops, and speech-input backpressure.
@@ -542,6 +603,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 
 ### Added
 
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+
 - Added 30-second in-session transcript checkpoints that update the same files without stopping capture.
 - Added native macOS capture shortcuts for start/stop and pause/resume.
 - Added focused regression coverage for long sessions, realtime transcript tails, provider retries, floating-window placement, and translated-speech backlog behavior.
@@ -564,6 +627,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 ## 1.3.6 - 2026-06-13
 
 ### Added
+
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
 
 - Added Gemini 3.5 Live Translate mode for direct live audio translation with input and output transcripts.
 - Added Gemini API key storage and missing-key guidance alongside the existing OpenAI key workflow.
@@ -612,6 +677,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 
 ### Added
 
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+
 - Added a clearer Transcribe Only output mode that hides the translation pane and keeps the live workspace focused on the original transcript.
 
 ### Changed
@@ -652,6 +719,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 
 ### Added
 
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+
 - Added input support for built-in, Bluetooth, and AirPods microphones.
 - Added source-language auto-detection for Apple basic mode when the input stream makes source language inference possible.
 
@@ -680,6 +749,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 
 ### Added
 
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+
 - Added optional OpenAI Realtime transcription and translation modes for GPT-powered captions.
 - Added a realtime translation-only model path with optional translated audio playback.
 - Added macOS Keychain storage for user-provided OpenAI API keys.
@@ -706,6 +777,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 
 ### Added
 
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+
 - Added a centered live audio waveform meter that reacts to captured system-audio decibel levels while capture is running.
 - Added visible hover, pressed, active, and short click-confirmation feedback to the header transport controls.
 
@@ -719,6 +792,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 
 ### Added
 
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
+
 - Added a saved transcript content selector for original, original plus translation, or translation-only output.
 - Added a confirmation-protected delete-all action for saved transcript files.
 
@@ -730,6 +805,8 @@ Users on 1.27.1 or earlier need to install this release manually once.
 ## 2026-05-09 - Transcript Control and Stability
 
 ### Added
+
+- Read Screen Text option "Only Read White or Yellow Subtitles" (Settings > General and the Read Screen menu) skips text in other colors moving through the region. OCR then reads only the white or yellow pixels, so moving backgrounds cannot confuse it.
 
 - Added a settings control for the silence interval that starts a new transcript paragraph.
 - The paragraph break interval keeps the previous default of 5 seconds and can now be adjusted from 1 to 15 seconds in 0.5 second steps.

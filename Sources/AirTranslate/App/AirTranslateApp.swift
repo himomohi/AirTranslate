@@ -19,6 +19,10 @@ struct AirTranslateApp: App {
                 .tint(AirTranslateDesign.Palette.accent)
                 .background(MenuBarPanelInstaller(session: session, controller: menuBarPanelController))
         }
+        .defaultSize(
+            width: AirTranslateDesign.mainWindowDefaultWidth,
+            height: AirTranslateDesign.mainWindowDefaultHeight
+        )
         .commands {
             CommandGroup(after: .appInfo) {
                 Button(AppUpdateCopy.checkForUpdatesMenuItem) {
@@ -74,6 +78,25 @@ private struct CaptureCommands: Commands {
             }
             .keyboardShortcut(.space, modifiers: [.command, .shift])
             .disabled(!session.captureControlState.canTogglePause)
+
+            Divider()
+
+            Button(session.isReadingScreenText || session.isPickingScreenTextRegion
+                ? AppText.stopReadingScreenText : AppText.readScreenText) {
+                session.toggleScreenTextReading()
+            }
+            .keyboardShortcut("o", modifiers: [.command, .shift])
+            .disabled(!session.isReadingScreenText && (session.isRunning || session.isStarting))
+
+            Button(AppText.changeScreenTextRegion) {
+                session.changeScreenTextRegion()
+            }
+            .disabled(!session.canChangeScreenTextRegion)
+
+            Toggle(AppText.screenTextUsesGeminiLive, isOn: $session.screenTextUsesGeminiLive)
+                .disabled(session.isReadingScreenText || !session.hasGeminiAPIKey)
+
+            Toggle(AppText.screenTextSubtitleColorsOnly, isOn: $session.screenTextSubtitleColorsOnly)
         }
     }
 }
@@ -89,6 +112,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
+        ReadScreenShortcut.shared.start { [weak self] in
+            self?.session.toggleScreenTextReading()
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import AirTranslate
 
@@ -125,5 +126,53 @@ struct SessionConfigurationUIStateTests {
                 isOtherwiseAvailable: false
             )
         )
+    }
+
+    @Test
+    func mainWindowSizingAndConsoleBarCompactBreakpointsPreventOverlap() {
+        #expect(AirTranslateDesign.mainWindowMinimumWidth >= ConsoleBarLayout.standardCompactThreshold)
+        #expect(AirTranslateDesign.mainWindowDefaultWidth >= AirTranslateDesign.mainWindowMinimumWidth)
+        #expect(AirTranslateDesign.mainWindowDefaultHeight >= AirTranslateDesign.mainWindowMinimumHeight)
+        #expect(AirTranslateDesign.consoleBarMaximumWidth >= AirTranslateDesign.mainWindowDefaultWidth)
+
+        #expect(!ConsoleBarLayout.isCompact(width: AirTranslateDesign.mainWindowMinimumWidth, usesMicrophone: false))
+        #expect(ConsoleBarLayout.isCompact(width: ConsoleBarLayout.standardCompactThreshold - 1, usesMicrophone: false))
+        #expect(ConsoleBarLayout.isCompact(width: AirTranslateDesign.mainWindowDefaultWidth, usesMicrophone: true))
+        #expect(!ConsoleBarLayout.isCompact(width: ConsoleBarLayout.microphoneCompactThreshold, usesMicrophone: true))
+    }
+
+    @Test
+    @MainActor
+    func voiceOutputAndVolumeCanBeAdjustedWhileSessionIsActive() throws {
+        let suiteName = "SessionConfigurationUIStateTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(suiteName)
+        let session = TranslationSessionStore(
+            modelAvailabilityProvider: { _, _ in [:] },
+            settingsDefaults: defaults,
+            transcriptsDirectoryURL: directory
+        )
+        defer {
+            session.finishQwenPipelineForTesting()
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        session.useQwenTranslationMode()
+        session.isDubbingEnabled = true
+        session.translatedVoiceVolume = 0.8
+
+        let active = session.activateLiveCallbackPipelineForTesting()
+        #expect(session.isRunning)
+
+        session.isDubbingEnabled = false
+        #expect(!session.isDubbingEnabled)
+        session.isDubbingEnabled = true
+        #expect(session.isDubbingEnabled)
+
+        session.translatedVoiceVolume = 0.35
+        #expect(session.translatedVoiceVolume == 0.35)
+
+        _ = active
     }
 }

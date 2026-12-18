@@ -495,6 +495,34 @@ struct QwenRealtimeTranslationServiceTests {
         #expect(await results.translation.map(\.value) == ["first", "new"])
     }
 
+    @Test @MainActor func enablingVoiceDrainsTextOnlySocketAndNegotiatesAudio() async throws {
+        let old = QwenSocketStub()
+        let fresh = QwenSocketStub()
+        let pool = QwenSocketPool([old, fresh])
+        let service = QwenRealtimeTranslationService(keyProvider: { "test-only" }, connectionFactory: { _ in pool.next() })
+        let name = "QwenVoice.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        let session = TranslationSessionStore(modelAvailabilityProvider: { _, _ in [:] }, settingsDefaults: defaults)
+        defer {
+            session.finishQwenPipelineForTesting()
+            defaults.removePersistentDomain(forName: name)
+        }
+        session.useQwenTranslationMode()
+        session.qwenWorkspaceID = "ws-test"
+        session.targetLanguage = .korean
+        try await service.start(workspaceID: "ws-test", targetLanguage: .korean, audioOutputEnabled: false)
+        _ = session.activateLiveCallbackPipelineForTesting()
+        session.setQwenServiceForTesting(service)
+        session.isDubbingEnabled = true
+        for _ in 0..<200 where session.isReconnectingQwenTranslation {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(old.isClosed)
+        #expect(!session.isPaused && session.isRunning)
+        let update = try #require(fresh.messages.first?["session"] as? [String: Any])
+        #expect(update["output_modalities"] as? [String] == ["text", "audio"])
+    }
+
     private func makeService(_ socket: QwenSocketStub, timeout: Duration = .seconds(2)) -> QwenRealtimeTranslationService {
         QwenRealtimeTranslationService(keyProvider: { "test-only" }, connectionFactory: { _ in socket }, setupTimeout: timeout, finishTimeout: timeout)
     }

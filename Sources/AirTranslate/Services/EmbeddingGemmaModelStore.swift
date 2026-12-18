@@ -47,6 +47,7 @@ actor EmbeddingGemmaModelStore {
     private let files: [EmbeddingGemmaModelFile]
     private let client: any EmbeddingGemmaModelDownloadClient
     private let availableCapacity: @Sendable (URL) throws -> Int64
+    private let request: @Sendable (String) throws -> URLRequest
     private var isInstalling = false
 
     init(
@@ -58,12 +59,14 @@ actor EmbeddingGemmaModelStore {
             if let available = values.volumeAvailableCapacityForImportantUsage { return available }
             let attributes = try FileManager.default.attributesOfFileSystem(forPath: location.path)
             return (attributes[.systemFreeSize] as? NSNumber)?.int64Value ?? 0
-        }
+        },
+        request: @escaping @Sendable (String) throws -> URLRequest = { try EmbeddingGemmaModelStore.downloadRequest(for: $0) }
     ) {
         self.directory = directory
         self.files = manifest
         self.client = client
         self.availableCapacity = availableCapacity
+        self.request = request
     }
 
     func installedDirectory() async throws -> URL? {
@@ -122,7 +125,7 @@ actor EmbeddingGemmaModelStore {
             let destination = try Self.fileURL(for: file.relativePath, inside: staging)
             try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             let base = completed
-            let request = try Self.downloadRequest(for: file.relativePath)
+            let request = try request(file.relativePath)
             try await client.download(request, to: destination, expectedByteCount: file.byteCount) { received in
                 progress(min(0.99, Double(base + max(0, min(received, file.byteCount))) / Double(total)))
             }
@@ -183,7 +186,11 @@ actor EmbeddingGemmaModelStore {
         return components.reduce(root) { $0.appendingPathComponent(String($1)) }
     }
 
-    nonisolated static func downloadRequest(for relativePath: String) throws -> URLRequest {
+    nonisolated static func downloadRequest(
+        for relativePath: String,
+        repository: String = EmbeddingGemmaModelStore.repository,
+        revision: String = EmbeddingGemmaModelStore.revision
+    ) throws -> URLRequest {
         let base = URL(string: "https://huggingface.co/\(repository)/resolve/\(revision)")!
         let url = try fileURL(for: relativePath, inside: base)
         var request = URLRequest(url: url)

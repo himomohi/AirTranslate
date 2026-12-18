@@ -38,7 +38,7 @@ private struct CaptionTranscriptFeed: View {
     }
 
     private var latestLineKey: LatestLineKey? {
-        session.lines.last.map { LatestLineKey(id: $0.id, revision: $0.revision) }
+        session.displayLines.last.map { LatestLineKey(id: $0.id, revision: $0.revision) }
     }
 
     private var tracksLineFrames: Bool {
@@ -68,16 +68,12 @@ private struct CaptionTranscriptFeed: View {
         return AppText.noCaptionsDescription
     }
 
-    private var visibleRange: Range<Int> {
-        session.captionHistorySize.range(count: session.lines.count, pinned: viewportState.pinnedPage)
-    }
-
     private func showPage(_ page: Range<Int>) {
         longSessionAutoScrollTask?.cancel()
         longSessionAutoScrollTask = nil
         restorationAnchor = nil
         viewportState.returnToLatest()
-        let latest = session.captionHistorySize.range(count: session.lines.count, pinned: nil)
+        let latest = session.captionHistorySize.range(count: session.displayLines.count, pinned: nil)
         if page != latest {
             viewportState.pinnedPage = page
         }
@@ -86,7 +82,8 @@ private struct CaptionTranscriptFeed: View {
 
     @ViewBuilder
     private var pageContent: some View {
-        let range = visibleRange
+        let lines = session.displayLines
+        let range = session.captionHistorySize.range(count: lines.count, pinned: viewportState.pinnedPage)
         if range.lowerBound > 0 {
             Button {
                 showPage(session.captionHistorySize.earlier(than: range))
@@ -97,15 +94,17 @@ private struct CaptionTranscriptFeed: View {
             .accessibilityIdentifier("earlierCaptions")
             .frame(maxWidth: .infinity)
         }
-        if session.shouldShowTranscript && session.lines.isEmpty {
+        if session.shouldShowTranscript && lines.isEmpty {
             WaitingForTranscriptBanner(session: session)
         }
-        ForEach(session.lines[range]) { line in
+        ForEach(lines[range]) { line in
             CaptionLineView(
                 line: line,
+                session: session,
                 sessionID: session.diagnosticsSessionID,
                 showsTranslationPane: session.shouldShowTranslationPane,
-                isLive: session.isRunning && line.id == session.lines.last?.id && !line.isFinal
+                isLive: session.isRunning && !line.isFinal
+                    && (line.meetingRole != nil || line.id == lines.last?.id)
             )
             .equatable()
             .id(line.id)
@@ -121,9 +120,9 @@ private struct CaptionTranscriptFeed: View {
             }
             .transition(.opacity)
         }
-        if range.upperBound < session.lines.count {
+        if range.upperBound < lines.count {
             Button {
-                showPage(session.captionHistorySize.newer(than: range, count: session.lines.count))
+                showPage(session.captionHistorySize.newer(than: range, count: lines.count))
             } label: {
                 Label(CaptionHistorySize.next, systemImage: "chevron.down")
             }
@@ -213,8 +212,34 @@ private struct CaptionTranscriptFeed: View {
                         scrollToLatestRevision()
                     }
                 }
+                .overlay(alignment: .topTrailing) {
+                    if session.canSaveVisibleTranscript {
+                        HStack(spacing: AirTranslateDesign.Spacing.xs) {
+                            Button {
+                                session.saveVisibleTranscript()
+                            } label: {
+                                Label(AppText.saveTranscriptNow, systemImage: "square.and.arrow.down")
+                            }
+                            .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
+                            .help(AppText.saveTranscriptNowHelp)
+
+                            if session.canClearVisibleTranscript {
+                                Button {
+                                    session.clearVisibleTranscript()
+                                } label: {
+                                    Label(AppText.clearTranscriptNow, systemImage: "trash")
+                                }
+                                .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
+                                .help(AppText.clearTranscriptNowHelp)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .padding(AirTranslateDesign.Spacing.sm)
+                    }
+                }
                 .overlay(alignment: .bottomTrailing) {
-                    if !session.lines.isEmpty, viewportState.pinnedPage != nil || !viewportState.followState.isFollowingLatest {
+                    if session.hasTranscriptContent, viewportState.pinnedPage != nil || !viewportState.followState.isFollowingLatest {
                         Button {
                             longSessionAutoScrollTask?.cancel()
                             longSessionAutoScrollTask = nil
@@ -398,6 +423,7 @@ private struct CaptionLineView: View, Equatable {
     }()
 
     let line: CaptionLine
+    let session: TranslationSessionStore
     let sessionID: UUID
     let showsTranslationPane: Bool
     let isLive: Bool
@@ -407,7 +433,8 @@ private struct CaptionLineView: View, Equatable {
     @State private var copyFeedbackToken = 0
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.line.id == rhs.line.id
+        lhs.session === rhs.session
+            && lhs.line.id == rhs.line.id
             && lhs.sessionID == rhs.sessionID
             && lhs.line.revision == rhs.line.revision
             && lhs.showsTranslationPane == rhs.showsTranslationPane
@@ -420,6 +447,15 @@ private struct CaptionLineView: View, Equatable {
                 Text(Self.timestampFormatter.string(from: line.createdAt))
                     .font(AirTranslateDesign.Typography.meta.monospacedDigit())
                     .foregroundStyle(AirTranslateDesign.Palette.textTertiary)
+
+                if let meetingRole = line.meetingRole {
+                    AirChip(
+                        text: meetingRole.title,
+                        systemImage: meetingRole == .me ? "mic.fill" : "speaker.wave.2.fill",
+                        tint: meetingRole == .me ? AirTranslateDesign.Palette.accent : AirTranslateDesign.Palette.textSecondary
+                    )
+                    .accessibilityLabel(meetingRole.title)
+                }
 
                 if let speakerLabel = line.speakerLabel {
                     AirChip(
@@ -445,6 +481,22 @@ private struct CaptionLineView: View, Equatable {
 
                 Spacer(minLength: 8)
 
+                if showsTranslationPane, line.replayText(isRunning: session.isRunning) != nil {
+                    let active = session.replayLineID == line.id
+                    let title = active ? (session.isReplayQueued ? AppText.cancelReplay : AppText.stopReplay) : AppText.speakAgain
+                    Button {
+                        session.toggleReplay(line)
+                    } label: {
+                        Label(title, systemImage: active ? "stop.fill" : "speaker.wave.2")
+                            .font(AirTranslateDesign.Typography.meta.weight(.medium))
+                            .foregroundStyle(active ? AirTranslateDesign.Palette.accent : AirTranslateDesign.Palette.textSecondary)
+                            .frame(minHeight: 22)
+                    }
+                    .buttonStyle(AirTranslatePressButtonStyle())
+                    .help(title)
+                    .accessibilityLabel(title)
+                }
+
                 if canCopyTurn {
                     Button {
                         if copyTurnText() {
@@ -461,7 +513,7 @@ private struct CaptionLineView: View, Equatable {
                             .frame(width: 24, height: 22)
                     }
                     .buttonStyle(AirTranslatePressButtonStyle())
-                    .opacity(isHoveringCard || isCopyFeedbackVisible ? 1 : 0)
+                    .opacity(isHoveringCard || isCopyFeedbackVisible ? 1 : 0.8)
                     .help(isCopyFeedbackVisible ? AppText.copied : AppText.copy)
                     .accessibilityLabel(AppText.copy)
                     .accessibilityValue(isCopyFeedbackVisible ? AppText.copied : "")
@@ -492,6 +544,21 @@ private struct CaptionLineView: View, Equatable {
                     lineSpacing: 6,
                     color: AirTranslateDesign.Palette.textPrimary
                 )
+
+                if isLive, session.isUsingGeminiTranslation, line.meetingRole != .me {
+                    let preview = session.geminiCaptionPreview.text
+                    if !preview.isEmpty, !line.translatedText.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(preview) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Label(AppText.localCaptionPreview, systemImage: "bolt.fill")
+                                .font(AirTranslateDesign.Typography.meta)
+                                .foregroundStyle(AirTranslateDesign.Palette.accent)
+                            Text(verbatim: preview)
+                                .font(AirTranslateDesign.Typography.captionTranslation)
+                                .foregroundStyle(AirTranslateDesign.Palette.textPrimary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
             } else {
                 TurnTranscriptText(
                     sessionID: sessionID,

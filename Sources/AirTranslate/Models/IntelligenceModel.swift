@@ -238,6 +238,7 @@ enum GeminiTranslationModel: String, CaseIterable, Identifiable, Sendable {
 
 enum SpeechSynthesisModel: String, CaseIterable, Identifiable, Sendable {
     case appleSystem = "apple-system"
+    case omniVoice = "omnivoice-local"
     case gemini38Flash = "gemini-3.8-flash-tts"
     case gemini38FlashLite = "gemini-3.8-flash-lite-tts"
     case maiVoice21 = "microsoft/mai-voice-2.1"
@@ -254,6 +255,8 @@ enum SpeechSynthesisModel: String, CaseIterable, Identifiable, Sendable {
                 japanese: "Appleシステム音声",
                 chineseSimplified: "Apple 系统语音"
             )
+        case .omniVoice:
+            "OmniVoice (Local)"
         case .gemini38Flash:
             "Gemini 3.8 Flash TTS"
         case .gemini38FlashLite:
@@ -274,7 +277,7 @@ enum SpeechSynthesisModel: String, CaseIterable, Identifiable, Sendable {
     }
 
     var apiModelID: String? {
-        self == .appleSystem ? nil : rawValue
+        isGeminiTTS || isMAIVoice ? rawValue : nil
     }
 }
 

@@ -14,32 +14,44 @@ struct FloatingCaptionSettingsView: View {
             FloatingCaptionStylePreview(session: session)
             VStack(alignment: .leading, spacing: 14) {
                 Text(CaptionStyleCopy.content)
-                    .font(AirTranslateDesign.Typography.sectionLabel)
-                    .textCase(.uppercase)
-                    .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
+                    .font(.system(size: 13, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
 
-                Picker(AppText.floatingDisplay, selection: $session.floatingCaptionDisplayMode) {
-                    ForEach(session.availableFloatingCaptionDisplayModes) { Text($0.title).tag($0) }
+                SettingsInlineRow(title: AppText.floatingDisplay) {
+                    Picker(AppText.floatingDisplay, selection: $session.floatingCaptionDisplayMode) {
+                        ForEach(session.availableFloatingCaptionDisplayModes) { Text($0.title).tag($0) }
+                    }
+                    .disabled(session.isTranscribeOnlyMode)
                 }
-                .disabled(session.isTranscribeOnlyMode)
-                Picker(CaptionStyleCopy.backdrop, selection: $session.floatingCaptionStyle.backdrop) {
-                    ForEach(FloatingCaptionBackdrop.allCases) { Text($0.title).tag($0) }
+                SettingsInlineRow(title: CaptionStyleCopy.backdrop) {
+                    Picker(CaptionStyleCopy.backdrop, selection: $session.floatingCaptionStyle.backdrop) {
+                        ForEach(FloatingCaptionBackdrop.allCases) { Text($0.title).tag($0) }
+                    }
                 }
                 sizeControl
-                Picker(AppText.floatingLineCount, selection: $session.floatingCaptionLineCount) {
-                    ForEach(FloatingCaptionLineCount.allCases) { Text($0.title).tag($0) }
+                SettingsInlineRow(title: AppText.floatingLineCount) {
+                    Picker(AppText.floatingLineCount, selection: $session.floatingCaptionLineCount) {
+                        ForEach(FloatingCaptionLineCount.allCases) { Text($0.title).tag($0) }
+                    }
                 }
                 Text(CaptionStyleCopy.lineHint).font(.caption).foregroundStyle(.secondary)
-                Picker(AppText.captionAlignment, selection: $session.floatingCaptionTextAlignment) {
-                    ForEach(FloatingCaptionTextAlignment.allCases) { Text($0.title).tag($0) }
+                SettingsInlineRow(title: AppText.captionAlignment) {
+                    Picker(AppText.captionAlignment, selection: $session.floatingCaptionTextAlignment) {
+                        ForEach(FloatingCaptionTextAlignment.allCases) { Text($0.title).tag($0) }
+                    }
                 }
                 if session.floatingCaptionDisplayMode == .originalAndTranslation {
-                    Toggle(CaptionStyleCopy.translationFirst, isOn: $session.floatingCaptionStyle.translationFirst)
+                    SettingsInlineRow(title: CaptionStyleCopy.translationFirst) {
+                        Toggle(CaptionStyleCopy.translationFirst, isOn: $session.floatingCaptionStyle.translationFirst)
+                            .toggleStyle(.switch)
+                    }
                 }
-                Picker(AppText.captionStability, selection: $session.floatingCaptionStability) {
-                    ForEach(FloatingCaptionStability.allCases) { Text($0.title).tag($0) }
+                SettingsInlineRow(title: AppText.captionStability) {
+                    Picker(AppText.captionStability, selection: $session.floatingCaptionStability) {
+                        ForEach(FloatingCaptionStability.allCases) { Text($0.title).tag($0) }
+                    }
+                    .help(AppText.captionStabilityDescription)
                 }
-                .help(AppText.captionStabilityDescription)
             }
             .padding(AirTranslateDesign.Spacing.md)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -48,20 +60,30 @@ struct FloatingCaptionSettingsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 DisclosureGroup(CaptionStyleCopy.typography, isExpanded: $showsTypography) {
                     VStack(spacing: 14) {
-                        Picker(CaptionStyleCopy.font, selection: $session.floatingCaptionStyle.fontFamily) {
-                            ForEach(FloatingCaptionFontFamily.allCases) { Text($0.title).tag($0) }
+                        SettingsInlineRow(title: CaptionStyleCopy.font) {
+                            Picker(CaptionStyleCopy.font, selection: $session.floatingCaptionStyle.fontFamily) {
+                                ForEach(FloatingCaptionFontFamily.allCases) { Text($0.title).tag($0) }
+                            }
                         }
-                        Picker(CaptionStyleCopy.weight, selection: $session.floatingCaptionStyle.fontWeight) {
-                            ForEach(FloatingCaptionFontWeight.allCases) { Text($0.title).tag($0) }
+                        SettingsInlineRow(title: CaptionStyleCopy.weight) {
+                            Picker(CaptionStyleCopy.weight, selection: $session.floatingCaptionStyle.fontWeight) {
+                                ForEach(FloatingCaptionFontWeight.allCases) { Text($0.title).tag($0) }
+                            }
                         }
-                        Picker(CaptionStyleCopy.spacing, selection: $session.floatingCaptionStyle.lineSpacing) {
-                            ForEach(FloatingCaptionLineSpacing.allCases) { Text($0.title).tag($0) }
+                        SettingsInlineRow(title: CaptionStyleCopy.spacing) {
+                            Picker(CaptionStyleCopy.spacing, selection: $session.floatingCaptionStyle.lineSpacing) {
+                                ForEach(FloatingCaptionLineSpacing.allCases) { Text($0.title).tag($0) }
+                            }
                         }
-                        Picker(CaptionStyleCopy.effect, selection: $session.floatingCaptionStyle.textEffect) {
-                            ForEach(FloatingCaptionTextEffect.allCases) { Text($0.title).tag($0) }
+                        SettingsInlineRow(title: CaptionStyleCopy.effect) {
+                            Picker(CaptionStyleCopy.effect, selection: $session.floatingCaptionStyle.textEffect) {
+                                ForEach(FloatingCaptionTextEffect.allCases) { Text($0.title).tag($0) }
+                            }
                         }
-                        Picker(CaptionStyleCopy.corners, selection: $session.floatingCaptionStyle.backgroundShape) {
-                            ForEach(FloatingCaptionBackgroundShape.allCases) { Text($0.title).tag($0) }
+                        SettingsInlineRow(title: CaptionStyleCopy.corners) {
+                            Picker(CaptionStyleCopy.corners, selection: $session.floatingCaptionStyle.backgroundShape) {
+                                ForEach(FloatingCaptionBackgroundShape.allCases) { Text($0.title).tag($0) }
+                            }
                         }
                         CaptionHexColorRow(title: AppText.floatingTextColor, hex: $session.floatingCaptionTextColorHex)
                     }
@@ -74,12 +96,14 @@ struct FloatingCaptionSettingsView: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 Text(CaptionStyleCopy.window)
-                    .font(AirTranslateDesign.Typography.sectionLabel)
-                    .textCase(.uppercase)
-                    .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
+                    .font(.system(size: 13, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
 
                 Text(CaptionStyleCopy.captionOnlyHint).font(.caption).foregroundStyle(.secondary)
-                Toggle(CaptionStyleCopy.keepOnTop, isOn: $session.keepsFloatingCaptionAboveOtherWindows)
+                SettingsInlineRow(title: CaptionStyleCopy.keepOnTop) {
+                    Toggle(CaptionStyleCopy.keepOnTop, isOn: $session.keepsFloatingCaptionAboveOtherWindows)
+                        .toggleStyle(.switch)
+                }
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text(CaptionStyleCopy.width)
@@ -358,5 +382,22 @@ private struct CaptionHexColorRow: View {
         guard let normalized else { return }
         hex = normalized
         draft = normalized
+    }
+}
+
+/// One settings line: the title on the leading edge, its control on the trailing edge.
+struct SettingsInlineRow<Control: View>: View {
+    let title: String
+    @ViewBuilder let control: Control
+
+    var body: some View {
+        HStack(spacing: AirTranslateDesign.Spacing.md) {
+            Text(title)
+                .font(.system(size: 13))
+            Spacer(minLength: AirTranslateDesign.Spacing.md)
+            control
+                .labelsHidden()
+                .fixedSize()
+        }
     }
 }

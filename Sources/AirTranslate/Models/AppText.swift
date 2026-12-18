@@ -208,6 +208,100 @@ enum AppText {
     static let cancel = localized(english: "Cancel", korean: "취소", japanese: "キャンセル", chineseSimplified: "取消")
     static let pause = localized(english: "Pause", korean: "일시정지", japanese: "一時停止", chineseSimplified: "暂停")
     static let resume = localized(english: "Resume", korean: "재개", japanese: "再開", chineseSimplified: "继续")
+    static let readScreenText = localized(
+        english: "Read Screen Text", korean: "화면 텍스트 읽기", japanese: "画面のテキストを読む", chineseSimplified: "朗读屏幕文字"
+    )
+    static let stopReadingScreenText = localized(
+        english: "Stop Reading Screen Text", korean: "화면 텍스트 읽기 중지", japanese: "画面のテキストの読み上げを停止", chineseSimplified: "停止朗读屏幕文字"
+    )
+    static let systemDefaultSpeaker = localized(
+        english: "System Default", korean: "시스템 기본값", japanese: "システムのデフォルト", chineseSimplified: "系统默认"
+    )
+    static let readScreenShort = localized(
+        english: "Read Screen", korean: "화면 읽기", japanese: "画面を読む", chineseSimplified: "读屏幕"
+    )
+    static let stopReadingScreenShort = localized(
+        english: "Stop Reading", korean: "읽기 중지", japanese: "読み取り停止", chineseSimplified: "停止读取"
+    )
+    static let readScreenTextHelp = localized(
+        english: "Pick a screen region, such as video subtitles. New text there is translated and read aloud.",
+        korean: "동영상 자막 같은 화면 영역을 선택하세요. 새로 나타나는 텍스트를 번역해 읽어 줍니다.",
+        japanese: "動画の字幕など、画面の領域を選びます。新しく表示されたテキストを翻訳して読み上げます。",
+        chineseSimplified: "选择屏幕区域（如视频字幕）。该区域出现的新文字会被翻译并朗读。"
+    )
+    static let readingScreenText = localized(
+        english: "Reading screen text…", korean: "화면 텍스트를 읽는 중…", japanese: "画面のテキストを読んでいます…", chineseSimplified: "正在读取屏幕文字…"
+    )
+    static let changeScreenTextRegion = localized(
+        english: "Change Region…", korean: "영역 변경…", japanese: "領域を変更…", chineseSimplified: "更改区域…"
+    )
+    static let screenTextPickRegionHint = localized(
+        english: "Drag over the text to read · Esc to cancel",
+        korean: "읽을 텍스트 위로 드래그하세요 · Esc로 취소",
+        japanese: "読み取るテキストをドラッグで囲みます · Esc でキャンセル",
+        chineseSimplified: "拖动框选要读取的文字 · 按 Esc 取消"
+    )
+    static let screenTextUsesGeminiLive = localized(
+        english: "Speak Screen Text with Gemini Live", korean: "Gemini Live로 화면 텍스트 말하기",
+        japanese: "Gemini Liveで画面のテキストを話す", chineseSimplified: "用 Gemini Live 朗读屏幕文字"
+    )
+    static let screenTextUsesGeminiLiveDetail = localized(
+        english: "Off by default: Read Screen Text uses Apple Translation and the selected voice. When on and a Gemini API key is saved, the text recognized in the selected region and the surrounding caption context are sent to Google.",
+        korean: "기본값은 꺼짐이며, 화면 텍스트 읽기는 Apple 번역과 선택한 음성을 사용합니다. 켜고 Gemini API 키가 저장되어 있으면 선택한 영역에서 인식한 텍스트와 주변 자막 맥락이 Google로 전송됩니다.",
+        japanese: "既定はオフで、画面のテキストの読み上げには Apple の翻訳と選択した音声を使います。オンにして Gemini API キーが保存されている場合、選択した領域で認識したテキストと前後の字幕の文脈が Google に送信されます。",
+        chineseSimplified: "默认关闭：朗读屏幕文字使用 Apple 翻译和所选语音。开启且已保存 Gemini API 密钥时，所选区域中识别的文字及其前后的字幕上下文会发送给 Google。"
+    )
+    static let screenTextAppleVoiceDetail = localized(
+        english: "Choose a macOS voice for the subtitle output language.",
+        korean: "자막 출력 언어에 사용할 macOS 음성을 선택하세요.",
+        japanese: "字幕の出力言語に使う macOS の音声を選びます。",
+        chineseSimplified: "为字幕输出语言选择一个 macOS 语音。"
+    )
+    static let screenTextGeminiVoiceDetail = localized(
+        english: "Choose the voice for your next Read Screen Text session.",
+        korean: "다음 화면 텍스트 읽기 세션에 사용할 음성을 선택하세요.",
+        japanese: "次回の画面テキスト読み上げに使う音声を選びます。",
+        chineseSimplified: "选择下次朗读屏幕文字时使用的语音。"
+    )
+    static let screenTextMaximumPlaybackRate = localized(
+        english: "Maximum Playback Speed",
+        korean: "최대 재생 속도",
+        japanese: "最大再生速度",
+        chineseSimplified: "最高播放速度"
+    )
+    static let screenTextMaximumPlaybackRateDetail = localized(
+        english: "Limit how fast Gemini Live can play speech when it falls behind the subtitles.",
+        korean: "Gemini Live 음성이 자막보다 늦어질 때 빨라질 수 있는 최대 속도를 설정합니다.",
+        japanese: "Gemini Liveの音声が字幕より遅れたときの最大再生速度を設定します。",
+        chineseSimplified: "限制 Gemini Live 语音落后于字幕时的最高播放速度。"
+    )
+    static let screenTextVoiceStyle = localized(
+        english: "Voice Style", korean: "음성 스타일", japanese: "話し方", chineseSimplified: "朗读风格"
+    )
+    static let screenTextVoiceStyleDetail = localized(
+        english: "Describe the delivery for your next session, such as “warm and conversational.” Leave blank for the default.",
+        korean: "다음 세션의 말투를 입력하세요. 예를 들어 ‘따뜻하고 자연스러운 대화체’라고 입력하거나 기본값을 쓰려면 비워 두세요.",
+        japanese: "次回の話し方を「温かく自然な会話調」などと指定します。空欄の場合は既定の話し方になります。",
+        chineseSimplified: "描述下次朗读的语气，例如“温暖自然，像在聊天”。留空则使用默认风格。"
+    )
+    static let screenTextSubtitleColorsOnly = localized(
+        english: "Only Read White or Yellow Subtitles", korean: "흰색 또는 노란색 자막만 읽기",
+        japanese: "白または黄色の字幕だけを読む", chineseSimplified: "只读取白色或黄色字幕"
+    )
+    static let screenTextSubtitleColorsOnlyDetail = localized(
+        english: "Read Screen Text skips text in other colors, such as signs, titles or graphics moving through the region.",
+        korean: "영역을 지나가는 간판, 제목, 그래픽처럼 다른 색의 텍스트는 읽지 않습니다.",
+        japanese: "領域を横切る看板、タイトル、グラフィックなど、ほかの色のテキストは読みません。",
+        chineseSimplified: "跳过其他颜色的文字，例如经过该区域的招牌、标题或图形。"
+    )
+    static let geminiLiveScreenTextTimedOut = localized(
+        english: "Gemini Live didn't answer in time; reconnecting.", korean: "Gemini Live 응답이 늦어 다시 연결합니다.",
+        japanese: "Gemini Live の応答が遅いため再接続します。", chineseSimplified: "Gemini Live 响应超时，正在重新连接。"
+    )
+    static let screenTextCaptureFailed = localized(
+        english: "Couldn't keep capturing the screen region.", korean: "화면 영역을 계속 캡처할 수 없습니다.",
+        japanese: "画面の領域をキャプチャし続けられませんでした。", chineseSimplified: "无法持续捕获屏幕区域。"
+    )
     static let languages = localized(english: "Languages", korean: "언어", japanese: "言語", chineseSimplified: "语言")
     static let from = localized(english: "From", korean: "원문", japanese: "原文", chineseSimplified: "原文")
     static let to = localized(english: "To", korean: "번역", japanese: "翻訳", chineseSimplified: "译文")
@@ -263,6 +357,28 @@ enum AppText {
         japanese: "マイク",
         chineseSimplified: "麦克风"
     )
+    static let meetingInput = localized(
+        english: "Meeting",
+        korean: "회의",
+        japanese: "会議",
+        chineseSimplified: "会议"
+    )
+    static let meetingSpeakerMe = localized(english: "You", korean: "나", japanese: "自分", chineseSimplified: "我")
+    static let meetingSpeakerOthers = localized(english: "Others", korean: "상대", japanese: "相手", chineseSimplified: "对方")
+    static let meetingInputDetail = localized(
+        english: "Transcribes Mac audio and your microphone at the same time and labels who spoke. Use headphones so the microphone does not pick up the other side again.",
+        korean: "Mac 소리와 마이크를 동시에 기록하고 누가 말했는지 표시합니다. 마이크가 상대 음성을 다시 받지 않도록 헤드폰을 사용하세요.",
+        japanese: "Macの音声とマイクを同時に文字起こしし、話者を表示します。相手の声をマイクが拾わないようヘッドホンを使ってください。",
+        chineseSimplified: "同时转写 Mac 音频和麦克风，并标注说话人。请使用耳机，避免麦克风再次收录对方声音。"
+    )
+    static func meetingMicrophoneFailed(_ reason: String) -> String {
+        localized(
+            english: "Microphone transcript stopped: \(reason)",
+            korean: "마이크 기록이 중지되었습니다: \(reason)",
+            japanese: "マイクの文字起こしが停止しました: \(reason)",
+            chineseSimplified: "麦克风转写已停止：\(reason)"
+        )
+    }
     static let microphoneInputDevice = localized(
         english: "Input Device",
         korean: "입력 장치",
@@ -1010,10 +1126,43 @@ enum AppText {
         english: "Captions will appear here.",
         korean: "기록이 시작되면 여기에 표시됩니다."
     )
+    static let saveTranscriptNow = localized(
+        english: "Save Transcript", korean: "기록 저장", japanese: "記録を保存", chineseSimplified: "保存记录"
+    )
+    static let saveTranscriptNowHelp = localized(
+        english: "Save these captions, original and translation, to Saved Transcripts.",
+        korean: "이 자막의 원문과 번역을 저장된 기록에 저장합니다.",
+        japanese: "この字幕の原文と翻訳を保存済みの記録に保存します。",
+        chineseSimplified: "将这些字幕的原文和译文保存到已保存记录。"
+    )
+    static let clearTranscriptNow = localized(
+        english: "Clear",
+        korean: "지우기",
+        japanese: "消去",
+        chineseSimplified: "清除"
+    )
+    static let clearTranscriptNowHelp = localized(
+        english: "Clear the captions on screen. Saved transcripts are kept.",
+        korean: "화면의 자막을 지웁니다. 저장된 기록은 유지됩니다.",
+        japanese: "画面の字幕を消去します。保存済みの記録は残ります。",
+        chineseSimplified: "清除屏幕上的字幕。已保存的记录会保留。"
+    )
     static let transcriptSavedToast = localized(
         english: "Transcript saved",
         korean: "기록이 저장되었습니다"
     )
+    static let localCaptionPreview = localized(
+        english: "On-device preview", korean: "기기에서 미리 번역", japanese: "デバイス上のプレビュー", chineseSimplified: "设备端预览"
+    )
+    static let localCaptionPreviewDetail = localized(
+        english: "Preview the latest sentence using installed Apple language packs while Gemini speaks. Only Gemini’s translation is saved or read aloud.",
+        korean: "Gemini가 말하는 동안 설치된 Apple 언어 팩으로 최신 문장을 미리 번역합니다. Gemini 번역만 저장하고 읽어 줍니다.",
+        japanese: "Gemini の読み上げ中に、インストール済みの Apple 言語パックで最新の文を翻訳します。保存と読み上げには Gemini の翻訳だけを使います。",
+        chineseSimplified: "在 Gemini 朗读时，使用已安装的 Apple 语言包预览最新一句的翻译。仅保存和朗读 Gemini 的翻译。"
+    )
+    static let speakAgain = localized(english: "Speak Again", korean: "다시 듣기", japanese: "もう一度読み上げる", chineseSimplified: "重新朗读")
+    static let stopReplay = localized(english: "Stop Replay", korean: "다시 듣기 중지", japanese: "再生を停止", chineseSimplified: "停止重播")
+    static let cancelReplay = localized(english: "Cancel Replay", korean: "다시 듣기 취소", japanese: "再生をキャンセル", chineseSimplified: "取消重播")
     static let copy = localized(english: "Copy", korean: "복사")
     static let copied = localized(english: "Copied", korean: "복사됨")
     static let appleIntelligenceWritingTools = localized(
@@ -1070,7 +1219,7 @@ enum AppText {
     )
     static func gptTranscriptionNoCaptionsDescription(for source: AudioInputSource) -> String {
         switch source {
-        case .systemAudio:
+        case .systemAudio, .meeting:
             localized(
                 english: "Start capture and play a video with speech on this Mac.",
                 korean: "캡처를 시작한 뒤 이 Mac에서 음성이 나오는 영상을 재생하세요.",
@@ -1149,6 +1298,8 @@ enum AppText {
     )
     static func startingCapture(for source: AudioInputSource) -> String {
         switch source {
+        case .meeting:
+            localized(english: "Starting Mac audio and microphone capture...", korean: "Mac 오디오와 마이크 캡처 시작 중...")
         case .systemAudio:
             localized(english: "Starting Mac audio capture...", korean: "Mac 오디오 캡처 시작 중...")
         case .microphone:
@@ -1157,6 +1308,8 @@ enum AppText {
     }
     static func listeningForSpeech(from source: AudioInputSource) -> String {
         switch source {
+        case .meeting:
+            localized(english: "Listening to the meeting (Mac audio and microphone)...", korean: "회의를 듣는 중(Mac 오디오와 마이크)...")
         case .systemAudio:
             localized(english: "Listening to Mac audio, waiting for speech...", korean: "Mac 오디오를 듣는 중, 음성을 기다리는 중...")
         case .microphone:
@@ -1381,7 +1534,7 @@ enum AppText {
 
     static func receivingAudioWaiting(sampleCount: Int, source: AudioInputSource) -> String {
         switch source {
-        case .systemAudio:
+        case .systemAudio, .meeting:
             waitingForMacAudio
         case .microphone:
             localized(
@@ -1393,7 +1546,7 @@ enum AppText {
 
     static func receivingSilentAudio(sampleCount: Int, level: Int, source: AudioInputSource) -> String {
         switch source {
-        case .systemAudio:
+        case .systemAudio, .meeting:
             waitingForMacAudio
         case .microphone:
             localized(
@@ -1405,7 +1558,7 @@ enum AppText {
 
     static func receivingAudioTranscribing(sampleCount: Int, level: Int, source: AudioInputSource) -> String {
         switch source {
-        case .systemAudio:
+        case .systemAudio, .meeting:
             receivingMacAudio
         case .microphone:
             localized(

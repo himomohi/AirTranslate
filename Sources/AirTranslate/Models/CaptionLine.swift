@@ -15,6 +15,8 @@ struct CaptionLine: Identifiable, Equatable {
     let isTranslationPreview: Bool
     let revision: Int
     let speakerLabel: String?
+    /// Set only on the merged lines of a meeting transcript.
+    private(set) var meetingRole: MeetingSpeakerRole?
 
     init(
         id: UUID = UUID(),
@@ -46,6 +48,21 @@ struct CaptionLine: Identifiable, Equatable {
         self.isTranslationPreview = isTranslationPreview
         self.revision = revision
         self.speakerLabel = speakerLabel
+    }
+
+    func replayText(isRunning: Bool) -> String? {
+        guard isFinal || !isRunning, !isTranslationPreview else { return nil }
+        let text = translatedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text != AppText.translating, text != AppText.translationCancelled,
+              text != NariCopy.translationLanguageUnavailable, text != GrokCopy.translationLanguageUnavailable,
+              text != CohereCopy.translationLanguageUnavailable else { return nil }
+        return text
+    }
+
+    func labeled(_ role: MeetingSpeakerRole) -> CaptionLine {
+        var line = self
+        line.meetingRole = role
+        return line
     }
 
     private static func displayText(
