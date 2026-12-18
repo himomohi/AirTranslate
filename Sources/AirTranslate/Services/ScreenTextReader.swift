@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import Metal
 import os
 import ScreenCaptureKit
 @preconcurrency import Vision
@@ -252,9 +253,12 @@ final class ScreenTextReader {
         var box: CGRect
     }
 
+    private nonisolated static let needsCPU = MTLCreateSystemDefaultDevice() == nil
+
     /// Caption lines top to bottom, without lines cut off at the region's edge.
     nonisolated static func recognizeLines(
-        in image: CGImage, languages: [String], subtitleColorsOnly: Bool = false, dropsLabels: Bool = false
+        in image: CGImage, languages: [String], subtitleColorsOnly: Bool = false, dropsLabels: Bool = false,
+        useCPU: Bool = needsCPU
     ) -> [String] {
         // Subtitles only: OCR reads a mask where white or yellow pixels are white and the rest
         // black, so moving backgrounds and other text cannot confuse it.
@@ -270,8 +274,15 @@ final class ScreenTextReader {
             request.recognitionLanguages = languages
         }
         do {
+            // Headless runners can expose Vision without a usable Metal device.
+            if useCPU {
+                for (stage, devices) in try request.supportedComputeStageDevices {
+                    for case .cpu(let cpu) in devices { request.setComputeDevice(.cpu(cpu), for: stage) }
+                }
+            }
             try VNImageRequestHandler(cgImage: input, options: [:]).perform([request])
         } catch {
+            ocrLog.error("Vision text recognition failed: \(String(describing: error), privacy: .private)")
             return []
         }
         let boxes = (request.results ?? []).compactMap { observation -> TextBox? in

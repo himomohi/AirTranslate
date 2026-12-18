@@ -13,7 +13,7 @@ struct GeminiCaptionPreviewTests {
             preview.receive(prefix + suffix, languageCode: "en-US", source: .english, target: .korean)
             try await Task.sleep(for: .milliseconds(50))
         }
-        for _ in 0..<100 where preview.text.isEmpty {
+        for _ in 0..<100 where preview.text != "Preview: " + sentence {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(preview.text == "Preview: " + sentence)

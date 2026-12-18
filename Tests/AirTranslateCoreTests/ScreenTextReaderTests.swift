@@ -51,7 +51,7 @@ struct ScreenTextReaderTests {
 
     @Test func recognizesRenderedText() throws {
         let image = try #require(Self.renderText("Hello world"))
-        let lines = ScreenTextReader.recognizeLines(in: image, languages: ["en-US"])
+        let lines = ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], useCPU: true)
         #expect(lines.joined(separator: " ").lowercased().contains("hello world"))
     }
 
@@ -63,9 +63,9 @@ struct ScreenTextReaderTests {
             ("Breaking news today", red),
             ("See you tomorrow", yellow),
         ]))
-        let all = ScreenTextReader.recognizeLines(in: image, languages: ["en-US"]).joined(separator: " ").lowercased()
+        let all = ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], useCPU: true).joined(separator: " ").lowercased()
         #expect(all.contains("breaking news"))
-        let colored = ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], subtitleColorsOnly: true)
+        let colored = ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], subtitleColorsOnly: true, useCPU: true)
             .joined(separator: " ").lowercased()
         #expect(colored.contains("hello world"))
         #expect(colored.contains("see you tomorrow"))
@@ -75,15 +75,15 @@ struct ScreenTextReaderTests {
     @Test func subtitleColorsOnlyReadsWhiteTextOverAClutteredBackground() throws {
         let image = try #require(Self.renderText([("Hello world again", CGColor(gray: 1, alpha: 1))],
                                                  background: CGColor(gray: 0.45, alpha: 1), stripes: true))
-        let colored = ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], subtitleColorsOnly: true)
+        let colored = ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], subtitleColorsOnly: true, useCPU: true)
         #expect(colored.joined(separator: " ").lowercased().contains("hello world again"))
     }
 
     @Test func subtitleColorsOnlySkipsTextOnABrightBackground() throws {
         let image = try #require(Self.renderText([("Hello world again", CGColor(gray: 0, alpha: 1))],
                                                  background: CGColor(gray: 1, alpha: 1)))
-        #expect(!ScreenTextReader.recognizeLines(in: image, languages: ["en-US"]).isEmpty)
-        #expect(ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], subtitleColorsOnly: true).isEmpty)
+        #expect(!ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], useCPU: true).isEmpty)
+        #expect(ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], subtitleColorsOnly: true, useCPU: true).isEmpty)
     }
 
     private static func renderText(_ string: String) -> CGImage? {
