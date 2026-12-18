@@ -83,7 +83,8 @@ struct MeetingCapturePermissionTests {
         #expect(lane.startReadinessAssessment().canStart)
     }
 
-    @Test func pauseInvalidatesMicrophoneStartWhilePermissionIsPending() async throws {
+    @Test(arguments: [true, false])
+    func suspendedMicrophoneStartValidatesOnlyWithoutPause(pause: Bool) async throws {
         let suite = "MeetingPause.\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -92,7 +93,11 @@ struct MeetingCapturePermissionTests {
         let lane = try #require(session.makeMeetingMicLane(for: .meeting))
         session.attachMeetingLaneForTesting(lane)
         _ = session.activateLiveCallbackPipelineForTesting()
-        let generation = try #require(lane.beginPermissionSuspendedStartForTesting())
+        let (results, continuation) = AsyncStream<TranslationSessionStore.SuspendedStartValidation>.makeStream()
+        let generation = try #require(lane.beginPermissionSuspendedStartForTesting { result in
+            continuation.yield(result)
+            continuation.finish()
+        })
         defer {
             lane.resumePermissionSuspendedStartForTesting(generation: generation)
             session.stop()
@@ -101,12 +106,12 @@ struct MeetingCapturePermissionTests {
             try await Task.sleep(for: .milliseconds(5))
         }
         try #require(lane.isPermissionSuspendedStartForTesting(generation: generation))
-        session.pause()
-        #expect(session.isPaused)
-        #expect(!lane.isStarting && !lane.isRunning)
+        if pause { session.pause() }
+        #expect(session.isPaused == pause)
         lane.resumePermissionSuspendedStartForTesting(generation: generation)
-        await Task.yield()
-        #expect(!lane.isRunning)
+        var iterator = results.makeAsyncIterator()
+        let outcome = await iterator.next()
+        #expect(outcome == (pause ? .cancelled : .valid))
     }
 
     @Test func stoppedMeetingRetainsShortGeminiTurnsFromBothSpeakers() throws {

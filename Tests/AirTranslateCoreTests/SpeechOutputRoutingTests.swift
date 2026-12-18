@@ -20,25 +20,43 @@ struct SpeechOutputRoutingTests {
     }
 
     @Test func reroutingPreservesPendingSpeechAndWaitsForEarlierVoiceFormat() throws {
-        var queue = SpeechPlaybackQueue()
+        let queue = SpeechPlaybackQueue()
         let a = try #require(AVAudioFormat(standardFormatWithSampleRate: 22050, channels: 1))
         let b = try #require(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2))
         let first = try #require(AVAudioPCMBuffer(pcmFormat: a, frameCapacity: 256))
         let next = try #require(AVAudioPCMBuffer(pcmFormat: b, frameCapacity: 256))
         queue.append(first) {}
         queue.append(next) {}
-        let old = queue.generation
-        #expect(queue.nextBuffer() === first)
-        #expect(queue.nextBuffer() == nil)
+        let old = try #require(queue.takeBatch())
+        #expect(old.buffers == [first])
         queue.reroute()
-        #expect(queue.nextBuffer() === first)
-        #expect(queue.finish(generation: old) == nil)
-        #expect(queue.nextBuffer() == nil)
-        let current = queue.generation
-        #expect(queue.finish(generation: current)?.buffer === first)
-        #expect(queue.nextBuffer() === next)
-        #expect(queue.finish(generation: current)?.buffer === next)
-        #expect(queue.format == nil)
+        let current = try #require(queue.takeBatch())
+        #expect(current.buffers == [first])
+        #expect(queue.finish(generation: old.generation) == nil)
+        #expect(queue.takeBatch() == nil)
+        #expect(queue.finish(generation: current.generation)?.buffer === first)
+        #expect(queue.takeBatch()?.buffers == [next])
+        #expect(queue.finish(generation: current.generation)?.buffer === next)
+        #expect(queue.takeBatch() == nil)
+    }
+
+    @Test @MainActor func rerouteAfterPlaybackBeforeMainQueueCompletionDoesNotRepeatAudio() async throws {
+        let queue = SpeechPlaybackQueue()
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 24000, channels: 1))
+        let played = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 256))
+        let pending = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 256))
+        queue.append(played) {}
+        queue.append(pending) {}
+        let generation = try #require(queue.takeBatch()).generation
+        let completion = await Task.detached { queue.finish(generation: generation)?.completion }.value
+        queue.reroute()
+        let rerouted = try #require(queue.takeBatch())
+        #expect(rerouted.buffers.count == 1)
+        #expect(rerouted.buffers.first === pending)
+        let notify = try #require(completion)
+        notify()
+        #expect(queue.finish(generation: generation) == nil)
+        #expect(queue.finish(generation: rerouted.generation)?.buffer === pending)
     }
 
     @Test

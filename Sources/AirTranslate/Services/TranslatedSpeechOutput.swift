@@ -188,41 +188,56 @@ struct RoutedUtterance: Equatable {
 
 /// Schedule only a contiguous run of matching formats. On a route change,
 /// reschedule every unplayed buffer and ignore callbacks from the old engine.
-struct SpeechPlaybackQueue {
+final class SpeechPlaybackQueue: @unchecked Sendable {
     struct Item {
         let buffer: AVAudioPCMBuffer
         let completion: @Sendable () -> Void
     }
+    // The audio callback retires a buffer before dispatching any main-thread
+    // work. Never call AVAudioEngine or a client completion under this lock.
+    private let lock = NSLock()
     private var items: [Item] = []
-    private(set) var scheduled = 0
-    private(set) var generation = 0
-    var format: AVAudioFormat? { items.first?.buffer.format }
+    private var scheduled = 0
+    private var generation = 0
 
-    mutating func append(_ buffer: AVAudioPCMBuffer, completion: @escaping @Sendable () -> Void) {
-        items.append(Item(buffer: buffer, completion: completion))
+    func append(_ buffer: AVAudioPCMBuffer, completion: @escaping @Sendable () -> Void) {
+        lock.withLock { items.append(Item(buffer: buffer, completion: completion)) }
     }
 
-    mutating func nextBuffer() -> AVAudioPCMBuffer? {
-        guard scheduled < items.count, items[scheduled].buffer.format == format else { return nil }
-        defer { scheduled += 1 }
-        return items[scheduled].buffer
+    func takeBatch() -> (generation: Int, buffers: [AVAudioPCMBuffer])? {
+        lock.withLock {
+            guard let format = items.first?.buffer.format else { return nil }
+            let start = scheduled
+            while scheduled < items.count, items[scheduled].buffer.format == format {
+                scheduled += 1
+            }
+            guard scheduled > start else { return nil }
+            return (generation, items[start..<scheduled].map(\.buffer))
+        }
     }
 
-    mutating func finish(generation: Int) -> Item? {
-        guard self.generation == generation, scheduled > 0 else { return nil }
-        scheduled -= 1
-        return items.removeFirst()
+    func finish(generation: Int) -> Item? {
+        lock.withLock {
+            guard self.generation == generation, scheduled > 0 else { return nil }
+            scheduled -= 1
+            return items.removeFirst()
+        }
     }
 
-    mutating func reroute() {
-        generation &+= 1
-        scheduled = 0
+    func reroute() {
+        lock.withLock {
+            generation &+= 1
+            scheduled = 0
+        }
     }
 
-    mutating func discard() {
-        reroute()
-        let discarded = items
-        items.removeAll()
+    func discard() {
+        let discarded = lock.withLock {
+            generation &+= 1
+            scheduled = 0
+            defer { items.removeAll() }
+            return items
+        }
         for item in discarded { item.completion() }
     }
 }
@@ -235,7 +250,7 @@ private final class SpeechDevicePlayer: @unchecked Sendable {
     private var configurationObserver: NSObjectProtocol?
     private var deviceID: AudioDeviceID?
     private var volume: Float = 1
-    private var queue = SpeechPlaybackQueue()
+    private let queue = SpeechPlaybackQueue()
 
     deinit { resetEngine() }
 
@@ -259,7 +274,7 @@ private final class SpeechDevicePlayer: @unchecked Sendable {
     }
 
     private func schedule() {
-        guard let nextFormat = queue.format else { return }
+        guard let batch = queue.takeBatch(), let nextFormat = batch.buffers.first?.format else { return }
         do {
             let engine = currentEngine()
             if format != nextFormat {
@@ -270,13 +285,13 @@ private final class SpeechDevicePlayer: @unchecked Sendable {
                 format = nextFormat
             }
             if !engine.isRunning { try engine.start() }
-            let generation = queue.generation
-            while let buffer = queue.nextBuffer() {
+            let generation = batch.generation
+            for buffer in batch.buffers {
                 player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
-                    DispatchQueue.main.async {
-                        guard let self, let item = self.queue.finish(generation: generation) else { return }
-                        item.completion()
-                        if self.queue.scheduled == 0 { self.schedule() }
+                    guard let completion = self?.queue.finish(generation: generation)?.completion else { return }
+                    DispatchQueue.main.async { [weak self] in
+                        completion()
+                        self?.schedule()
                     }
                 }
             }

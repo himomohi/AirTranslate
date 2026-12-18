@@ -10895,7 +10895,11 @@ final class TranslationSessionStore {
         handleSystemAudioCaptureStoppedByUser(generation: generation)
     }
 
-    func beginPermissionSuspendedStartForTesting() -> UInt64? {
+    enum SuspendedStartValidation { case valid, cancelled, failed }
+
+    func beginPermissionSuspendedStartForTesting(
+        onValidation: @escaping @MainActor (SuspendedStartValidation) -> Void = { _ in }
+    ) -> UInt64? {
         guard !isRunning, !isStarting else { return nil }
 
         invalidateCaptureStartAttempt()
@@ -10906,7 +10910,11 @@ final class TranslationSessionStore {
         statusMessage = AppText.checkingSpeechPermission
         captureStartTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            defer { self.completeCaptureStartAttempt(generation: generation) }
+            var outcome = SuspendedStartValidation.failed
+            defer {
+                self.completeCaptureStartAttempt(generation: generation)
+                onValidation(outcome)
+            }
             do {
                 await withCheckedContinuation { continuation in
                     self.permissionSuspendedStartContinuations[generation] = continuation
@@ -10916,7 +10924,9 @@ final class TranslationSessionStore {
                     generation: generation,
                     configuration: configuration
                 )
+                outcome = .valid
             } catch let error as CancellationError {
+                outcome = .cancelled
                 await self.handleCancelledCaptureStart(
                     generation: generation,
                     error: error
