@@ -58,7 +58,8 @@ let package = Package(
                 "AirTranslateCore",
                 "AirTranslateUpdateKit",
                 "AirTranslate"
-            ]
+            ],
+            resources: [.copy("OCRFixtures")]
         )
     ]
 )

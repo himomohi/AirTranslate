@@ -1,5 +1,5 @@
 import CoreGraphics
-import CoreText
+import ImageIO
 import Foundation
 import Testing
 @testable import AirTranslate
@@ -50,22 +50,16 @@ struct ScreenTextReaderTests {
     }
 
     @Test func recognizesRenderedText() throws {
-        let image = try #require(Self.renderText("Hello world"))
-        let lines = ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], useCPU: true)
+        let image = try Self.fixture("plain")
+        let lines = try ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], useCPU: true)
         #expect(lines.joined(separator: " ").lowercased().contains("hello world"))
     }
 
     @Test func subtitleColorsOnlyKeepsWhiteAndYellowText() throws {
-        let yellow = CGColor(red: 1, green: 0.9, blue: 0.1, alpha: 1)
-        let red = CGColor(red: 0.9, green: 0.1, blue: 0.1, alpha: 1)
-        let image = try #require(Self.renderText([
-            ("Hello world again", CGColor(gray: 1, alpha: 1)),
-            ("Breaking news today", red),
-            ("See you tomorrow", yellow),
-        ]))
-        let all = ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], useCPU: true).joined(separator: " ").lowercased()
+        let image = try Self.fixture("colors")
+        let all = try ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], useCPU: true).joined(separator: " ").lowercased()
         #expect(all.contains("breaking news"))
-        let colored = ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], subtitleColorsOnly: true, useCPU: true)
+        let colored = try ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], subtitleColorsOnly: true, useCPU: true)
             .joined(separator: " ").lowercased()
         #expect(colored.contains("hello world"))
         #expect(colored.contains("see you tomorrow"))
@@ -73,50 +67,25 @@ struct ScreenTextReaderTests {
     }
 
     @Test func subtitleColorsOnlyReadsWhiteTextOverAClutteredBackground() throws {
-        let image = try #require(Self.renderText([("Hello world again", CGColor(gray: 1, alpha: 1))],
-                                                 background: CGColor(gray: 0.45, alpha: 1), stripes: true))
-        let colored = ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], subtitleColorsOnly: true, useCPU: true)
+        let image = try Self.fixture("clutter")
+        let colored = try ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], subtitleColorsOnly: true, useCPU: true)
         #expect(colored.joined(separator: " ").lowercased().contains("hello world again"))
     }
 
     @Test func subtitleColorsOnlySkipsTextOnABrightBackground() throws {
-        let image = try #require(Self.renderText([("Hello world again", CGColor(gray: 0, alpha: 1))],
-                                                 background: CGColor(gray: 1, alpha: 1)))
-        #expect(!ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], useCPU: true).isEmpty)
-        #expect(ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], subtitleColorsOnly: true, useCPU: true).isEmpty)
+        let image = try Self.fixture("bright")
+        let all = try ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], useCPU: true)
+        let colored = try ScreenTextReader.recognizeLines(in: image, languages: ["en-US"], subtitleColorsOnly: true, useCPU: true)
+        #expect(!all.isEmpty)
+        #expect(colored.isEmpty)
     }
 
-    private static func renderText(_ string: String) -> CGImage? {
-        renderText([(string, CGColor(gray: 1, alpha: 1))])
-    }
-
-    /// Draws each string on its own line, top to bottom.
-    private static func renderText(
-        _ lines: [(String, CGColor)], background: CGColor = CGColor(gray: 0, alpha: 1), stripes: Bool = false
-    ) -> CGImage? {
-        let size = CGSize(width: 480, height: 120 * lines.count)
-        guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height),
-                                      bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.setFillColor(background)
-        context.fill(CGRect(origin: .zero, size: size))
-        if stripes {
-            // Diagonal-ish clutter in shades a video background might have.
-            for x in stride(from: 0, to: Int(size.width), by: 12) {
-                context.setFillColor(CGColor(red: 0.2 + Double(x % 5) * 0.1, green: 0.3, blue: 0.6, alpha: 1))
-                context.fill(CGRect(x: x, y: 0, width: 5, height: Int(size.height)))
-            }
-        }
-        for (index, (string, color)) in lines.enumerated() {
-            let attributes: [NSAttributedString.Key: Any] = [
-                .font: CTFontCreateWithName("Helvetica" as CFString, 40, nil),
-                .foregroundColor: color,
-            ]
-            let line = CTLineCreateWithAttributedString(NSAttributedString(string: string, attributes: attributes))
-            context.textPosition = CGPoint(x: 20, y: 44 + 120 * (lines.count - 1 - index))
-            CTLineDraw(line, context)
-        }
-        return context.makeImage()
+    /// Fixed renders of the original 40 pt Helvetica samples avoid relying on
+    /// a runner's installed fonts, font services or graphics context.
+    private static func fixture(_ name: String) throws -> CGImage {
+        let url = try #require(Bundle.module.url(forResource: name, withExtension: "png", subdirectory: "OCRFixtures"))
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
     }
 }
 

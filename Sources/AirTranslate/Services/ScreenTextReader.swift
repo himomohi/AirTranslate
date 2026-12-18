@@ -114,10 +114,15 @@ final class ScreenTextReader {
             let colorsOnly = subtitleColorsOnly
             let dropsLabels = seenDialogue
             // Vision takes ~40 ms here, so every frame is read; no change detection to miss words.
-            let lines = await Task.detached(priority: .userInitiated) {
-                Self.recognizeLines(
-                    in: image, languages: languages, subtitleColorsOnly: colorsOnly, dropsLabels: dropsLabels
-                )
+            let lines = await Task.detached(priority: .userInitiated) { () -> [String] in
+                do {
+                    return try Self.recognizeLines(
+                        in: image, languages: languages, subtitleColorsOnly: colorsOnly, dropsLabels: dropsLabels
+                    )
+                } catch {
+                    ocrLog.error("Vision text recognition failed: \(String(describing: error), privacy: .private)")
+                    return []
+                }
             }.value
             // The region changed while this frame was read: it shows the old region.
             guard !Task.isCancelled, revision == regionRevision else { return }
@@ -259,7 +264,7 @@ final class ScreenTextReader {
     nonisolated static func recognizeLines(
         in image: CGImage, languages: [String], subtitleColorsOnly: Bool = false, dropsLabels: Bool = false,
         useCPU: Bool = needsCPU
-    ) -> [String] {
+    ) throws -> [String] {
         // Subtitles only: OCR reads a mask where white or yellow pixels are white and the rest
         // black, so moving backgrounds and other text cannot confuse it.
         let pixels = subtitleColorsOnly ? RGBAPixels(image) : nil
@@ -273,18 +278,19 @@ final class ScreenTextReader {
         } else {
             request.recognitionLanguages = languages
         }
-        do {
-            // Headless runners can expose Vision without a usable Metal device.
-            if useCPU {
-                for (stage, devices) in try request.supportedComputeStageDevices {
-                    for case .cpu(let cpu) in devices { request.setComputeDevice(.cpu(cpu), for: stage) }
-                }
+        if useCPU {
+            // Pinning the accurate model to CPU can still yield no observations
+            // on virtual Macs. Vision's fast recognizer runs entirely on CPU.
+            if !languages.isEmpty {
+                request.recognitionLevel = .fast
+                let supported = try request.supportedRecognitionLanguages()
+                if !languages.allSatisfy(supported.contains) { request.recognitionLevel = .accurate }
             }
-            try VNImageRequestHandler(cgImage: input, options: [:]).perform([request])
-        } catch {
-            ocrLog.error("Vision text recognition failed: \(String(describing: error), privacy: .private)")
-            return []
+            for (stage, devices) in try request.supportedComputeStageDevices {
+                for case .cpu(let cpu) in devices { request.setComputeDevice(.cpu(cpu), for: stage) }
+            }
         }
+        try VNImageRequestHandler(cgImage: input, options: [:]).perform([request])
         let boxes = (request.results ?? []).compactMap { observation -> TextBox? in
             guard observation.confidence >= 0.3, let text = observation.topCandidates(1).first?.string else { return nil }
             return TextBox(text: text, box: observation.boundingBox)
