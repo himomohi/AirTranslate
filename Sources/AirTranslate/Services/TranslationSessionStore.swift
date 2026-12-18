@@ -695,6 +695,9 @@ final class TranslationSessionStore {
     var screenTextUsesGeminiLive = false {
         didSet {
             guard screenTextUsesGeminiLive != oldValue else { return }
+            if !screenTextUsesGeminiLive, screenTextInterpreter != nil {
+                stopScreenTextReading()
+            }
             settingsDefaults.set(screenTextUsesGeminiLive, forKey: SettingsKey.screenTextUsesGeminiLive)
         }
     }
@@ -779,6 +782,7 @@ final class TranslationSessionStore {
             }
             persistSelectedSettings()
             if isDubbingEnabled {
+                reconnectQwenForVoiceIfNeeded()
                 if isUsingProviderRealtimeTranslation {
                     openAIRealtimeAudioOutput.stop()
                 } else {
@@ -1813,6 +1817,9 @@ final class TranslationSessionStore {
     private(set) var meetingMicLane: TranslationSessionStore?
     /// True on the microphone pipeline of a meeting: it never speaks or saves files itself.
     @ObservationIgnored private(set) var isMeetingMicLane = false
+    private(set) var isWaitingForMeetingMic = false
+    @ObservationIgnored private var onMeetingMicStopped: (() -> Void)?
+    @ObservationIgnored private var restartMeetingMicOnResume = false
     /// Called on the microphone pipeline of a meeting when it fails.
     @ObservationIgnored private var onMeetingMicLaneFailure: ((String) -> Void)?
     @ObservationIgnored private var transcriber = LiveSpeechTranscriber()
@@ -2361,6 +2368,7 @@ final class TranslationSessionStore {
                 captureStartRecoveryAction = nil
                 statusMessage = AppText.listeningForSpeech(from: configuration.audioInputSource)
                 startMeetingMicLaneIfNeeded(for: configuration.audioInputSource)
+                reconnectQwenForVoiceIfNeeded()
                 PipelineDiagnostics.record(
                     "capture.running",
                     sessionID: diagnosticsSessionID,
@@ -2519,7 +2527,8 @@ final class TranslationSessionStore {
     }
 
     /// Resets the captions and picks how screen text is translated and spoken.
-    private func startScreenTextSession() {
+    private func startScreenTextSession(prewarm: Bool = true) {
+        meetingMicLane = nil
         resetLiveSessionState(clearsVisibleLines: true)
         stopSpeaking()
         applyTranslatedVoiceVolume()
@@ -2554,14 +2563,14 @@ final class TranslationSessionStore {
                 statusMessage = message ?? AppText.readingScreenText
             }
             screenTextInterpreter = interpreter
-            interpreter.prepare()
+            if prewarm { interpreter.prepare() }
         }
     }
 
     #if DEBUG
     /// Starts a screen-reading session without capturing the screen.
     func beginScreenTextReadingForTesting() {
-        startScreenTextSession()
+        startScreenTextSession(prewarm: false)
     }
 
     func handleScreenTextForTesting(_ words: String, endsUnit: Bool) async {
@@ -2649,12 +2658,14 @@ final class TranslationSessionStore {
             guard isCurrentScreenTextSession(generation) else { return }
             showScreenTextTranslation(translated, lineID: line.id)
             statusMessage = AppText.readingScreenText
-            speak(translated, appleVoiceID: screenTextAppleVoiceID)
+            // Screen OCR has its own cloud opt-in, independent of live audio TTS.
+            guard replayLineID == nil, !isMeetingMicLane else { return }
+            speechOutput.speak(translated, language: target, voiceID: screenTextAppleVoiceIDs[target.id] ?? "")
         }
     }
 
     func stop() {
-        guard isRunning || isStarting else { return }
+        guard isRunning || isStarting, !isWaitingForMeetingMic else { return }
         meetingMicLane?.stop()
         if isUsingHyMT, isRunning {
             finishHyMTCapture()
@@ -2842,8 +2853,24 @@ final class TranslationSessionStore {
         try await drainAzureTranslations()
     }
 
-    private func finishPipeline(statusOverride: String?) {
+    private func finishPipeline(statusOverride: String?, captureStopScheduled: Bool = false) {
+        guard !isWaitingForMeetingMic else { return }
         meetingMicLane?.stop()
+        // Providers finish asynchronously. Keep both sets of captions until the
+        // microphone has committed its last turn, even if Mac audio drained first.
+        if let lane = meetingMicLane, lane.isRunning {
+            isWaitingForMeetingMic = true
+            transcriptCheckpointTask?.cancel()
+            audioSamplePipelineRegistry.clear()
+            if !isFinishingHyMT { scheduleCaptureStop() }
+            lane.onMeetingMicStopped = { [weak self] in
+                guard let self else { return }
+                isWaitingForMeetingMic = false
+                finishPipeline(statusOverride: statusOverride, captureStopScheduled: true)
+            }
+            return
+        }
+        restartMeetingMicOnResume = false
         let captureAlreadyStoppingForHyMT = isFinishingHyMT
         hyMTFinishTask?.cancel()
         hyMTFinishTask = nil
@@ -2894,7 +2921,10 @@ final class TranslationSessionStore {
             showToast(AppText.transcriptSavedToast)
         }
 
-        if !captureAlreadyStoppingForHyMT { scheduleCaptureStop() }
+        if !captureAlreadyStoppingForHyMT && !captureStopScheduled { scheduleCaptureStop() }
+        let notifyParent = onMeetingMicStopped
+        onMeetingMicStopped = nil
+        notifyParent?()
     }
 
     private func scheduleCaptureStop() {
@@ -3303,7 +3333,14 @@ final class TranslationSessionStore {
         geminiCaptionPreview.reset()
         captionTiming.pause()
         if coherePreviewPrefix != nil { discardCoherePreview() }
-        meetingMicLane?.pause()
+        if let lane = meetingMicLane, lane.isStarting {
+            // Invalidate the start generation before a pending permission reply
+            // can publish the microphone pipeline during the pause.
+            restartMeetingMicOnResume = true
+            lane.stop()
+        } else {
+            meetingMicLane?.pause()
+        }
 
         if isUsingQwenTranslation {
             pauseQwenCapture()
@@ -3333,7 +3370,12 @@ final class TranslationSessionStore {
 
     func resume() {
         guard captureControlState.canResume else { return }
-        meetingMicLane?.resume()
+        if restartMeetingMicOnResume {
+            restartMeetingMicOnResume = false
+            meetingMicLane?.start()
+        } else {
+            meetingMicLane?.resume()
+        }
         if isUsingQwenTranslation {
             resumeQwenCapture()
             return
@@ -5458,6 +5500,16 @@ final class TranslationSessionStore {
         handleFatalPipelineError(error, generation: generation)
     }
 
+    private func reconnectQwenForVoiceIfNeeded() {
+        guard isUsingQwenTranslation, isDubbingEnabled, isRunning, !isPaused,
+              !isFinishingQwenTranslation, !isReconnectingQwenTranslation,
+              qwenTranslator.isStreamingTextOnly else { return }
+        // Reuse the ordered drain/reconnect so neither protocol loses its final
+        // response. The replacement socket negotiates the current preference.
+        pauseQwenCapture()
+        resumeQwenCapture()
+    }
+
     private func pauseQwenCapture() {
         audioSamplePipelineRegistry.clear()
         qwenTranslator.setPaused(true)
@@ -5515,6 +5567,7 @@ final class TranslationSessionStore {
                 isReconnectingQwenTranslation = false
                 isPaused = false
                 statusMessage = AppText.listeningForSpeech(from: audioInputSource)
+                reconnectQwenForVoiceIfNeeded()
             } catch is CancellationError {
             } catch {
                 receiveQwenError(error, service: service, generation: generation)
@@ -5761,8 +5814,10 @@ final class TranslationSessionStore {
         if !clearsVisibleLines {
             clearPendingTranslationPlaceholders(message: AppText.translationCancelled)
         }
-        qwenSourceTranscript = QwenCaptionTranscript()
-        qwenTranslationTranscript = QwenCaptionTranscript()
+        if clearsVisibleLines {
+            qwenSourceTranscript = QwenCaptionTranscript()
+            qwenTranslationTranscript = QwenCaptionTranscript()
+        }
         realtimeTranslationSourceText = ""
         realtimeTranslationOnlyText = ""
         geminiCaptionPreview.reset()
@@ -10535,12 +10590,12 @@ final class TranslationSessionStore {
         isReplayQueued = false
     }
 
-    private func speak(_ text: String, appleVoiceID: String = "") {
+    private func speak(_ text: String) {
         guard replayLineID == nil else { return }
         guard !text.isEmpty, !isMeetingMicLane else { return }
         switch speechSynthesisModel {
         case .appleSystem:
-            speechOutput.speak(text, language: targetLanguage, voiceID: appleVoiceID)
+            speechOutput.speak(text, language: targetLanguage)
         case .omniVoice:
             omniVoiceSpeechOutput.speak(text, language: targetLanguage)
         case .gemini38Flash, .gemini38FlashLite:
@@ -10761,6 +10816,19 @@ final class TranslationSessionStore {
     }
 
 #if DEBUG
+    func attachMeetingLaneForTesting(_ lane: TranslationSessionStore) {
+        meetingMicLane = lane
+    }
+
+    func setQwenServiceForTesting(_ service: QwenRealtimeTranslationService) {
+        qwenTranslator = service
+    }
+
+    func deliverGeminiTurnForTesting(source: String, translation: String) {
+        updateGeminiLiveInputTranscript(source, languageCode: nil)
+        updateGeminiLiveOutputTranscript(translation)
+    }
+
     func stopHyMTFromSystemMenuForTesting(generation: UInt64) {
         handleSystemAudioCaptureStoppedByUser(generation: generation)
     }
@@ -11032,6 +11100,12 @@ extension TranslationSessionStore {
         lane.hyMTModelTask = nil
         lane.isHyMTModelChecking = false
         lane.isHyMTModelInstalled = isHyMTModelInstalled
+        if isUsingCohere, lane.cohereTranscribeModel == cohereTranscribeModel {
+            lane.cohereModelTask?.cancel()
+            lane.cohereModelTask = nil
+            lane.isCohereModelChecking = false
+            lane.isCohereModelInstalled = isCohereModelInstalled
+        }
         lane.hasOpenAIAPIKey = hasOpenAIAPIKey
         lane.hasGeminiAPIKey = hasGeminiAPIKey
         lane.hasMetaAPIKey = hasMetaAPIKey
@@ -11059,7 +11133,10 @@ extension TranslationSessionStore {
     /// (empty when not translating). Nil when not in a meeting.
     func meetingTranscriptTexts() -> (source: String, translated: String)? {
         guard let lane = meetingMicLane else { return nil }
-        let turns = displayLines
+        let turns = MeetingTranscript.merge(
+            lane.meetingExportLines.map { $0.labeled(.me) },
+            meetingExportLines.map { $0.labeled(.others) }
+        ) { $0.createdAt }
         let placeholders: Set<String> = [AppText.geminiLiveTranslationSource]
         let source = MeetingTranscript.text(from: turns.compactMap { line in
             guard !placeholders.contains(line.sourceText) else { return nil }
@@ -11072,7 +11149,9 @@ extension TranslationSessionStore {
         guard !isTranscribeOnlyMode, !lane.isTranscribeOnlyMode else { return (source, "") }
         let skipped: Set<String> = [AppText.translating, AppText.translationCancelled]
         let translated = MeetingTranscript.text(from: turns.compactMap { line in
-            guard line.isFinal, !skipped.contains(line.translatedText) else { return nil }
+            let isGeminiStream = line.meetingRole == .me ? lane.hasGeminiLiveCaptionStream : hasGeminiLiveCaptionStream
+            guard line.isFinal || isGeminiStream, !line.isTranslationPreview,
+                  !skipped.contains(line.translatedText) else { return nil }
             return MeetingTranscriptEntry(
                 speaker: meetingSpeakerName(for: line),
                 createdAt: line.createdAt,
@@ -11080,6 +11159,17 @@ extension TranslationSessionStore {
             )
         })
         return (source, translated)
+    }
+
+    private var meetingExportLines: [CaptionLine] {
+        guard let line = lines.last,
+              !qwenSourceTranscript.completed.isEmpty || !qwenSourceTranscript.partial.isEmpty
+                || !qwenTranslationTranscript.completed.isEmpty || !qwenTranslationTranscript.partial.isEmpty
+        else { return lines }
+        // Qwen has one cumulative row per lane. Each side commits independently.
+        return [CaptionLine(id: line.id, sourceText: qwenSourceTranscript.completed,
+                            translatedText: qwenTranslationTranscript.completed,
+                            createdAt: line.createdAt, isFinal: true)]
     }
 
     private func meetingSpeakerName(for line: CaptionLine) -> String {

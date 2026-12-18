@@ -43,6 +43,32 @@ struct ScreenTextGeminiOptInTests {
         #expect(!session.shouldShowTranslationPane)
     }
 
+    @Test func optingOutStopsTheActiveInterpreterImmediately() throws {
+        let fixture = try ScreenTextFixture { text, _ in text }
+        defer { fixture.cleanUp() }
+        let session = fixture.session
+        session.hasGeminiAPIKey = true
+        session.screenTextUsesGeminiLive = true
+        session.beginScreenTextReadingForTesting()
+        #expect(session.isScreenTextUsingGeminiLiveForTesting)
+        session.screenTextUsesGeminiLive = false
+        #expect(!session.isReadingScreenText)
+        #expect(!session.isScreenTextUsingGeminiLiveForTesting)
+    }
+
+    @Test func readScreenDropsPreviousMeetingTurns() throws {
+        let fixture = try ScreenTextFixture { text, _ in text }
+        defer { fixture.cleanUp() }
+        let session = fixture.session
+        let lane = try #require(session.makeMeetingMicLane(for: .meeting))
+        lane.lines = [CaptionLine(sourceText: "old meeting", translatedText: "", createdAt: Date(), isFinal: true)]
+        session.attachMeetingLaneForTesting(lane)
+        #expect(session.displayLines.count == 1)
+        session.beginScreenTextReadingForTesting()
+        #expect(session.displayLines.isEmpty)
+        #expect(session.meetingTranscriptTexts() == nil)
+    }
+
     @Test func geminiLiveOptInPersistsAcrossRestarts() throws {
         let fixture = try ScreenTextFixture { text, _ in text }
         defer { fixture.cleanUp() }

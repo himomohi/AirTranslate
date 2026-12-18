@@ -32,9 +32,7 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
     func setOutputDevice(uid: String?) {
         outputDeviceUID = uid
         outputDeviceID = uid.flatMap(SpeechOutputDeviceCatalog.deviceID(forUID:))
-        if outputDeviceID == nil, routedUtterances.isEmpty {
-            devicePlayer.reset()
-        }
+        devicePlayer.setDevice(outputDeviceID)
     }
 
     func speak(_ text: String, language: LanguageOption, voiceID: String = "") {
@@ -188,8 +186,48 @@ struct RoutedUtterance: Equatable {
     mutating func finishRendering() { isRendered = true }
 }
 
-/// Plays rendered speech buffers on a Core Audio output device (nil follows the
-/// system default). Main thread only.
+/// Schedule only a contiguous run of matching formats. On a route change,
+/// reschedule every unplayed buffer and ignore callbacks from the old engine.
+struct SpeechPlaybackQueue {
+    struct Item {
+        let buffer: AVAudioPCMBuffer
+        let completion: @Sendable () -> Void
+    }
+    private var items: [Item] = []
+    private(set) var scheduled = 0
+    private(set) var generation = 0
+    var format: AVAudioFormat? { items.first?.buffer.format }
+
+    mutating func append(_ buffer: AVAudioPCMBuffer, completion: @escaping @Sendable () -> Void) {
+        items.append(Item(buffer: buffer, completion: completion))
+    }
+
+    mutating func nextBuffer() -> AVAudioPCMBuffer? {
+        guard scheduled < items.count, items[scheduled].buffer.format == format else { return nil }
+        defer { scheduled += 1 }
+        return items[scheduled].buffer
+    }
+
+    mutating func finish(generation: Int) -> Item? {
+        guard self.generation == generation, scheduled > 0 else { return nil }
+        scheduled -= 1
+        return items.removeFirst()
+    }
+
+    mutating func reroute() {
+        generation &+= 1
+        scheduled = 0
+    }
+
+    mutating func discard() {
+        reroute()
+        let discarded = items
+        items.removeAll()
+        for item in discarded { item.completion() }
+    }
+}
+
+/// Plays rendered speech on a Core Audio device (nil follows the system default).
 private final class SpeechDevicePlayer: @unchecked Sendable {
     private var engine: AVAudioEngine?
     private let player = AVAudioPlayerNode()
@@ -197,83 +235,88 @@ private final class SpeechDevicePlayer: @unchecked Sendable {
     private var configurationObserver: NSObjectProtocol?
     private var deviceID: AudioDeviceID?
     private var volume: Float = 1
+    private var queue = SpeechPlaybackQueue()
 
-    deinit {
-        reset()
-    }
+    deinit { resetEngine() }
 
     func setVolume(_ volume: Float) {
         self.volume = volume
         player.volume = volume
     }
 
-    /// Calls `completion` once the buffer has played, was dropped, or could not play.
+    func setDevice(_ id: AudioDeviceID?) {
+        guard id != deviceID else { return }
+        deviceID = id
+        resetEngine()
+        schedule()
+    }
+
     func play(_ buffer: AVAudioPCMBuffer, on deviceID: AudioDeviceID?, completion: @escaping @Sendable () -> Void) {
         guard let buffer = Self.floatBuffer(buffer) else { return completion() }
+        setDevice(deviceID)
+        queue.append(buffer, completion: completion)
+        schedule()
+    }
+
+    private func schedule() {
+        guard let nextFormat = queue.format else { return }
         do {
-            let engine = engine(for: deviceID)
-            if format != buffer.format {
+            let engine = currentEngine()
+            if format != nextFormat {
                 player.stop()
                 engine.disconnectNodeOutput(player)
-                engine.connect(player, to: engine.mainMixerNode, format: buffer.format)
+                engine.connect(player, to: engine.mainMixerNode, format: nextFormat)
                 player.volume = volume
-                format = buffer.format
+                format = nextFormat
             }
-            if !engine.isRunning {
-                try engine.start()
+            if !engine.isRunning { try engine.start() }
+            let generation = queue.generation
+            while let buffer = queue.nextBuffer() {
+                player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+                    DispatchQueue.main.async {
+                        guard let self, let item = self.queue.finish(generation: generation) else { return }
+                        item.completion()
+                        if self.queue.scheduled == 0 { self.schedule() }
+                    }
+                }
             }
-            player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { _ in completion() }
-            if !player.isPlaying {
-                player.play()
-            }
+            if !player.isPlaying { player.play() }
         } catch {
-            reset()
-            completion()
+            resetEngine()
+            queue.discard()
         }
     }
 
-    /// Stops playback and the engine so the output device is released; the next
-    /// `play` starts the engine again.
     func stop() {
+        queue.discard()
         player.stop()
         engine?.stop()
     }
 
-    func reset() {
-        player.stop()
-        if let configurationObserver {
-            NotificationCenter.default.removeObserver(configurationObserver)
-        }
-        if let engine {
-            engine.stop()
-            engine.detach(player)
-        }
+    private func resetEngine() {
+        queue.reroute()
+        if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
         configurationObserver = nil
+        player.stop()
+        engine?.stop()
+        engine?.detach(player)
         engine = nil
         format = nil
-        deviceID = nil
     }
 
-    private func engine(for deviceID: AudioDeviceID?) -> AVAudioEngine {
-        if let engine, self.deviceID == deviceID { return engine }
-        reset()
+    private func currentEngine() -> AVAudioEngine {
+        if let engine { return engine }
         let engine = AVAudioEngine()
-        if let deviceID {
-            // A speaker that just went away leaves the engine on the system default.
-            try? engine.outputNode.auAudioUnit.setDeviceID(deviceID)
-        }
+        if let deviceID { try? engine.outputNode.auAudioUnit.setDeviceID(deviceID) }
         engine.attach(player)
         configurationObserver = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange,
-            object: engine,
-            queue: .main
-        ) { [weak self] _ in
-            // The engine stopped itself (the device or its format changed); the next
-            // buffer builds a fresh one. Dropped buffers still report completion.
-            self?.reset()
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+        ) { [weak self, weak engine] _ in
+            guard let self, let engine, self.engine === engine else { return }
+            self.resetEngine()
+            self.schedule()
         }
         self.engine = engine
-        self.deviceID = deviceID
         return engine
     }
 

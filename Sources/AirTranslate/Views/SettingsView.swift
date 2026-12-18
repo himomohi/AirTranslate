@@ -123,7 +123,7 @@ struct SettingsView: View {
                         .accessibilityHint(AppText.screenTextVoiceStyleDetail)
                     }
                 }
-                if !session.screenTextReadsThroughGeminiLive, session.speechSynthesisModel == .appleSystem {
+                if !session.screenTextReadsThroughGeminiLive {
                     screenTextAppleVoicePicker
                 }
                 SettingsToggleRow(

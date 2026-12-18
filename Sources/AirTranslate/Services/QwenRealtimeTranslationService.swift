@@ -187,6 +187,10 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
         if let failure { fail(failure.0, generation: failure.1) }
     }
 
+    var isStreamingTextOnly: Bool {
+        lock.withLock { phase == .streaming && !audioOutputEnabled }
+    }
+
     func setPaused(_ value: Bool) { lock.withLock { paused = value } }
 
     func finish() async throws {

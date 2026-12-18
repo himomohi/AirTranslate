@@ -232,6 +232,39 @@ struct HyMTSessionTests {
         #expect(!session.isRunning)
     }
 
+    @Test func meetingSaveWaitsForPendingMicrophoneTranslation() async throws {
+        let fixture = try HyMTSessionFixture()
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        session.sourceLanguage = .english
+        session.targetLanguage = .korean
+        session.useHyMTMode()
+        session.isTranscriptPersistenceEnabled = true
+        session.savedTranscriptContentMode = .originalAndTranslation
+        let lane = try #require(session.makeMeetingMicLane(for: .meeting))
+        session.attachMeetingLaneForTesting(lane)
+        var release: CheckedContinuation<Void, Never>?
+        lane.hyMTTranslationForTesting = { _ in
+            await withCheckedContinuation { release = $0 }
+            return "안녕하세요."
+        }
+        _ = session.activateLiveCallbackPipelineForTesting()
+        _ = lane.activateLiveCallbackPipelineForTesting()
+        lane.receiveCaptionForTesting("Hello.", metadata: .init(
+            segmentID: "meeting-final", revision: 1, isFinal: true,
+            audioRange: CMTimeRange(start: .zero, duration: CMTime(seconds: 1, preferredTimescale: 1_000)),
+            sourceText: "Hello.", emittedAt: Date()
+        ))
+        try #require(await waitUntil { release != nil })
+        session.stop()
+        #expect(session.isWaitingForMeetingMic)
+        release?.resume()
+        try #require(await waitUntil { !session.isRunning })
+        let files = try FileManager.default.contentsOfDirectory(at: fixture.directory, includingPropertiesForKeys: nil)
+        let translation = try #require(files.first { $0.lastPathComponent.contains("translation") })
+        #expect(try String(contentsOf: translation, encoding: .utf8).contains("안녕하세요."))
+    }
+
     private func waitUntil(_ condition: @MainActor () -> Bool) async -> Bool {
         let deadline = ContinuousClock.now.advanced(by: .seconds(3))
         while !condition(), ContinuousClock.now < deadline {

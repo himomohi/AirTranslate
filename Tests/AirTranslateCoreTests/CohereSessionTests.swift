@@ -44,6 +44,11 @@ struct CohereSessionTests {
         session.refreshCohereModel()
         #expect(await waitUntil { session.startReadinessAssessment().canStart })
         #expect(session.isCohereModelInstalled)
+        let lane = try #require(session.makeMeetingMicLane(for: .meeting))
+        #expect(lane.isUsingCohere)
+        #expect(lane.cohereTranscribeModel == session.cohereTranscribeModel)
+        #expect(lane.isCohereModelInstalled && !lane.isCohereModelChecking)
+        #expect(lane.startReadinessAssessment().canStart)
 
         session.useTranscribeOnlyMode()
         #expect(session.isTranscribeOnlyMode)

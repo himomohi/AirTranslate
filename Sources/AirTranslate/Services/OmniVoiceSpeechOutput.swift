@@ -110,6 +110,14 @@ actor OmniVoiceSynthesizer {
         language.locale.language.languageCode?.identifier ?? "en"
     }
 
+    nonisolated static func hasShaders(resources: URL?, executableDirectory: URL?) -> Bool {
+        let bundlePath = "mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib"
+        return [resources?.appendingPathComponent(bundlePath),
+                executableDirectory?.appendingPathComponent(bundlePath),
+                executableDirectory?.appendingPathComponent("mlx.metallib")]
+            .compactMap { $0 }.contains { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
     func prepare(allowDownload: Bool) async throws {
         if model != nil { return }
         if let preparation {
@@ -117,12 +125,8 @@ actor OmniVoiceSynthesizer {
             return
         }
         guard allowDownload || Self.isInstalled else { throw OmniVoiceError.modelMissing }
-        let directory = Bundle.main.executableURL?.deletingLastPathComponent()
-        let shaderPaths = [
-            directory?.appendingPathComponent("mlx.metallib"),
-            directory?.appendingPathComponent("mlx-swift_Cmlx.bundle/Contents/Resources/default.metallib")
-        ]
-        guard shaderPaths.compactMap(\.self).contains(where: { FileManager.default.fileExists(atPath: $0.path) }) else {
+        guard Self.hasShaders(resources: Bundle.main.resourceURL,
+                              executableDirectory: Bundle.main.executableURL?.deletingLastPathComponent()) else {
             throw OmniVoiceError.runtimeMissing
         }
         let task = Task {

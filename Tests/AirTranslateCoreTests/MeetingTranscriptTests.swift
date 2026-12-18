@@ -83,6 +83,51 @@ struct MeetingCapturePermissionTests {
         #expect(lane.startReadinessAssessment().canStart)
     }
 
+    @Test func pauseInvalidatesMicrophoneStartWhilePermissionIsPending() async throws {
+        let suite = "MeetingPause.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let session = TranslationSessionStore(modelAvailabilityProvider: { _, _ in [:] }, settingsDefaults: defaults)
+        session.useAppleDefaultMode()
+        let lane = try #require(session.makeMeetingMicLane(for: .meeting))
+        session.attachMeetingLaneForTesting(lane)
+        _ = session.activateLiveCallbackPipelineForTesting()
+        let generation = try #require(lane.beginPermissionSuspendedStartForTesting())
+        defer {
+            lane.resumePermissionSuspendedStartForTesting(generation: generation)
+            session.stop()
+        }
+        for _ in 0..<200 where !lane.isPermissionSuspendedStartForTesting(generation: generation) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(lane.isPermissionSuspendedStartForTesting(generation: generation))
+        session.pause()
+        #expect(session.isPaused)
+        #expect(!lane.isStarting && !lane.isRunning)
+        lane.resumePermissionSuspendedStartForTesting(generation: generation)
+        await Task.yield()
+        #expect(!lane.isRunning)
+    }
+
+    @Test func stoppedMeetingRetainsShortGeminiTurnsFromBothSpeakers() throws {
+        let suite = "MeetingGemini.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let session = TranslationSessionStore(modelAvailabilityProvider: { _, _ in [:] }, settingsDefaults: defaults)
+        session.useGeminiTranslationMode()
+        session.isTranscriptPersistenceEnabled = false
+        let lane = try #require(session.makeMeetingMicLane(for: .meeting))
+        session.attachMeetingLaneForTesting(lane)
+        _ = session.activateLiveCallbackPipelineForTesting()
+        _ = lane.activateLiveCallbackPipelineForTesting()
+        session.deliverGeminiTurnForTesting(source: "One", translation: "Một")
+        lane.deliverGeminiTurnForTesting(source: "Two", translation: "Hai")
+        session.stop()
+        let meeting = try #require(session.meetingTranscriptTexts())
+        #expect(meeting.translated.contains("Một"))
+        #expect(meeting.translated.contains("Hai"))
+    }
+
     @Test func meetingMicLaneCopiesQwenAndHyMTSettingsAndReadiness() throws {
         let suiteName = "MeetingCapturePermissionTests.Engines.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -106,5 +151,27 @@ struct MeetingCapturePermissionTests {
         #expect(qwenLane.isUsingQwenTranslation)
         #expect(qwenLane.qwenWorkspaceID == "workspace-example")
         #expect(qwenLane.startReadinessAssessment().canStart)
+
+        session.attachMeetingLaneForTesting(qwenLane)
+        session.isTranscriptPersistenceEnabled = true
+        session.savedTranscriptContentMode = .originalAndTranslation
+        let parent = session.activateLiveCallbackPipelineForTesting()
+        let mic = qwenLane.activateLiveCallbackPipelineForTesting()
+        for (store, generation, word) in [(session, parent.generation, "one"), (qwenLane, mic.generation, "two")] {
+            store.deliverQwenTextForTesting(word, isFinal: true, isTranslation: false, generation: generation)
+            store.deliverQwenTextForTesting("translated " + word, isFinal: true, isTranslation: true, generation: generation)
+            store.deliverQwenTextForTesting("temporary", isFinal: false, isTranslation: false, generation: generation)
+        }
+        #expect(session.displayLines.allSatisfy { $0.sourceText.contains("temporary") })
+        #expect(session.checkpointQwenTranscriptForTesting())
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        let original = try #require(files.first { $0.lastPathComponent.contains("original") })
+        let text = try String(contentsOf: original, encoding: .utf8)
+        #expect(text.contains("one") && text.contains("two") && !text.contains("temporary"))
+        qwenLane.finishQwenPipelineForTesting()
+        session.finishQwenPipelineForTesting()
+        let saved = try #require(session.meetingTranscriptTexts())
+        #expect(!saved.source.contains("temporary"))
+        #expect(saved.translated.contains("translated two"))
     }
 }
