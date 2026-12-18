@@ -93,6 +93,45 @@ struct ScreenTextGeminiOptInTests {
         }
     }
 
+    @Test(arguments: [true, false])
+    func failedScreenSaveRetainsContentAcrossClearAndRetriesOnStopOrQuit(quit: Bool) async throws {
+        let fixture = try ScreenTextFixture { _, _ in "Translation" }
+        defer { fixture.cleanUp() }
+        let session = fixture.session
+        session.savedTranscriptContentMode = .translation
+        session.isTranscriptPersistenceEnabled = true
+        session.beginScreenTextReadingForTesting()
+        await session.handleScreenTextForTesting("Private original", endsUnit: true)
+        let manager = FileManager.default
+        try manager.removeItem(at: fixture.directory)
+        try Data().write(to: fixture.directory)
+        session.stopScreenTextReading()
+        session.clearVisibleTranscript()
+        session.savedTranscriptContentMode = .originalAndTranslation
+        try manager.removeItem(at: fixture.directory)
+        if quit { session.prepareForTermination() } else { session.stopScreenTextReading() }
+        session.stopScreenTextReading()
+        let files = try manager.contentsOfDirectory(at: fixture.directory, includingPropertiesForKeys: nil)
+        #expect(files.count == 1)
+        let saved = try #require(files.first)
+        #expect(!saved.lastPathComponent.contains("Private"))
+        #expect(try String(contentsOf: saved, encoding: .utf8) == "Translation")
+    }
+
+    @Test func secondFileConflictRollsBackOnlyThisExportsFirstFile() throws {
+        let fixture = try ScreenTextFixture { text, _ in text }
+        defer { fixture.cleanUp() }
+        let collision = fixture.directory.appendingPathComponent("translation.txt")
+        try "Existing".write(to: collision, atomically: true, encoding: .utf8)
+        #expect(throws: (any Error).self) {
+            try TranslationSessionStore.writeNewTranscriptFiles(
+                [("original.txt", "Original"), ("translation.txt", "Translation")], in: fixture.directory
+            )
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.directory.path) == ["translation.txt"])
+        #expect(try String(contentsOf: collision, encoding: .utf8) == "Existing")
+    }
+
     @Test func translationOnlyDoesNotSaveSourceWhenTranslationIsMissing() throws {
         let fixture = try ScreenTextFixture { text, _ in text }
         defer { fixture.cleanUp() }

@@ -667,6 +667,10 @@ final class TranslationSessionStore {
     /// Whether a screen region is being read, translated and spoken.
     private(set) var isReadingScreenText = false
     private var hasScreenTextCaptions = false
+    private typealias TranscriptFile = (fileName: String, text: String)
+    // Freeze the allowed content and destinations at stop, independently of
+    // visible captions and later changes to the saved-content preference.
+    @ObservationIgnored private var pendingScreenSaves: [[TranscriptFile]] = []
     /// Whether the user is dragging out the region to read.
     private(set) var isPickingScreenTextRegion = false
     @ObservationIgnored private var screenTextReader: ScreenTextReader?
@@ -1665,6 +1669,7 @@ final class TranslationSessionStore {
         didSet {
             persistSelectedSettings()
             guard !isTranscriptPersistenceEnabled else { return }
+            pendingScreenSaves.removeAll()
 
             transcriptCheckpointTask?.cancel()
             transcriptCheckpointTask = nil
@@ -2492,7 +2497,10 @@ final class TranslationSessionStore {
             screenTextRegionPicker = nil
             isPickingScreenTextRegion = false
         }
-        guard isReadingScreenText else { return }
+        guard isReadingScreenText else {
+            retryScreenSaves()
+            return
+        }
         screenTextSessionGeneration &+= 1
         screenTextReader?.stop()
         screenTextReader = nil
@@ -2506,7 +2514,9 @@ final class TranslationSessionStore {
         statusMessage = AppText.ready
         if isTranscriptPersistenceEnabled {
             // Read Screen translates independently of the audio session's output mode.
-            _ = saveVisibleTranscript(content: savedTranscriptContentMode)
+            let files = visibleTranscriptFiles(content: savedTranscriptContentMode)
+            if !files.isEmpty { pendingScreenSaves.append(files) }
+            retryScreenSaves()
         }
     }
 
@@ -6714,6 +6724,7 @@ final class TranslationSessionStore {
     /// Clears the captions on screen so the next session starts empty. Saved transcripts stay.
     func clearVisibleTranscript() {
         guard canClearVisibleTranscript else { return }
+        retryScreenSaves()
         meetingMicLane = nil
         resetLiveSessionState(clearsVisibleLines: true)
     }
@@ -6722,30 +6733,66 @@ final class TranslationSessionStore {
     /// is one, the translation as a second file, whatever the saved-content setting is.
     @discardableResult
     func saveVisibleTranscript() -> Bool {
-        saveVisibleTranscript(content: .originalAndTranslation)
+        writeVisibleTranscript(visibleTranscriptFiles(content: .originalAndTranslation))
     }
 
-    private func saveVisibleTranscript(content: SavedTranscriptContentMode) -> Bool {
+    private func visibleTranscriptFiles(content: SavedTranscriptContentMode) -> [TranscriptFile] {
         let meeting = meetingTranscriptTexts()
         let sourceText = (meeting?.source ?? savedSourceTranscriptFromLines).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !sourceText.isEmpty else { return false }
+        guard !sourceText.isEmpty else { return [] }
         let translatedText = (meeting?.translated ?? savedTranslationTranscriptFromLines).trimmingCharacters(in: .whitespacesAndNewlines)
         // A translation-only screen save must not expose source text in either
         // the file name or the contents if translation has not arrived yet.
         let title = content == .translation ? translatedText : sourceText
-        guard !title.isEmpty else { return false }
-        let files = savedTranscriptFiles(
+        guard !title.isEmpty else { return [] }
+        return savedTranscriptFiles(
             sourceText: sourceText,
             translatedText: translatedText,
             baseFileName: makeTranscriptFileName(for: title, date: Date()),
             content: translatedText.isEmpty ? .original : content
         )
-        for file in files where !writeTranscriptText(file.text, fileName: file.fileName) {
+    }
+
+    private func retryScreenSaves() {
+        guard !pendingScreenSaves.isEmpty else { return }
+        pendingScreenSaves = pendingScreenSaves.filter { !writeVisibleTranscript($0) }
+    }
+
+    private func writeVisibleTranscript(_ files: [TranscriptFile]) -> Bool {
+        guard !files.isEmpty else { return false }
+        do {
+            try ensureTranscriptDirectoryExists()
+            try Self.writeNewTranscriptFiles(files, in: transcriptsDirectoryURL)
+        } catch {
+            statusMessage = AppText.saveLibraryFailed(error.localizedDescription)
             return false
         }
         loadSavedTranscripts()
         showToast(AppText.transcriptSavedToast)
         return true
+    }
+
+    /// Stage the whole export before publishing any part. Never replace a file
+    /// created by another save while this one was pending.
+    static func writeNewTranscriptFiles(_ files: [(fileName: String, text: String)], in directory: URL) throws {
+        let manager = FileManager.default
+        let stage = directory.appendingPathComponent(".save-" + UUID().uuidString, isDirectory: true)
+        try manager.createDirectory(at: stage, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: stage) }
+        for file in files {
+            try file.text.write(to: stage.appendingPathComponent(file.fileName), atomically: true, encoding: .utf8)
+        }
+        var published: [URL] = []
+        do {
+            for file in files {
+                let destination = directory.appendingPathComponent(file.fileName)
+                try manager.moveItem(at: stage.appendingPathComponent(file.fileName), to: destination)
+                published.append(destination)
+            }
+        } catch {
+            for destination in published { try? manager.removeItem(at: destination) }
+            throw error
+        }
     }
 
     @discardableResult
@@ -6850,7 +6897,8 @@ final class TranslationSessionStore {
             legacyTranscriptVariantFileName(fileName, suffix: "original"),
             legacyTranscriptVariantFileName(fileName, suffix: "translation")
         ]
-        return fileNames.contains { FileManager.default.fileExists(atPath: transcriptURL(fileName: $0).path) }
+        return pendingScreenSaves.contains { files in files.contains { fileNames.contains($0.fileName) } }
+            || fileNames.contains { FileManager.default.fileExists(atPath: transcriptURL(fileName: $0).path) }
     }
 
     private func shortFileTitle(from sourceText: String) -> String {
