@@ -115,6 +115,7 @@ private enum SettingsKey {
     static let savedTranscriptContentMode = "savedTranscriptContentMode"
     static let sessionDurationMode = "sessionDurationMode"
     static let audioInputSource = "audioInputSource"
+    static let systemWideAudioTapEnabled = "systemWideAudioTapEnabled"
     static let selectedMicrophoneInputDeviceID = "selectedMicrophoneInputDeviceID"
     static let isAppleSourceAutoDetectionEnabled = "isAppleSourceAutoDetectionEnabled"
     static let captionHistorySize = "captionHistorySize"
@@ -213,6 +214,7 @@ struct StartConfiguration: Equatable {
     let cohereTranscriptMode: CohereTranscriptMode
     let cohereCaptionPacing: CohereCaptionPacing
     let usesCohereSourceAutoDetection: Bool
+    let usesSystemWideAudioTap: Bool
 
     init(
         audioInputSource: AudioInputSource,
@@ -248,7 +250,8 @@ struct StartConfiguration: Equatable {
         cohereTranscribeModel: CohereTranscribeModel = .transcribe2Nano,
         cohereTranscriptMode: CohereTranscriptMode = .clean,
         cohereCaptionPacing: CohereCaptionPacing = .modelDefault,
-        usesCohereSourceAutoDetection: Bool = false
+        usesCohereSourceAutoDetection: Bool = false,
+        usesSystemWideAudioTap: Bool = false
     ) {
         self.audioInputSource = audioInputSource
         self.microphoneDeviceUniqueID = microphoneDeviceUniqueID
@@ -284,6 +287,7 @@ struct StartConfiguration: Equatable {
         self.cohereTranscriptMode = cohereTranscriptMode
         self.cohereCaptionPacing = cohereCaptionPacing
         self.usesCohereSourceAutoDetection = usesCohereSourceAutoDetection
+        self.usesSystemWideAudioTap = usesSystemWideAudioTap
     }
 
     var isUsingGPTTranscriptionMode: Bool {
@@ -1537,6 +1541,10 @@ final class TranslationSessionStore {
     var audioInputSource = AudioInputSource.systemAudio {
         didSet { persistSelectedSettings() }
     }
+    /// Off until the user turns it on: the tap hears everything the Mac plays, calls included. Read when capture starts.
+    var isSystemWideAudioTapEnabled = false {
+        didSet { persistSelectedSettings() }
+    }
     var selectedMicrophoneInputDeviceID = MicrophoneInputDevice.systemDefaultID {
         didSet { persistSelectedSettings() }
     }
@@ -1575,7 +1583,7 @@ final class TranslationSessionStore {
         }
     )
 
-    private let systemAudioCapture = SystemAudioCapture()
+    private let systemAudioCapture: SystemAudioCapture
     private let microphoneAudioCapture = MicrophoneAudioCapture()
     @ObservationIgnored private var transcriber = LiveSpeechTranscriber()
     @ObservationIgnored private let floatingCaptionLayoutCache = FloatingCaptionLayoutCache()
@@ -1884,6 +1892,7 @@ final class TranslationSessionStore {
             @Sendable (LanguageOption, LanguageOption, IntelligenceModel) async throws -> Void
         )? = nil,
         settingsDefaults: UserDefaults = .standard,
+        systemAudioCapture: SystemAudioCapture = SystemAudioCapture(),
         transcriptsDirectoryURL: URL? = nil,
         screenshotDemoEnabled: Bool = ProcessInfo.processInfo.environment["AIRTRANSLATE_PRODUCT_HUNT_SCREENSHOTS"] == "1",
         transcriptCheckpointInterval: TimeInterval = TranslationSessionStore.defaultTranscriptCheckpointInterval
@@ -1893,6 +1902,7 @@ final class TranslationSessionStore {
         self.modelAssetDownloader = modelAssetDownloader
         self.translationSessionPreparer = translationSessionPreparer
         self.settingsDefaults = settingsDefaults
+        self.systemAudioCapture = systemAudioCapture
         self.screenshotDemoEnabled = screenshotDemoEnabled
         // 데모의 열기·수정·삭제도 일반 보관함과 같은 파일 경로 선택을 거친다.
         self.transcriptsDirectoryOverride = screenshotDemoEnabled
@@ -2141,7 +2151,8 @@ final class TranslationSessionStore {
         case .systemAudio:
             try await systemAudioCapture.start(
                 sampleRate: configuration.sampleRate,
-                generation: generation
+                generation: generation,
+                usesSystemWideTap: configuration.usesSystemWideAudioTap
             )
         case .microphone:
             try await microphoneAudioCapture.start(
@@ -2504,7 +2515,8 @@ final class TranslationSessionStore {
             cohereTranscribeModel: cohereTranscribeModel,
             cohereTranscriptMode: cohereTranscriptMode,
             cohereCaptionPacing: cohereCaptionPacing,
-            usesCohereSourceAutoDetection: isCohereSourceAutoDetectionEnabled
+            usesCohereSourceAutoDetection: isCohereSourceAutoDetectionEnabled,
+            usesSystemWideAudioTap: isSystemWideAudioTapEnabled
         )
     }
 
@@ -5503,6 +5515,7 @@ final class TranslationSessionStore {
            let source = AudioInputSource(rawValue: audioInputSourceID) {
             audioInputSource = source
         }
+        isSystemWideAudioTapEnabled = defaults.bool(forKey: SettingsKey.systemWideAudioTapEnabled)
         if let deviceID = defaults.string(forKey: SettingsKey.selectedMicrophoneInputDeviceID) {
             selectedMicrophoneInputDeviceID = deviceID
         }
@@ -5690,6 +5703,7 @@ final class TranslationSessionStore {
         defaults.set(savedTranscriptContentMode.id, forKey: SettingsKey.savedTranscriptContentMode)
         defaults.set(sessionDurationMode.id, forKey: SettingsKey.sessionDurationMode)
         defaults.set(audioInputSource.id, forKey: SettingsKey.audioInputSource)
+        defaults.set(isSystemWideAudioTapEnabled, forKey: SettingsKey.systemWideAudioTapEnabled)
         defaults.set(selectedMicrophoneInputDeviceID, forKey: SettingsKey.selectedMicrophoneInputDeviceID)
         defaults.set(isAppleSourceAutoDetectionEnabled, forKey: SettingsKey.isAppleSourceAutoDetectionEnabled)
     }
@@ -10182,6 +10196,10 @@ final class TranslationSessionStore {
 
     var systemAudioCaptureForTesting: SystemAudioCapture {
         systemAudioCapture
+    }
+
+    func startAudioCaptureForTesting(generation: UInt64) async throws {
+        try await startAudioCapture(configuration: currentStartConfiguration(), generation: generation)
     }
 
     func simulateSystemAudioStartFailureForTesting(_ error: Error) async -> UInt64? {

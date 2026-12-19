@@ -408,6 +408,16 @@ struct SettingsView: View {
                 )
             }
 
+            SettingsToggleRow(
+                title: SettingsCopy.systemWideAudioTap,
+                detail: SettingsCopy.systemWideAudioTapDetail,
+                systemImage: "phone.and.waveform",
+                detailLineLimit: nil,
+                isOn: lockedSessionConfigurationBinding($session.isSystemWideAudioTapEnabled)
+            )
+            .disabled(isSessionConfigurationLocked || session.audioInputSource != .systemAudio)
+            .accessibilityIdentifier("systemWideAudioTapToggle")
+
             SettingsControlRow(
                 title: AppText.microphoneInputDevice,
                 detail: session.audioInputSource == .microphone
@@ -1540,6 +1550,18 @@ enum SettingsCopy {
     static let audioInputDetail = AppText.localized(
         english: "Mac audio captures system playback. Microphone captures the selected input device.",
         korean: "PC 소리는 시스템 재생음을, 마이크는 선택한 입력 장치를 캡처합니다."
+    )
+    static let systemWideAudioTap = AppText.localized(
+        english: "System-Wide Audio Tap (Includes Calls)",
+        korean: "시스템 전체 오디오 캡처(통화 포함)",
+        japanese: "システム全体の音声キャプチャ（通話を含む）",
+        chineseSimplified: "全系统音频捕获（含通话）"
+    )
+    static let systemWideAudioTapDetail = AppText.localized(
+        english: "Adds FaceTime and iPhone calls answered on this Mac, which Mac Audio alone misses. It is not limited to calls: it captures everything the Mac plays except AirTranslate’s own sound. If a cloud engine is selected, captured audio may be sent to it.",
+        korean: "PC 소리만으로는 캡처되지 않는 FaceTime 통화와 이 Mac에서 받은 iPhone 통화를 추가합니다. 통화만 캡처하는 기능이 아니며, AirTranslate 자체 소리를 제외하고 Mac에서 재생되는 모든 소리를 캡처합니다. 클라우드 엔진을 선택한 경우 캡처한 오디오가 해당 서비스로 전송될 수 있습니다.",
+        japanese: "Mac音声だけでは取得できないFaceTime通話と、このMacで応答したiPhone通話を追加します。通話だけが対象ではなく、AirTranslate自身の音を除き、Macで再生されるすべての音声をキャプチャします。クラウドエンジンを選択している場合、キャプチャした音声がそのサービスに送信されることがあります。",
+        chineseSimplified: "加入“Mac 音频”无法捕获的 FaceTime 通话和在这台 Mac 上接听的 iPhone 通话。捕获范围不限于通话：除 AirTranslate 自身的声音外，Mac 播放的所有声音都会被捕获。如果选择了云端引擎，捕获的音频可能会发送给该服务。"
     )
     static let microphoneDeviceDetail = AppText.localized(
         english: "Available only when microphone input is selected.",

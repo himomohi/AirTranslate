@@ -47,6 +47,8 @@ The selected capture flow determines which permissions are needed:
 
 Screen Recording is required because ScreenCaptureKit provides the system-audio capture path. The **Screen & System Audio Recording** row shows the screen recording access AirTranslate checks before starting capture. If macOS also lists AirTranslate under **System Audio Recording Only**, enable AirTranslate under **Screen & System Audio Recording** for this workflow. AirTranslate does not save screen frames as recordings.
 
+Mac Audio leaves out FaceTime calls and iPhone calls answered on the Mac. To caption them, turn on **Settings > Audio > System-Wide Audio Tap (Includes Calls)** before starting capture. It is off by default. The tap is not limited to calls: it captures everything the Mac plays except AirTranslate's own sound, and the captured audio may be sent to the selected cloud engine when one is in use. macOS may ask for System Audio Recording access the first time.
+
 To check audio input, choose **Mac Audio** in the main window, start capture, and play a video with speech. Before the first caption, AirTranslate shows **Waiting for Mac audio** while the input is quiet and **Receiving Mac audio** when it detects sound. If it keeps waiting, check the player's mute and volume controls. Captions appear once speech is recognized.
 
 Open **Settings → Permissions** and choose **Show in Finder** to locate the running app. The input status distinguishes waiting for samples from quiet audio. When troubleshooting permissions, check which app copy is running. Older or differently signed builds can share `dev.appcaster.AirTranslate` while macOS keeps separate permission identities for them. Launch the intended copy before checking its permissions.

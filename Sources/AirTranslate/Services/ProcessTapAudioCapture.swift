@@ -106,9 +106,16 @@ struct CaptureRateEstimator {
     }
 }
 
+/// What `SystemAudioCapture` needs from a tap, so its lifecycle can be tested without Core Audio.
+protocol SystemAudioTap: AnyObject, Sendable {
+    func start() throws
+    func stop()
+    func restart()
+}
+
 /// Captures everything the Mac plays, calls included, except this app's own sound.
 /// Delivers mono Float32 sample buffers at `sampleRate`, the same shape ScreenCaptureKit delivers.
-final class ProcessTapAudioCapture: @unchecked Sendable {
+final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
     typealias Handler = @Sendable (_ sampleBuffer: CMSampleBuffer, _ hasSound: Bool) -> Void
 
     struct TapError: Error { let step: String; let status: OSStatus }

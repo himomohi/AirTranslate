@@ -55,7 +55,7 @@ script/app_metadata.sh
 
 ## Key Implementation Areas
 
-- `SystemAudioCapture`: captures Mac system audio through ScreenCaptureKit, and through `ProcessTapAudioCapture` for FaceTime and iPhone calls answered on the Mac, which ScreenCaptureKit leaves out.
+- `SystemAudioCapture`: captures Mac system audio through ScreenCaptureKit. When the user turns on the system-wide audio tap (off by default), `ProcessTapAudioCapture` adds FaceTime and iPhone calls answered on the Mac, which ScreenCaptureKit leaves out.
 - `LiveSpeechTranscriber`: streams speech recognition through Apple Speech.
 - `AppleTranslationService`: isolates Apple Translation work.
 - `OpenAIRealtimeTranscriber`: handles optional OpenAI realtime translation and transcription events.

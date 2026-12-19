@@ -114,7 +114,23 @@ actor CaptureOperationGate {
     }
 }
 
+/// The part of `SCStream` the capture lifecycle uses, so it can be tested without screen recording access.
+protocol SystemAudioStream: AnyObject, Sendable {
+    func startCapture() async throws
+    func stopCapture() async throws
+    func removeStreamOutput(_ output: any SCStreamOutput, type: SCStreamOutputType) throws
+}
+
+extension SCStream: SystemAudioStream {}
+
 final class SystemAudioCapture: NSObject, @unchecked Sendable {
+    typealias StreamFactory = @Sendable (_ capture: SystemAudioCapture, _ sampleRate: Int) async throws -> any SystemAudioStream
+    typealias TapFactory = @Sendable (
+        _ sampleRate: Int,
+        _ onRebuild: @escaping @Sendable () -> Void,
+        _ handler: @escaping ProcessTapAudioCapture.Handler
+    ) -> (any SystemAudioTap)?
+
     private static let audioLevelReportInterval = 8
     private static let sharedScreenRecordingAccessPolicy = ScreenRecordingAccessPolicy()
 
@@ -132,7 +148,7 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
     }
 
     private struct ActiveStream {
-        let stream: SCStream
+        let stream: any SystemAudioStream
         let generation: UInt64
         var audioSampleCount: Int
     }
@@ -146,15 +162,23 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
     )
     private weak var delegateStorage: SystemAudioCaptureDelegate?
     private let screenRecordingAccessPolicy: ScreenRecordingAccessPolicy
+    private let makeStream: StreamFactory
+    private let makeTap: TapFactory
     private var operationGeneration: UInt64 = 0
     private var userStoppedGeneration: UInt64?
     private var activeStream: ActiveStream?
-    private var processTap: ProcessTapAudioCapture?
+    private var processTap: (any SystemAudioTap)?
     private var sourceArbiter = SystemAudioSourceArbiter()
 
-    init(screenRecordingAccessPolicy: ScreenRecordingAccessPolicy? = nil) {
+    init(
+        screenRecordingAccessPolicy: ScreenRecordingAccessPolicy? = nil,
+        makeStream: @escaping StreamFactory = { try await $0.makeScreenCaptureStream(sampleRate: $1) },
+        makeTap: @escaping TapFactory = { ProcessTapAudioCapture(sampleRate: $0, onRebuild: $1, handler: $2) }
+    ) {
         self.screenRecordingAccessPolicy = screenRecordingAccessPolicy
             ?? Self.sharedScreenRecordingAccessPolicy
+        self.makeStream = makeStream
+        self.makeTap = makeTap
         super.init()
     }
 
@@ -176,7 +200,7 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
     }
 
     @MainActor
-    func start(sampleRate: Int = 16_000, generation: UInt64 = 0) async throws {
+    func start(sampleRate: Int = 16_000, generation: UInt64 = 0, usesSystemWideTap: Bool = false) async throws {
         let operation = beginOperation()
         await operationGate.enter()
 
@@ -184,7 +208,8 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
             try await performStart(
                 sampleRate: sampleRate,
                 generation: generation,
-                operation: operation
+                operation: operation,
+                usesSystemWideTap: usesSystemWideTap
             )
             await operationGate.leave()
         } catch {
@@ -203,34 +228,13 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
     private func performStart(
         sampleRate: Int,
         generation: UInt64,
-        operation: UInt64
+        operation: UInt64,
+        usesSystemWideTap: Bool
     ) async throws {
         await performStop()
         try ensureOperationIsCurrent(operation)
 
-        let content = try await SCShareableContent.excludingDesktopWindows(
-            false,
-            onScreenWindowsOnly: true
-        )
-        try ensureOperationIsCurrent(operation)
-
-        guard let display = content.displays.first else {
-            throw CaptureError.noDisplay
-        }
-
-        let filter = SCContentFilter(display: display, excludingWindows: [])
-        let configuration = SCStreamConfiguration()
-        configuration.width = 2
-        configuration.height = 2
-        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 1)
-        configuration.capturesAudio = true
-        configuration.excludesCurrentProcessAudio = true
-        configuration.sampleRate = sampleRate
-        configuration.channelCount = 1
-
-        let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
-        try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: screenSampleQueue)
-        try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: sampleQueue)
+        let stream = try await makeStream(self, sampleRate)
 
         let installed = withStateLock {
             guard operationGeneration == operation else { return false }
@@ -265,7 +269,7 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
                 await clearAndStop(stream)
                 throw CancellationError()
             }
-            startProcessTap(sampleRate: sampleRate, beside: stream)
+            if usesSystemWideTap { startProcessTap(sampleRate: sampleRate, beside: stream) }
         } catch {
             let stoppedByUser = withStateLock {
                 guard userStoppedGeneration == generation else { return false }
@@ -280,12 +284,37 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
         }
     }
 
+    private func makeScreenCaptureStream(sampleRate: Int) async throws -> any SystemAudioStream {
+        let content = try await SCShareableContent.excludingDesktopWindows(
+            false,
+            onScreenWindowsOnly: true
+        )
+        guard let display = content.displays.first else {
+            throw CaptureError.noDisplay
+        }
+
+        let filter = SCContentFilter(display: display, excludingWindows: [])
+        let configuration = SCStreamConfiguration()
+        configuration.width = 2
+        configuration.height = 2
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 1)
+        configuration.capturesAudio = true
+        configuration.excludesCurrentProcessAudio = true
+        configuration.sampleRate = sampleRate
+        configuration.channelCount = 1
+
+        let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
+        try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: screenSampleQueue)
+        try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: sampleQueue)
+        return stream
+    }
+
     /// Adds FaceTime and phone-call audio. Not fatal: without it, capture works as it did with ScreenCaptureKit alone.
-    private func startProcessTap(sampleRate: Int, beside stream: SCStream) {
+    private func startProcessTap(sampleRate: Int, beside stream: any SystemAudioStream) {
         let streamID = ObjectIdentifier(stream)
         // Both closures go through ScreenCaptureKit's audio queue: the pipeline still gets its buffers one at a time, and a
         // rebuild takes effect after the old tap's last buffer.
-        guard let tap = ProcessTapAudioCapture(sampleRate: sampleRate, onRebuild: { [weak self] in
+        guard let tap = makeTap(sampleRate, { [weak self] in
             guard let self else { return }
             self.sampleQueue.async {
                 self.withStateLock {
@@ -293,7 +322,7 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
                     self.sourceArbiter.tapWasRebuilt()
                 }
             }
-        }, handler: { [weak self] buffer, hasSound in
+        }, { [weak self] buffer, hasSound in
             guard let self else { return }
             nonisolated(unsafe) let buffer = buffer
             self.sampleQueue.async {
@@ -320,7 +349,7 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
     }
 
     /// Call with the state lock held.
-    private func takeProcessTap() -> ProcessTapAudioCapture? {
+    private func takeProcessTap() -> (any SystemAudioTap)? {
         let tap = processTap
         processTap = nil
         sourceArbiter = SystemAudioSourceArbiter()
@@ -340,7 +369,7 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
         try? await stream.stopCapture()
     }
 
-    private func clearAndStop(_ stream: SCStream) async {
+    private func clearAndStop(_ stream: any SystemAudioStream) async {
         stopProcessTap()
         withStateLock {
             if activeStream?.stream === stream {
@@ -351,7 +380,7 @@ final class SystemAudioCapture: NSObject, @unchecked Sendable {
         try? await stream.stopCapture()
     }
 
-    private func removeOutputs(from stream: SCStream) {
+    private func removeOutputs(from stream: any SystemAudioStream) {
         try? stream.removeStreamOutput(self, type: .screen)
         try? stream.removeStreamOutput(self, type: .audio)
     }
@@ -401,7 +430,7 @@ extension SystemAudioCapture: SCStreamOutput {
         streamID: ObjectIdentifier
     ) {
         let now = ProcessInfo.processInfo.systemUptime
-        let silentTap = withStateLock { () -> ProcessTapAudioCapture? in
+        let silentTap = withStateLock { () -> (any SystemAudioTap)? in
             guard source == .screenCaptureKit, activeStream.map({ ObjectIdentifier($0.stream) }) == streamID,
                   sourceArbiter.shouldRestartTap(screenCaptureHasSound: hasSound, now: now)
             else { return nil }
@@ -556,13 +585,17 @@ enum AudioLevelCalculator {
 
 extension SystemAudioCapture: SCStreamDelegate {
     func stream(_ stream: SCStream, didStopWithError error: Error) {
+        streamDidStop(stream, error: error)
+    }
+
+    func streamDidStop(_ stream: any SystemAudioStream, error: Error) {
         let didStopByUser = Self.isUserStoppedError(error)
         let delivery = withStateLock {
             guard let activeStream, activeStream.stream === stream else {
                 return (
                     delegate: Optional<SystemAudioCaptureDelegate>.none,
                     generation: UInt64.zero,
-                    tap: Optional<ProcessTapAudioCapture>.none
+                    tap: Optional<any SystemAudioTap>.none
                 )
             }
 
