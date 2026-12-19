@@ -120,6 +120,17 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
 
     struct TapError: Error { let step: String; let status: OSStatus }
 
+    /// Core Audio does not list this app yet, so a global tap could not leave out AirTranslate's own sound.
+    private struct OwnProcessUnavailable: Error {}
+
+    /// The two Core Audio calls that decide what the tap excludes, so that can be tested without live audio.
+    struct CoreAudioCalls: Sendable {
+        var ownProcess: @Sendable () -> AudioObjectID? = { ProcessTapAudioCapture.ownProcessObject() }
+        var createTap: @Sendable (_ description: CATapDescription, _ tapID: inout AudioObjectID) -> OSStatus = {
+            AudioHardwareCreateProcessTap($0, &$1)
+        }
+    }
+
     /// About -100 dBFS. A refused tap delivers exact zeros.
     private static let soundThreshold: Float = 0.000_01
     private static let routeChangeSettleSeconds = 0.3
@@ -130,6 +141,7 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
     private let chunkFrames: Int
     private let handler: Handler
     private let onRebuild: @Sendable () -> Void
+    private let coreAudio: CoreAudioCalls
 
     // Everything below is only touched on `queue`.
     private var isRunning = false
@@ -145,9 +157,15 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
     private var timelineStart: Double?
     private var emittedFrames = 0
     private var routeListener: AudioObjectPropertyListenerBlock?
+    private var processListListener: AudioObjectPropertyListenerBlock?
     private var pendingRebuild: DispatchWorkItem?
 
-    init?(sampleRate: Int, onRebuild: @escaping @Sendable () -> Void, handler: @escaping Handler) {
+    init?(
+        sampleRate: Int,
+        coreAudio: CoreAudioCalls = CoreAudioCalls(),
+        onRebuild: @escaping @Sendable () -> Void,
+        handler: @escaping Handler
+    ) {
         guard let format = AVAudioFormat(
             commonFormat: .pcmFormatFloat32, sampleRate: Double(sampleRate), channels: 1, interleaved: false
         ) else { return nil }
@@ -162,12 +180,17 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
         chunkFrames = max(1, sampleRate / 50)
         self.handler = handler
         self.onRebuild = onRebuild
+        self.coreAudio = coreAudio
     }
 
+    /// Without this app's own process the tap stays off and ScreenCaptureKit carries on; it is built once the process shows up.
     func start() throws {
         try queue.sync {
             guard !isRunning else { return }
-            do { try build() } catch { tearDown(); throw error }
+            do { try build() } catch is OwnProcessUnavailable {
+                tearDown()
+                observeProcessList()
+            } catch { tearDown(); throw error }
             isRunning = true
             observeRoute()
         }
@@ -180,6 +203,7 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
             pendingRebuild?.cancel()
             pendingRebuild = nil
             stopObservingRoute()
+            stopObservingProcessList()
             tearDown()
         }
     }
@@ -191,11 +215,13 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
     // MARK: - Core Audio objects
 
     private func build() throws {
-        let description = CATapDescription(monoGlobalTapButExcludeProcesses: Self.ownProcessObject().map { [$0] } ?? [])
+        // Never a global tap with an empty exclusion list: translated speech would come back as captions.
+        guard let ownProcess = coreAudio.ownProcess() else { throw OwnProcessUnavailable() }
+        let description = CATapDescription(monoGlobalTapButExcludeProcesses: [ownProcess])
         description.name = "AirTranslate"
         description.isPrivate = true
         description.muteBehavior = .unmuted
-        try Self.check("create tap", AudioHardwareCreateProcessTap(description, &tapID))
+        try Self.check("create tap", coreAudio.createTap(description, &tapID))
 
         // Only the tap, no output device: the aggregate then follows whatever the Mac plays through.
         // Tap auto-start is left out on purpose; with it, starting blocks until something plays.
@@ -247,7 +273,11 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
         guard isRunning else { return }
         tearDown()
         onRebuild()
-        do { try build() } catch { tearDown() }
+        do { try build() } catch {
+            tearDown()
+            if error is OwnProcessUnavailable { return observeProcessList() }
+        }
+        stopObservingProcessList()
     }
 
     private func setSourceRate(_ rate: Double) {
@@ -283,6 +313,31 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
             AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, routeListener)
         }
         self.routeListener = nil
+    }
+
+    // MARK: - Own process
+
+    /// Core Audio reports every change to its list of processes; one of them adds this app.
+    private func observeProcessList() {
+        guard processListListener == nil else { return }
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            guard let self, self.coreAudio.ownProcess() != nil else { return }
+            self.rebuild()
+        }
+        processListListener = listener
+        var address = Self.address(kAudioHardwarePropertyProcessObjectList)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, listener)
+        // It may have appeared between the failed lookup and the listener.
+        if coreAudio.ownProcess() != nil { restart() }
+    }
+
+    private func stopObservingProcessList() {
+        guard let processListListener else { return }
+        var address = Self.address(kAudioHardwarePropertyProcessObjectList)
+        AudioObjectRemovePropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject), &address, queue, processListListener
+        )
+        self.processListListener = nil
     }
 
     private func scheduleRebuild() {

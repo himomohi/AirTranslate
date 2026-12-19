@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreAudio
 import CoreMedia
 import Testing
 @testable import AirTranslate
@@ -131,5 +132,73 @@ struct ProcessTapAudioCaptureTests {
             if let rate = estimator.correctedRate(frameCount: frames, hostSeconds: time, assumed: assumed) { return rate }
         }
         return nil
+    }
+
+    /// A global tap with an empty exclusion list would caption AirTranslate's own translated speech.
+    @Test
+    func noGlobalTapIsCreatedWhileTheOwnProcessIsUnavailable() throws {
+        let coreAudio = FakeCoreAudio()
+        let tap = try #require(coreAudio.makeTap())
+
+        try tap.start()
+        tap.restart()
+        tap.stop()
+        #expect(coreAudio.lookups > 0)
+        #expect(coreAudio.exclusions.isEmpty)
+    }
+
+    @Test
+    func theTapIsRetriedOnceTheOwnProcessIsAvailable() throws {
+        let coreAudio = FakeCoreAudio()
+        let tap = try #require(coreAudio.makeTap())
+        try tap.start()
+        #expect(coreAudio.exclusions.isEmpty)
+
+        coreAudio.ownProcess = 161
+        tap.restart()
+        tap.stop()
+        #expect(coreAudio.exclusions == [[161]])
+    }
+
+    @Test
+    func theOwnProcessIsExcludedFromTheStart() throws {
+        let coreAudio = FakeCoreAudio()
+        coreAudio.ownProcess = 161
+        let tap = try #require(coreAudio.makeTap())
+
+        // The fake refuses to create the tap, so no audio hardware is touched.
+        #expect(throws: ProcessTapAudioCapture.TapError.self) { try tap.start() }
+        #expect(coreAudio.exclusions == [[161]])
+    }
+}
+
+/// Stands in for the process lookup and the tap creation. It records what each tap would leave out and then refuses it.
+private final class FakeCoreAudio: @unchecked Sendable {
+    private let lock = NSLock()
+    private var ownProcessStorage: AudioObjectID?
+    private var lookupCount = 0
+    private var recordedExclusions: [[AudioObjectID]] = []
+
+    var ownProcess: AudioObjectID? {
+        get { lock.withLock { ownProcessStorage } }
+        set { lock.withLock { ownProcessStorage = newValue } }
+    }
+    var lookups: Int { lock.withLock { lookupCount } }
+    /// One entry for each global tap that was asked for.
+    var exclusions: [[AudioObjectID]] { lock.withLock { recordedExclusions } }
+
+    func makeTap() -> ProcessTapAudioCapture? {
+        ProcessTapAudioCapture(
+            sampleRate: 16_000,
+            coreAudio: .init(
+                ownProcess: { [self] in lock.withLock { lookupCount += 1; return ownProcessStorage } },
+                createTap: { [self] description, _ in
+                    lock.withLock { recordedExclusions.append(description.processes) }
+                    return kAudioHardwareUnspecifiedError
+                }
+            ),
+            onRebuild: {},
+            handler: { _, _ in }
+        )
     }
 }
