@@ -5,6 +5,27 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct ScreenTextGeminiOptInTests {
+    @Test(arguments: [
+        "Dr. Merle: I'm so excited. So nervous. I brought some amphetamines, but I don't even need them.",
+        "Dr. Merle: Okay. this is now a stealth operation. Ooh. that's hard on the knees..."
+    ])
+    func appleTranslatesAndSpeaksTheWholeCaptionAfterItsLastWordSettles(_ caption: String) async throws {
+        let fixture = try ScreenTextFixture { text, _ in "Translated " + text }
+        defer { fixture.cleanUp() }
+        let session = fixture.session
+        session.beginScreenTextReadingForTesting()
+        var tracker = ScreenTextTracker()
+        let start = ContinuousClock.now
+        for ms in [0, 100, 200] {
+            for (words, end) in tracker.ingest([caption], now: start + .milliseconds(ms)) {
+                await session.handleScreenTextForTesting(words, endsUnit: end)
+            }
+            if ms == 100 { #expect(session.lines.isEmpty) }
+        }
+        #expect(session.lines.map(\.sourceText) == [caption])
+        #expect(fixture.spoken.map(\.text) == ["Translated " + caption])
+    }
+
     @Test func firstRunWithGeminiKeyUsesAppleTranslationAndSendsNothingToGemini() async throws {
         let recorder = TranslationRecorder()
         let fixture = try ScreenTextFixture { text, _ in

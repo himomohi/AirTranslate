@@ -2343,18 +2343,7 @@ final class TranslationSessionStore {
                     while let completed = try await group.next() {
                         try validatePipelineStart(generation: generation, configuration: configuration)
                         if completed == .captioners {
-                            audioSamplePipelineRegistry.publish(
-                                generation: generation,
-                                transcriber: transcriber,
-                                openAITranscriber: openAITranscriber,
-                                geminiLiveTranslator: geminiLiveTranslator,
-                                metaVoiceTranscriber: metaVoiceTranscriber,
-                                azureMAITranscriber: azureMAITranscriber,
-                                grokTranscriber: grokTranscriber,
-                                nariTranscriber: nariTranscriber,
-                                qwenTranslator: qwenTranslator,
-                                cohereTranscriber: cohereTranscriber
-                            )
+                            publishAudioPipeline(generation: generation)
                             statusMessage = AppText.startingCapture(for: configuration.audioInputSource)
                         }
                     }
@@ -2631,12 +2620,8 @@ final class TranslationSessionStore {
             screenTextInterpreter.enqueue(words, endsUnit: endsUnit)
             return
         }
-        if !words.isEmpty { screenTextUnit = GeminiLiveTextInterpreter.joined(screenTextUnit, words) }
-        let wordCount = screenTextUnit.split(whereSeparator: \.isWhitespace).count
-        guard !screenTextUnit.isEmpty,
-              endsUnit || wordCount >= GeminiLiveTextInterpreter.maxUnitWords else { return }
-        let text = screenTextUnit
-        screenTextUnit = ""
+        guard let text = GeminiLiveTextInterpreter.consume(words, endsUnit: endsUnit, pending: &screenTextUnit)
+        else { return }
         let line = appendScreenTextLine(text)
 
         let source = sourceLanguage
@@ -4738,6 +4723,21 @@ final class TranslationSessionStore {
         }
     }
 
+    private func publishAudioPipeline(generation: UInt64) {
+        audioSamplePipelineRegistry.publish(
+            generation: generation,
+            transcriber: transcriber,
+            openAITranscriber: openAITranscriber,
+            geminiLiveTranslator: geminiLiveTranslator,
+            metaVoiceTranscriber: metaVoiceTranscriber,
+            azureMAITranscriber: azureMAITranscriber,
+            grokTranscriber: grokTranscriber,
+            nariTranscriber: nariTranscriber,
+            qwenTranslator: qwenTranslator,
+            cohereTranscriber: cohereTranscriber
+        )
+    }
+
     private func startCaptioners(
         configuration: StartConfiguration,
         generation: UInt64
@@ -4860,6 +4860,10 @@ final class TranslationSessionStore {
                 model: configuration.openAITranscriptionModel
             )
         } else if configuration.geminiTranslationModel.isEnabled {
+            // Let the service buffer the first speaker while its socket opens.
+            if configuration.geminiTranslationModel.isTranslation {
+                publishAudioPipeline(generation: generation)
+            }
             try await geminiLiveTranslator.start(
                 targetLanguage: configuration.targetLanguage,
                 model: configuration.geminiTranslationModel,
@@ -5107,6 +5111,9 @@ final class TranslationSessionStore {
         configuration: StartConfiguration,
         generation: UInt64
     ) {
+        // Live Translate refreshes internally and sends GoAway before expiry.
+        // Periodic socket replacement loses the current speaker's voice context.
+        guard configuration.geminiTranslationModel.isTranscription else { return }
         geminiSessionRefreshTask?.cancel()
         geminiSessionRefreshTask = Task { @MainActor [weak self, weak service] in
             while !Task.isCancelled {
@@ -9305,7 +9312,7 @@ final class TranslationSessionStore {
         return current + next
     }
 
-    private func refreshGeminiLiveCaptionLine() {
+    private func refreshGeminiLiveCaptionLine(endsTurn: Bool = false) {
         let inputText = geminiLiveInputTranscriptText.trimmingCharacters(in: .whitespacesAndNewlines)
         let outputText = geminiLiveOutputTranscriptText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !inputText.isEmpty || !outputText.isEmpty else { return }
@@ -9317,7 +9324,13 @@ final class TranslationSessionStore {
         lastRecognitionAt = Date()
         transcriptCleanupTask?.cancel()
 
-        let isFinal = max(inputText.utf8.count, outputText.utf8.count) >= Self.geminiLiveCaptionRolloverByteCount
+        // Byte rollovers are joined verbatim when exporting. Only an explicit
+        // turn boundary should insert a separator between independent replies.
+        if endsTurn {
+            if !inputText.isEmpty { geminiLiveInputTranscriptText = inputText + "\n" }
+            if !outputText.isEmpty { geminiLiveOutputTranscriptText = outputText + "\n" }
+        }
+        let isFinal = endsTurn || max(inputText.utf8.count, outputText.utf8.count) >= Self.geminiLiveCaptionRolloverByteCount
         let presentationSource = inputText.isEmpty ? AppText.geminiLiveTranslationSource : inputText
         let sourceText = inputText.isEmpty
             ? (isFinal ? "" : presentationSource)
@@ -11535,8 +11548,10 @@ extension TranslationSessionStore: GeminiLiveTranslationServiceDelegate {
         languageCode: String?,
         isFinal: Bool
     ) {
-        Task { @MainActor in
-            guard activeGeneration(for: service, requiresRunning: true) != nil else {
+        let connection = service.currentConnectionGeneration
+        DispatchQueue.main.async { [self] in
+            guard service.currentConnectionGeneration == connection,
+                  activeGeneration(for: service, requiresRunning: true) != nil else {
                 return
             }
             if isUsingGeminiTranscriptionMode {
@@ -11552,8 +11567,10 @@ extension TranslationSessionStore: GeminiLiveTranslationServiceDelegate {
         didReceiveOutputTranscript text: String,
         languageCode _: String?
     ) {
-        Task { @MainActor in
-            guard activeGeneration(for: service, requiresRunning: true) != nil else {
+        let connection = service.currentConnectionGeneration
+        DispatchQueue.main.async { [self] in
+            guard service.currentConnectionGeneration == connection,
+                  activeGeneration(for: service, requiresRunning: true) != nil else {
                 return
             }
             updateGeminiLiveOutputTranscript(text)
@@ -11563,10 +11580,13 @@ extension TranslationSessionStore: GeminiLiveTranslationServiceDelegate {
     nonisolated func geminiLiveTranslationService(
         _ service: GeminiLiveTranslationService,
         didOutputAudioPCM16Base64 audio: String,
-        sampleRate: Double
+        sampleRate: Double,
+        timing: GeminiPlaybackTiming
     ) {
-        Task { @MainActor in
-            guard activeGeneration(for: service, requiresRunning: true) != nil,
+        let connection = service.currentConnectionGeneration
+        DispatchQueue.main.async { [self] in
+            guard service.currentConnectionGeneration == connection,
+                  activeGeneration(for: service, requiresRunning: true) != nil,
                   isRunning,
                   !isPaused,
                   isDubbingEnabled,
@@ -11576,18 +11596,34 @@ extension TranslationSessionStore: GeminiLiveTranslationServiceDelegate {
                 return
             }
 
-            openAIRealtimeAudioOutput.playPCM16Base64(audio, sampleRate: sampleRate)
+            openAIRealtimeAudioOutput.playPCM16Base64(audio, sampleRate: sampleRate, geminiTiming: timing)
         }
     }
 
     nonisolated func geminiLiveTranslationServiceDidInterruptOutputAudio(
         _ service: GeminiLiveTranslationService
     ) {
-        Task { @MainActor in
-            guard activeGeneration(for: service, requiresRunning: true) != nil else {
+        let connection = service.currentConnectionGeneration
+        DispatchQueue.main.async { [self] in
+            guard service.currentConnectionGeneration == connection,
+                  activeGeneration(for: service, requiresRunning: true) != nil else {
                 return
             }
             openAIRealtimeAudioOutput.stop()
+            if isUsingGeminiTranslation, !isPaused {
+                refreshGeminiLiveCaptionLine(endsTurn: true)
+                geminiCaptionPreview.reset()
+            }
+        }
+    }
+
+    nonisolated func geminiLiveTranslationServiceDidFinishTurn(_ service: GeminiLiveTranslationService) {
+        let connection = service.currentConnectionGeneration
+        DispatchQueue.main.async { [self] in
+            guard service.currentConnectionGeneration == connection,
+                  activeGeneration(for: service, requiresRunning: true) != nil,
+                  isUsingGeminiTranslation, !isPaused else { return }
+            refreshGeminiLiveCaptionLine(endsTurn: true)
         }
     }
 

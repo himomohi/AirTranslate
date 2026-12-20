@@ -51,6 +51,29 @@ private actor SuspendedTranslationPreparation {
 
 @Suite
 struct AppleLifecycleP2Tests {
+    @Test func localBuildCanRequestScreenCaptureAfterAnotherBuildWasApproved() throws {
+        let suite = "ScreenRecording.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let key = "AirTranslate.screenRecordingAccessRequestAttempted"
+        defaults.set(true, forKey: key)
+        var requests = 0
+        func policy(_ build: UInt8, approved: Bool = false) -> ScreenRecordingAccessPolicy {
+            ScreenRecordingAccessPolicy(
+                preflightAccess: { approved },
+                requestAccess: { requests += 1; return false },
+                requestAttemptStore: .userDefaults(defaults, adHocBuild: Data([build]))
+            )
+        }
+        #expect(policy(1, approved: true).accessOrRequestOnce() == .allowed)
+        #expect(policy(2).accessOrRequestOnce() == .requested)
+        #expect(policy(2).accessOrRequestOnce() == .settingsRequired)
+        #expect(policy(1).accessOrRequestOnce() == .settingsRequired)
+        #expect(policy(2, approved: true).accessOrRequestOnce() == .allowed)
+        #expect(requests == 1)
+        #expect(ScreenRecordingRequestAttemptStore.userDefaults(defaults, adHocBuild: nil).hasRequestedAccess())
+    }
+
     @Test
     @MainActor
     func screenRecordingRequestIsPersistedAcrossCapturesAndPolicyRecreation() {

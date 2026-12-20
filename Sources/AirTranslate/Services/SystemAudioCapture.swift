@@ -2,6 +2,7 @@ import Accelerate
 import AVFoundation
 import CoreGraphics
 import ScreenCaptureKit
+import Security
 
 protocol SystemAudioCaptureDelegate: AnyObject {
     func systemAudioCapture(
@@ -32,10 +33,37 @@ struct ScreenRecordingRequestAttemptStore: @unchecked Sendable {
     let hasRequestedAccess: () -> Bool
     let markRequestedAccess: () -> Void
 
-    static func userDefaults(_ defaults: UserDefaults = .standard) -> Self {
-        Self(
-            hasRequestedAccess: { defaults.bool(forKey: userDefaultsKey) },
-            markRequestedAccess: { defaults.set(true, forKey: userDefaultsKey) }
+    // Locally signed builds have distinct macOS capture permissions even
+    // when they share a bundle ID, version and preferences.
+    private static let currentAdHocBuild: Data? = {
+        var code: SecStaticCode?
+        var info: CFDictionary?
+        guard SecStaticCodeCreateWithPath(Bundle.main.bundleURL as CFURL, [], &code) == errSecSuccess,
+              let code, SecCodeCopySigningInformation(code, [], &info) == errSecSuccess,
+              let details = info as? [String: Any],
+              let flags = details[kSecCodeInfoFlags as String] as? NSNumber,
+              SecCodeSignatureFlags(rawValue: flags.uint32Value).contains(.adhoc)
+        else { return nil }
+        return details[kSecCodeInfoUnique as String] as? Data
+    }()
+
+    static func userDefaults(_ defaults: UserDefaults = .standard, adHocBuild: Data? = currentAdHocBuild) -> Self {
+        let buildsKey = userDefaultsKey + ".localBuilds"
+        func recentBuilds() -> [Data] {
+            guard defaults.bool(forKey: userDefaultsKey) else { return [] }
+            return defaults.array(forKey: buildsKey) as? [Data] ?? []
+        }
+        return Self(
+            hasRequestedAccess: {
+                guard let adHocBuild else { return defaults.bool(forKey: userDefaultsKey) }
+                return recentBuilds().contains(adHocBuild)
+            },
+            markRequestedAccess: {
+                if let adHocBuild {
+                    defaults.set(Array((recentBuilds() + [adHocBuild]).suffix(16)), forKey: buildsKey)
+                }
+                defaults.set(true, forKey: userDefaultsKey)
+            }
         )
     }
 }

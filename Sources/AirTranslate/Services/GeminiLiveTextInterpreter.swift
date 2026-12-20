@@ -38,8 +38,7 @@ final class GeminiLiveTextInterpreter {
     }
 
     static let laneCount = 2
-    /// Waiting text is sent anyway once it has this many words or waited this long.
-    nonisolated static let maxUnitWords = 14
+    /// Bound the wait for continuously growing captions that never pause.
     static let maxUnitWait: Duration = .milliseconds(2500)
     /// Estimated speaking time per source character (measured: ~35 ms).
     nonisolated static let secondsPerCharacter = 0.035
@@ -63,7 +62,7 @@ final class GeminiLiveTextInterpreter {
     private var lanes: [GeminiLiveLane] = []
 
     private var pending = ""
-    private var pendingReady = false
+    private var readyBatches: [String] = []
     private var pendingSince: ContinuousClock.Instant?
     private var flushTask: Task<Void, Never>?
     private var rateTask: Task<Void, Never>?
@@ -117,13 +116,34 @@ final class GeminiLiveTextInterpreter {
 
     /// Adds new caption words; `endsUnit` marks a finished caption line or a pause.
     func enqueue(_ text: String, endsUnit: Bool) {
-        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !words.isEmpty {
-            // Keep every waiting word (no `joined` truncation); `dispatch` sends long text in batches.
-            pending = pending.isEmpty ? words : pending + " " + words
-            if pendingSince == nil { pendingSince = .now }
+        if let unit = Self.consume(text, endsUnit: endsUnit, pending: &pending) {
+            // Keep each ordinary caption intact when several are waiting for
+            // a lane. Only an oversized caption needs a cut inside the text.
+            if let last = readyBatches.last, last.count + 1 + unit.count <= Self.maxTurnCharacters {
+                readyBatches[readyBatches.count - 1] += " " + unit
+            } else {
+                readyBatches.append(unit)
+            }
+            pendingSince = nil
         }
-        if endsUnit, !pending.isEmpty { pendingReady = true }
+        flushTask?.cancel()
+        if pending.isEmpty {
+            pendingSince = nil
+        } else {
+            let now = ContinuousClock.now
+            let start = pendingSince ?? now
+            pendingSince = start
+            // Give a newly arrived fragment one final OCR settle window, even
+            // when it arrives just before the continuous-caption timeout.
+            let deadline = start + Self.maxUnitWait
+            let settle = ScreenTextTracker.settleDelay + .milliseconds(100)
+            let flushAt = min(deadline + settle, max(deadline, now + settle))
+            flushTask = Task { [weak self] in
+                do { try await Task.sleep(until: flushAt, clock: .continuous) } catch { return }
+                guard !Task.isCancelled else { return }
+                self?.enqueue("", endsUnit: true)
+            }
+        }
         startRateControl()
         dispatch()
     }
@@ -133,7 +153,8 @@ final class GeminiLiveTextInterpreter {
         rateTask?.cancel()
         rateTask = nil
         pending = ""
-        pendingReady = false
+        readyBatches.removeAll()
+        pendingSince = nil
         held.removeAll()
         for lane in lanes { lane.close() }
         audio.stop()
@@ -147,26 +168,14 @@ final class GeminiLiveTextInterpreter {
 
     // MARK: - Phrases and turns
 
-    /// Sends the pending text on a free session once it is a complete unit.
-    private func dispatch(force: Bool = false) {
-        flushTask?.cancel()
-        flushTask = nil
-        guard !pending.isEmpty, let lane = lanes.first(where: { $0.turn == nil }) else { return }
-        let waited = pendingSince.map { ContinuousClock.now - $0 } ?? .zero
-        let wordCount = pending.split(whereSeparator: \.isWhitespace).count
-        guard force || pendingReady || wordCount >= Self.maxUnitWords || waited >= Self.maxUnitWait else {
-            flushTask = Task { [weak self] in
-                try? await Task.sleep(for: Self.maxUnitWait - waited)
-                guard !Task.isCancelled else { return }
-                self?.dispatch(force: true)
-            }
-            return
-        }
-        let (text, rest) = Self.nextBatch(pending)
-        pending = rest
+    /// A free lane can take completed captions without pulling in the next fragment.
+    private func dispatch() {
+        guard let batch = readyBatches.first, let lane = lanes.first(where: { $0.turn == nil }) else { return }
+        let (text, rest) = Self.nextBatch(batch)
         if rest.isEmpty {
-            pendingReady = false
-            pendingSince = nil
+            readyBatches.removeFirst()
+        } else {
+            readyBatches[0] = rest
         }
         lastSentTurn += 1
         let turn = lastSentTurn
@@ -187,7 +196,7 @@ final class GeminiLiveTextInterpreter {
             lane.send(message, turn: turn)
         }
         // The rest of a long backlog goes out as the next batch (on the other lane if it is free).
-        if !pending.isEmpty { dispatch() }
+        if !readyBatches.isEmpty { dispatch() }
     }
 
     /// Splits waiting text into one turn of at most `maxTurnCharacters` (cut at a word
@@ -261,12 +270,20 @@ final class GeminiLiveTextInterpreter {
     nonisolated static let maxRate: Float = 2.2
     nonisolated static let maximumPlaybackRateRange: ClosedRange<Float> = 1...4
 
-    /// Appends `line`, keeping only the most recent ~400 characters.
-    nonisolated static func joined(_ waiting: String?, _ line: String) -> String {
-        guard let waiting, !waiting.isEmpty else { return line }
-        let text = waiting + " " + line
-        guard text.count > 400 else { return text }
-        return String(text.suffix(400)).drop { !$0.isWhitespace }.trimmingCharacters(in: .whitespaces)
+    /// Both Read Screen backends wait for the tracker's boundary. The tracker
+    /// normally confirms the final word one read after the rest of the caption.
+    nonisolated static func consume(_ text: String, endsUnit: Bool, pending: inout String) -> String? {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !words.isEmpty { pending = pending.isEmpty ? words : pending + " " + words }
+        guard !pending.isEmpty else { return nil }
+        if endsUnit {
+            defer { pending = "" }
+            return pending
+        }
+        guard pending.count > maxTurnCharacters else { return nil }
+        let (batch, rest) = nextBatch(pending)
+        pending = rest
+        return batch
     }
 
     private func turnFinished(_ turn: Int, lane: GeminiLiveLane) {
@@ -322,7 +339,8 @@ final class GeminiLiveTextInterpreter {
         let coming = expectedSeconds.reduce(0.0) { total, entry in
             total + max(0, entry.value - (receivedSeconds[entry.key] ?? 0))
         }
-        let normalSpeed = audio.backlogSeconds() + held + coming + Double(pending.count) * Self.secondsPerCharacter
+        let waiting = Double(readyBatches.reduce(pending.count) { $0 + $1.count }) * Self.secondsPerCharacter
+        let normalSpeed = audio.backlogSeconds() + held + coming + waiting
         let rate = Self.rate(forLag: normalSpeed, maximumRate: configuration.maximumPlaybackRate)
         audio.setRate(rate)
         lag = normalSpeed / Double(rate)

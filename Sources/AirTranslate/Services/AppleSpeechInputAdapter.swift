@@ -106,6 +106,23 @@ final class AppleSpeechInputAdapter: SpeechAnalyzerInputAdapting, @unchecked Sen
     }
 
     static func supportsExistingFastPath(_ stream: AudioStreamBasicDescription) -> Bool {
+        CapturedPCMBuffer.supports16kHzMonoFastPath(stream)
+    }
+
+    static func copyPCMBuffer(from sampleBuffer: CMSampleBuffer) throws -> AVAudioPCMBuffer {
+        try CapturedPCMBuffer.copy(from: sampleBuffer)
+    }
+
+    private static func duration(frames: Int, sampleRate: Double) -> CMTime {
+        if sampleRate.rounded() == sampleRate, sampleRate <= Double(Int32.max) {
+            return CMTime(value: Int64(frames), timescale: Int32(sampleRate))
+        }
+        return CMTime(seconds: Double(frames) / sampleRate, preferredTimescale: 1_000_000_000)
+    }
+}
+
+enum CapturedPCMBuffer {
+    static func supports16kHzMonoFastPath(_ stream: AudioStreamBasicDescription) -> Bool {
         guard stream.mFormatID == kAudioFormatLinearPCM, stream.mSampleRate == 16_000,
               stream.mChannelsPerFrame == 1, stream.mFramesPerPacket == 1,
               stream.mFormatFlags & kAudioFormatFlagIsBigEndian == 0,
@@ -118,12 +135,16 @@ final class AppleSpeechInputAdapter: SpeechAnalyzerInputAdapting, @unchecked Sen
     }
 
     /// 비표준 입력만 별도 버퍼에 복사해 채널·샘플 형식과 원본 수명을 함께 보존한다.
-    static func copyPCMBuffer(from sampleBuffer: CMSampleBuffer) throws -> AVAudioPCMBuffer {
+    static func copy(from sampleBuffer: CMSampleBuffer) throws -> AVAudioPCMBuffer {
         let frames = CMSampleBufferGetNumSamples(sampleBuffer)
         guard frames > 0, frames <= Int(Int32.max),
               let description = CMSampleBufferGetFormatDescription(sampleBuffer),
               CMFormatDescriptionGetMediaSubType(description) == kAudioFormatLinearPCM,
-              let format = AVAudioFormat(formatDescription: description),
+              let stream = CMAudioFormatDescriptionGetStreamBasicDescription(description) else {
+            throw AppleSpeechInputAdapterError.invalidBuffer
+        }
+        let layout = CMAudioFormatDescriptionGetChannelLayout(description, sizeOut: nil).map { AVAudioChannelLayout(layout: $0) }
+        guard let format = AVAudioFormat(streamDescription: stream, channelLayout: layout),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(frames)) else {
             throw AppleSpeechInputAdapterError.invalidBuffer
         }
@@ -133,12 +154,5 @@ final class AppleSpeechInputAdapter: SpeechAnalyzerInputAdapting, @unchecked Sen
         )
         guard status == noErr else { throw AppleSpeechInputAdapterError.copyFailed(status) }
         return buffer
-    }
-
-    private static func duration(frames: Int, sampleRate: Double) -> CMTime {
-        if sampleRate.rounded() == sampleRate, sampleRate <= Double(Int32.max) {
-            return CMTime(value: Int64(frames), timescale: Int32(sampleRate))
-        }
-        return CMTime(seconds: Double(frames) / sampleRate, preferredTimescale: 1_000_000_000)
     }
 }

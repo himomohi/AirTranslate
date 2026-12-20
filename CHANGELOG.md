@@ -17,6 +17,10 @@ Former README release highlights: [English](Release/README-HISTORY/README.md), [
 
 ### Fixed
 
+- Gemini Live Translate now buffers speech while connecting, converts unexpected audio formats to 16 kHz mono, and keeps the voice session open until Gemini requests a reconnect. Playback preserves loud syllables and adjusts speed to the source rhythm, estimated translation delay and queued audio. A fixed preset still uses one voice for all speakers.
+- Gemini Live captions separate completed turns. On-device previews wait for more context before showing short fragments and discard translations of revised text.
+- Read Screen Text waits for the final word of a subtitle before translating and speaking it. Reaching 14 words no longer splits a short caption across two cards.
+- Locally signed builds can request Screen Recording access when another build already asked. macOS still controls access and the same build asks only once.
 - Read Screen Text no longer reads the same text again when a dense region changes slightly, scrolls, or briefly goes blank.
 - Read Screen Text commits text only once two reads in a row agree (a blank read in between does not count), so misreads of moving or blurred captions, which change from frame to frame, are no longer spoken as new lines.
 - Read Screen Text no longer repeats a caption whose end or a contraction is misread from read to read, or that was first misread and then read correctly.

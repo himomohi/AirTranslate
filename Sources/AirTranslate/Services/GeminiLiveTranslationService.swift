@@ -17,8 +17,10 @@ protocol GeminiLiveTranslationServiceDelegate: AnyObject {
     func geminiLiveTranslationService(
         _ service: GeminiLiveTranslationService,
         didOutputAudioPCM16Base64 audio: String,
-        sampleRate: Double
+        sampleRate: Double,
+        timing: GeminiPlaybackTiming
     )
+    func geminiLiveTranslationServiceDidFinishTurn(_ service: GeminiLiveTranslationService)
     func geminiLiveTranslationServiceDidInterruptOutputAudio(_ service: GeminiLiveTranslationService)
     func geminiLiveTranslationService(_ service: GeminiLiveTranslationService, didFail error: Error)
 }
@@ -26,7 +28,9 @@ protocol GeminiLiveTranslationServiceDelegate: AnyObject {
 final class GeminiLiveTranslationService: @unchecked Sendable {
     private static let inputAudioSampleRate = 16_000
     private static let outputAudioSampleRate = 24_000.0
-    private static let maxAudioChunkMilliseconds = 40
+    // A full three-second startup buffer must fit in the 48-message send
+    // window. Smaller live capture callbacks are forwarded immediately.
+    private static let maxAudioChunkMilliseconds = 100
     private static let bytesPerPCM16Sample = 2
     private static let maxPCM16AudioChunkByteCount = inputAudioSampleRate
         * bytesPerPCM16Sample
@@ -99,6 +103,10 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
 
     private let stateLock = NSLock()
     private let conversionLock = NSLock()
+    private var converter = GeminiLiveAudioConverter()
+    private var converterGeneration: UInt64?
+    private var speechTiming = GeminiSpeechTiming()
+    private var isTranslation = true
     private let sendQueue = DispatchQueue(label: "AirTranslate.GeminiLiveTranslationService.send", qos: .userInitiated)
     private let setupWaiters = LockConditionWaiters()
     private weak var serviceDelegate: GeminiLiveTranslationServiceDelegate?
@@ -162,6 +170,7 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
             connectionGeneration &+= 1
             self.urlSession = urlSession
             self.webSocketTask = webSocketTask
+            isTranslation = model.isTranslation
             self.receiveTask = nil
             isPaused = false
             isSetupComplete = false
@@ -238,13 +247,18 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
 
         guard !state.isPaused, state.hasActiveWebSocketTask else { return }
 
-        conversionLock.lock()
-        let pcmChunks = pcm16AudioDataChunks(from: sampleBuffer)
-        conversionLock.unlock()
-        guard !pcmChunks.isEmpty else { return }
-
-        let items = pcmChunks.map { PreSetupAudioItem.pcm($0) }
-        sendOrBufferAudioItems(items, connectionGeneration: state.connectionGeneration)
+        let capturedAt = ProcessInfo.processInfo.systemUptime
+        let pcm = conversionLock.withLock { () -> Data? in
+            guard currentConnectionGeneration == state.connectionGeneration else { return nil }
+            if converterGeneration != state.connectionGeneration {
+                converter = GeminiLiveAudioConverter()
+                converterGeneration = state.connectionGeneration
+            }
+            return converter.pcm16AudioData(from: sampleBuffer)
+        }
+        guard let pcm, !pcm.isEmpty else { return }
+        let items = Self.chunkedAudioData(pcm).map { PreSetupAudioItem.pcm($0) }
+        sendOrBufferAudioItems(items, connectionGeneration: state.connectionGeneration, capturedAt: capturedAt)
     }
 
     func sendOrBufferAudioChunks(_ audioChunks: [String]) {
@@ -254,7 +268,8 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
 
     private func sendOrBufferAudioItems(
         _ items: [PreSetupAudioItem],
-        connectionGeneration expectedGeneration: UInt64?
+        connectionGeneration expectedGeneration: UInt64?,
+        capturedAt: Double = ProcessInfo.processInfo.systemUptime
     ) {
         guard !items.isEmpty else { return }
 
@@ -263,6 +278,21 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
            !isCurrentConnectionLocked(expectedGeneration) {
             stateLock.unlock()
             return
+        }
+        guard !isPaused else {
+            stateLock.unlock()
+            return
+        }
+        if isTranslation {
+            var end = capturedAt - Double(items.reduce(0) { $0 + $1.byteCount }) / 32_000
+            for item in items {
+                end += Double(item.byteCount) / 32_000
+                switch item {
+                case let .pcm(data): speechTiming.capture(data, endingAt: end)
+                case let .base64(value, _):
+                    if let data = Data(base64Encoded: value) { speechTiming.capture(data, endingAt: end) }
+                }
+            }
         }
         guard isSetupComplete else {
             let degradation = bufferPreSetupAudioItemsLocked(items)
@@ -342,6 +372,7 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
 
     func setPaused(_ isPaused: Bool) {
         stateLock.lock()
+        if isPaused { speechTiming = GeminiSpeechTiming() }
         self.isPaused = isPaused
         stateLock.unlock()
     }
@@ -349,6 +380,7 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
     func stop() {
         stateLock.lock()
         connectionGeneration &+= 1
+        speechTiming = GeminiSpeechTiming()
         let receiveTask = receiveTask
         let webSocketTask = webSocketTask
         let urlSession = urlSession
@@ -426,9 +458,16 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
         } else {
             nil
         }
+        let translationInstruction = "Translate each speaker's words faithfully and concisely into the target language. "
+            + "Preserve each speaker's register and keep short speaker turns and brief interjections distinct. "
+            + "Avoid adding commentary or elaboration."
+            + (speechConfig == nil ? " Preserve the speaker's natural prosody, rhythm, and emphasis in the spoken translation." : "")
         let event = GeminiLiveSetupMessage(
             setup: GeminiLiveSetup(
                 model: "models/\(model.apiModelID)",
+                systemInstruction: isTranscription ? nil : GeminiLiveSystemInstruction(
+                    parts: [GeminiLiveInstructionPart(text: translationInstruction)]
+                ),
                 generationConfig: GeminiLiveGenerationConfig(
                     responseModalities: [isTranscription ? "TEXT" : "AUDIO"],
                     speechConfig: speechConfig,
@@ -440,29 +479,21 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
                             echoTargetLanguage: false
                         )
                 ),
-                realtimeInputConfig: isTranscription
-                    ? nil
-                    : GeminiLiveRealtimeInputConfig(
-                        automaticActivityDetection: GeminiLiveActivityDetection(
-                            startOfSpeechSensitivity: "START_SENSITIVITY_HIGH",
-                            endOfSpeechSensitivity: "END_SENSITIVITY_HIGH",
-                            silenceDurationMs: 150,
-                            prefixPaddingMs: 120
-                        )
-                    ),
                 inputAudioTranscription: GeminiLiveAudioTranscriptionConfig(
                     languageCodes: isTranscription ? [] : nil,
                     // SMART can return the whole edited document; live captions need per-turn finals.
                     mode: isTranscription ? "VERBATIM" : nil
                 ),
                 outputAudioTranscription: isTranscription ? nil : GeminiLiveEmptyObject(),
-                sessionResumption: GeminiLiveSessionResumptionConfig(
-                    handle: resumptionHandle
-                ),
-                contextWindowCompression: GeminiLiveContextWindowCompressionConfig(
+                // Gemini 4 Live Translate uses continuous streaming and manages its own 60-minute session.
+                // Explicit handles are retained for reconnection; transcription keeps its existing setup.
+                sessionResumption: isTranscription || resumptionHandle?.isEmpty == false
+                    ? GeminiLiveSessionResumptionConfig(handle: resumptionHandle)
+                    : nil,
+                contextWindowCompression: isTranscription ? GeminiLiveContextWindowCompressionConfig(
                     triggerTokens: 25_000,
                     slidingWindow: GeminiLiveSlidingWindow(targetTokens: 8_000)
-                )
+                ) : nil
             )
         )
         return try Self.encoder.encode(event)
@@ -706,6 +737,10 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
 
         guard let content = event.serverContent else { return }
         if content.interrupted == true {
+            withStateLock {
+                guard connectionGeneration == nil || connectionGeneration == self.connectionGeneration else { return }
+                speechTiming = GeminiSpeechTiming()
+            }
             notifyDelegate(connectionGeneration: connectionGeneration) {
                 $0.geminiLiveTranslationServiceDidInterruptOutputAudio(self)
             }
@@ -749,12 +784,30 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
                   !audioData.isEmpty
             else { continue }
 
+            let rate = Self.outputAudioSampleRate(from: inlineData.mimeType)
+            guard rate.isFinite, rate > 0 else { continue }
+            let padding = audioData.hasSuffix("==") ? 2 : audioData.hasSuffix("=") ? 1 : 0
+            let frameCount = max(0, audioData.utf8.count * 3 / 4 - padding) / 2
+            let timing = withStateLock { () -> GeminiPlaybackTiming in
+                guard !isPaused, connectionGeneration == nil || connectionGeneration == self.connectionGeneration
+                else { return .neutral }
+                return speechTiming.output(duration: Double(frameCount) / rate, at: ProcessInfo.processInfo.systemUptime)
+            }
             notifyDelegate(connectionGeneration: connectionGeneration) {
                 $0.geminiLiveTranslationService(
-                    self,
-                    didOutputAudioPCM16Base64: audioData,
-                    sampleRate: Self.outputAudioSampleRate(from: inlineData.mimeType)
+                    self, didOutputAudioPCM16Base64: audioData, sampleRate: rate, timing: timing
                 )
+            }
+        }
+        // Input transcription fragments aren't reliable speaker boundaries.
+        // Deliver the output tail before closing the line, without stopping playback.
+        if content.turnComplete == true {
+            withStateLock {
+                guard connectionGeneration == nil || connectionGeneration == self.connectionGeneration else { return }
+                speechTiming.finishTurn()
+            }
+            notifyDelegate(connectionGeneration: connectionGeneration) {
+                $0.geminiLiveTranslationServiceDidFinishTurn(self)
             }
         }
     }
@@ -931,11 +984,6 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
         )
     }
 
-    private func pcm16AudioDataChunks(from sampleBuffer: CMSampleBuffer) -> [Data] {
-        guard let audioData = AzureMAITranscriber.pcm16AudioData(from: sampleBuffer) else { return [] }
-        return Self.chunkedAudioData(audioData)
-    }
-
     private static func chunkedAudioData(_ audioData: Data) -> [Data] {
         guard audioData.count > maxPCM16AudioChunkByteCount else {
             return [audioData]
@@ -1033,12 +1081,20 @@ private struct GeminiLiveSetupMessage: Encodable {
 
 private struct GeminiLiveSetup: Encodable {
     let model: String
+    let systemInstruction: GeminiLiveSystemInstruction?
     let generationConfig: GeminiLiveGenerationConfig
-    let realtimeInputConfig: GeminiLiveRealtimeInputConfig?
     let inputAudioTranscription: GeminiLiveAudioTranscriptionConfig
     let outputAudioTranscription: GeminiLiveEmptyObject?
-    let sessionResumption: GeminiLiveSessionResumptionConfig
-    let contextWindowCompression: GeminiLiveContextWindowCompressionConfig
+    let sessionResumption: GeminiLiveSessionResumptionConfig?
+    let contextWindowCompression: GeminiLiveContextWindowCompressionConfig?
+}
+
+private struct GeminiLiveSystemInstruction: Encodable {
+    let parts: [GeminiLiveInstructionPart]
+}
+
+private struct GeminiLiveInstructionPart: Encodable {
+    let text: String
 }
 
 private struct GeminiLiveSessionResumptionConfig: Encodable {
@@ -1052,17 +1108,6 @@ private struct GeminiLiveContextWindowCompressionConfig: Encodable {
 
 private struct GeminiLiveSlidingWindow: Encodable {
     let targetTokens: Int
-}
-
-private struct GeminiLiveRealtimeInputConfig: Encodable {
-    let automaticActivityDetection: GeminiLiveActivityDetection
-}
-
-private struct GeminiLiveActivityDetection: Encodable {
-    let startOfSpeechSensitivity: String
-    let endOfSpeechSensitivity: String
-    let silenceDurationMs: Int
-    let prefixPaddingMs: Int
 }
 
 private struct GeminiLiveGenerationConfig: Encodable {
@@ -1133,6 +1178,7 @@ private struct GeminiLiveServerContent: Decodable {
     let outputTranscription: GeminiLiveTranscript?
     let modelTurn: GeminiLiveModelTurn?
     let interrupted: Bool?
+    let turnComplete: Bool?
 }
 
 private struct GeminiLiveTranscript: Decodable {

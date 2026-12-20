@@ -4,6 +4,39 @@ import Testing
 
 @Suite
 struct GeminiLiveTranslationServiceTests {
+    @Test func inputPaceTravelsWithAudioAndResetsOnInterruptionPauseAndStop() throws {
+        let service = GeminiLiveTranslationService()
+        let probe = GeminiLiveTranslationProbe()
+        service.delegate = probe
+        let pulse = Data(repeating: 0x14, count: 2_560) + Data(count: 2_560)
+        let speech = Array(repeating: pulse.base64EncodedString(), count: 9)
+        let audio = #"{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"AQIDBA=="}}]}}}"#
+        for reset in [
+            { service.handleEventText(#"{"serverContent":{"interrupted":true}}"#) },
+            { service.setPaused(true); service.setPaused(false) },
+            { service.stop() }
+        ] {
+            service.sendOrBufferAudioChunks(speech)
+            service.handleEventText(audio)
+            let timing = try #require(probe.timing)
+            #expect(timing.pace > 1)
+            #expect(timing.lag > 1.3)
+            reset()
+            service.handleEventText(audio)
+            #expect(probe.timing == .neutral)
+        }
+    }
+
+    @Test func fullStartupBufferFitsInTheSendWindow() {
+        let service = GeminiLiveTranslationService()
+        let startup = Data(count: GeminiLiveTranslationService.maxPreSetupAudioByteCount)
+        let chunks = service.coalescedAudioChunks([startup.base64EncodedString()])
+        for chunk in chunks {
+            #expect(service.reserveAudioSendSlot(audioByteCount: Data(base64Encoded: chunk)?.count ?? 0))
+        }
+        #expect(service.audioTransportDegradation == nil)
+    }
+
     @Test
     func serverEventPublishesTranscriptsAndTranslatedAudio() {
         let service = GeminiLiveTranslationService()
@@ -61,7 +94,7 @@ struct GeminiLiveTranslationServiceTests {
     }
 
     @Test
-    func setupMessageConfiguresAutomaticActivityDetection() throws {
+    func translationSetupUsesContinuousStreamingAndSpeakerReplication() throws {
         let data = try GeminiLiveTranslationService.encodedSetupMessage(
             model: .gemini4LiveTranslate,
             targetLanguage: .korean
@@ -69,20 +102,25 @@ struct GeminiLiveTranslationServiceTests {
 
         let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         let setup = try #require(root["setup"] as? [String: Any])
-        let realtimeInputConfig = try #require(setup["realtimeInputConfig"] as? [String: Any])
-        let detection = try #require(realtimeInputConfig["automaticActivityDetection"] as? [String: Any])
-
-        #expect(detection["startOfSpeechSensitivity"] as? String == "START_SENSITIVITY_HIGH")
-        #expect(detection["endOfSpeechSensitivity"] as? String == "END_SENSITIVITY_HIGH")
-        #expect(try #require(detection["silenceDurationMs"] as? Int) <= 150)
-        #expect(detection["prefixPaddingMs"] as? Int == 120)
+        #expect(setup["realtimeInputConfig"] == nil)
+        #expect(setup["sessionResumption"] == nil)
+        #expect(setup["contextWindowCompression"] == nil)
         #expect(setup["model"] as? String == "models/gemini-4-live-translate")
         let generationConfig = try #require(setup["generationConfig"] as? [String: Any])
         #expect(generationConfig["responseModalities"] as? [String] == ["AUDIO"])
         #expect(generationConfig["speechConfig"] == nil)
         let translation = try #require(generationConfig["translationConfig"] as? [String: Any])
+        #expect(translation["targetLanguageCode"] as? String == "ko")
         #expect(translation["echoTargetLanguage"] as? Bool == false)
+        #expect(setup["inputAudioTranscription"] != nil)
         #expect(setup["outputAudioTranscription"] != nil)
+        let instruction = try #require(setup["systemInstruction"] as? [String: Any])
+        let parts = try #require(instruction["parts"] as? [[String: Any]])
+        let text = try #require(parts.first?["text"] as? String)
+        #expect(text.contains("register"))
+        #expect(text.contains("short speaker turns"))
+        #expect(text.contains("prosody"))
+        #expect(text.contains("commentary"))
     }
 
     @Test
@@ -99,6 +137,12 @@ struct GeminiLiveTranslationServiceTests {
         let voiceConfig = try #require(speechConfig["voiceConfig"] as? [String: Any])
         let prebuilt = try #require(voiceConfig["prebuiltVoiceConfig"] as? [String: Any])
         #expect(prebuilt["voiceName"] as? String == "Kore")
+        let presetInstruction = try #require(presetSetup["systemInstruction"] as? [String: Any])
+        let presetParts = try #require(presetInstruction["parts"] as? [[String: Any]])
+        let presetText = try #require(presetParts.first?["text"] as? String)
+        #expect(presetText.contains("register"))
+        #expect(presetText.contains("short speaker turns"))
+        #expect(!presetText.contains("prosody"))
 
         for unsupported in ["", "   ", "voice_abc123", "voicekey_xyz789"] {
             let data = try GeminiLiveTranslationService.encodedSetupMessage(
@@ -139,6 +183,7 @@ struct GeminiLiveTranslationServiceTests {
         #expect(generationConfig["responseModalities"] as? [String] == ["TEXT"])
         #expect(generationConfig["translationConfig"] == nil)
         #expect(setup["realtimeInputConfig"] == nil)
+        #expect(setup["systemInstruction"] == nil)
         #expect(inputTranscription["languageCodes"] as? [String] == [])
         #expect(inputTranscription["mode"] as? String == "VERBATIM")
         #expect(setup["outputAudioTranscription"] == nil)
@@ -163,6 +208,21 @@ struct GeminiLiveTranslationServiceTests {
         let sessionResumption = try #require(setup["sessionResumption"] as? [String: Any])
 
         #expect(sessionResumption["handle"] as? String == "resume-token")
+    }
+
+    @Test
+    func translationReconnectSetupCarriesOnlyAnExplicitResumptionHandle() throws {
+        let data = try GeminiLiveTranslationService.encodedSetupMessage(
+            model: .gemini4LiveTranslate,
+            targetLanguage: .korean,
+            resumptionHandle: "resume-token"
+        )
+
+        let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let setup = try #require(root["setup"] as? [String: Any])
+        let sessionResumption = try #require(setup["sessionResumption"] as? [String: Any])
+        #expect(sessionResumption["handle"] as? String == "resume-token")
+        #expect(setup["contextWindowCompression"] == nil)
     }
 
     @Test
@@ -281,9 +341,9 @@ struct GeminiLiveTranslationServiceTests {
             second.base64EncodedString()
         ])
 
-        #expect(chunks.count == 7)
+        #expect(chunks.count == 3)
         let firstChunk = chunks.isEmpty ? nil : Data(base64Encoded: chunks[0])
-        #expect(firstChunk?.count == 1_280)
+        #expect(firstChunk?.count == 3_200)
         let reassembled = chunks.compactMap { Data(base64Encoded: $0) }.reduce(Data(), +)
         #expect(reassembled == first + second)
     }
@@ -458,6 +518,7 @@ private final class GeminiLiveTranslationProbe: GeminiLiveTranslationServiceDele
     var outputTranscript = ""
     var audio = ""
     var sampleRate = 0.0
+    var timing: GeminiPlaybackTiming?
     var didInterrupt = false
     var error: Error?
 
@@ -482,11 +543,15 @@ private final class GeminiLiveTranslationProbe: GeminiLiveTranslationServiceDele
     func geminiLiveTranslationService(
         _ service: GeminiLiveTranslationService,
         didOutputAudioPCM16Base64 audio: String,
-        sampleRate: Double
+        sampleRate: Double,
+        timing: GeminiPlaybackTiming
     ) {
+        self.timing = timing
         self.audio = audio
         self.sampleRate = sampleRate
     }
+
+    func geminiLiveTranslationServiceDidFinishTurn(_ service: GeminiLiveTranslationService) {}
 
     func geminiLiveTranslationServiceDidInterruptOutputAudio(_ service: GeminiLiveTranslationService) {
         didInterrupt = true

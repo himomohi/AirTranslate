@@ -61,6 +61,43 @@ struct GeminiLiveTextInterpreterTests {
         #expect(sent.turns[2].text.hasPrefix("Context (do not translate): First line Second line"))
     }
 
+    @Test func geminiWaitsForTheLastWordOfATwoRowCaption() async throws {
+        let sent = Sent()
+        let interpreter = makeInterpreter(sent)
+        defer { interpreter.stop() }
+        let rows = ["Dr. Merle: Okay. this is now a stealth operation.", "Ooh. that's hard on the knees..."]
+        var tracker = ScreenTextTracker()
+        let start = ContinuousClock.now
+        var captions: [String] = []
+        interpreter.onTurnStarted = { _, text in captions.append(text) }
+        for ms in [0, 100, 200] {
+            for (words, end) in tracker.ingest(rows, now: start + .milliseconds(ms)) {
+                interpreter.enqueue(words, endsUnit: end)
+            }
+            if ms == 100 { #expect(captions.isEmpty) }
+        }
+        let whole = rows.joined(separator: " ")
+        #expect(captions == [whole])
+        try await waitUntil { sent.turns.count == captions.count }
+        #expect(sent.turns.map { translated($0.text) } == [whole])
+    }
+
+    @Test func freeingALaneDoesNotSendTheUnfinishedCaptionWithTheBacklog() {
+        let interpreter = makeInterpreter(Sent())
+        defer { interpreter.stop() }
+        var captions: [String] = []
+        interpreter.onTurnStarted = { _, text in captions.append(text) }
+        interpreter.enqueue("First.", endsUnit: true)
+        interpreter.enqueue("Second.", endsUnit: true)
+        interpreter.enqueue("Third.", endsUnit: true)
+        interpreter.enqueue("I don't even need", endsUnit: false)
+        interpreter.handleServerMessage(complete, lane: 0)
+        #expect(captions == ["First.", "Second.", "Third."])
+        interpreter.enqueue("them.", endsUnit: true)
+        interpreter.handleServerMessage(complete, lane: 1)
+        #expect(captions.last == "I don't even need them.")
+    }
+
     @Test func wordsWaitForTheEndOfTheUnit() async throws {
         let sent = Sent()
         let interpreter = makeInterpreter(sent)
@@ -195,6 +232,7 @@ struct GeminiLiveTextInterpreterTests {
         let batches = sent.turns.dropFirst(2)
         #expect(batches.count > 1)
         #expect(batches.allSatisfy { translated($0.text).count <= GeminiLiveTextInterpreter.maxTurnCharacters })
+        #expect(batches.allSatisfy { translated($0.text).hasSuffix("more words") })
         #expect(batches.first?.text.contains("Far behind") == true)
     }
 

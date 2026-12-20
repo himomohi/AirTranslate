@@ -4,6 +4,25 @@ import Testing
 
 @Suite
 struct LongSessionCaptionPresentationTests {
+    @Test @MainActor
+    func geminiKeepsShortRepliesSeparateAfterAnExplicitTurn() async throws {
+        let (session, _, cleanup) = try makeTranscriptionSession()
+        defer { cleanup() }
+        session.isRunning = false
+        session.useGeminiMode(.gemini4LiveTranslate)
+        session.geminiCaptionPreviewEnabled = false
+        session.isRunning = true
+        let service = GeminiLiveTranslationService()
+        service.delegate = session
+        service.handleEventText(#"{"serverContent":{"inputTranscription":{"text":"Are you"}}}"#)
+        service.handleEventText(#"{"serverContent":{"inputTranscription":{"text":" sure?"},"outputTranscription":{"text":"Chắc chứ?"},"turnComplete":true}}"#)
+        service.handleEventText(#"{"serverContent":{"inputTranscription":{"text":"Yes."},"outputTranscription":{"text":"Vâng."}}}"#)
+        try #require(await waitUntil { session.lines.last?.translatedText.contains("Vâng.") == true })
+        #expect(session.lines.map(\.sourceText) == ["Are you sure?\n", "Yes."])
+        #expect(session.lines.map(\.translatedText) == ["Chắc chứ?\n", "Vâng."])
+        #expect(session.lines.first?.isFinal == true)
+    }
+
     @Test
     @MainActor
     func geminiLiveKeepsProcessingAndSavesBothTranscriptsAcrossLongStreams() async throws {
