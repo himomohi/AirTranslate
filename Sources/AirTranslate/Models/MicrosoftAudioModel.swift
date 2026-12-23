@@ -2,6 +2,7 @@ import Foundation
 
 enum AzureTranscriptionModel: String, CaseIterable, Identifiable, Sendable {
     case transcribe2 = "MAI-Transcribe-2"
+    case transcribe2_5 = "MAI-Transcribe-2.5"
     case transcribe2Streaming = "MAI-Transcribe-2-Streaming"
 
     var id: String { rawValue }

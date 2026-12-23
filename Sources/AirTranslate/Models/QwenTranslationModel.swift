@@ -4,20 +4,26 @@ enum QwenTranslationModel: String, CaseIterable, Identifiable, Sendable {
     case off
     case liveTranslateFlashRealtime = "qwen3.8-livetranslate-flash-realtime"
     case audio31RealtimePlus = "qwen-audio-3.1-realtime-plus"
+    case audio31RealtimeFlash = "qwen-audio-3.1-realtime-flash"
 
     static let selectableCases: [QwenTranslationModel] = [
         .liveTranslateFlashRealtime,
         .audio31RealtimePlus,
+        .audio31RealtimeFlash,
     ]
 
     var id: String { rawValue }
     var isEnabled: Bool { self != .off }
+    var usesRealtimeAudioProtocol: Bool {
+        self == .audio31RealtimePlus || self == .audio31RealtimeFlash
+    }
 
     var title: String {
         switch self {
         case .off: AppText.localized(english: "Off", korean: "끔", japanese: "オフ", chineseSimplified: "关闭")
         case .liveTranslateFlashRealtime: "Qwen3.8 LiveTranslate"
         case .audio31RealtimePlus: "Qwen Audio 3.1 Realtime Plus"
+        case .audio31RealtimeFlash: "Qwen Audio 3.1 Realtime Flash"
         }
     }
 

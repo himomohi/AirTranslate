@@ -11,12 +11,14 @@ enum QwenCopy {
         case .off, .liveTranslateFlashRealtime: detail
         case .audio31RealtimePlus:
             copy("Qwen documents Audio 3.1 Realtime Plus as a full-duplex voice-conversation model. AirTranslate gives it translation instructions and can use its spoken response. Audio is sent to Alibaba Cloud in Singapore.", "Qwen Audio 3.1 Realtime Plus는 양방향 실시간 음성 대화 모델입니다. AirTranslate가 번역 지시를 전달하고, 필요하면 모델의 음성 응답을 사용합니다. 오디오는 Alibaba Cloud 싱가포르로 전송됩니다.", "Qwen Audio 3.1 Realtime Plusは全二重のリアルタイム音声会話モデルです。AirTranslateが翻訳指示を渡し、必要に応じてモデルの音声応答を使用します。音声はAlibaba Cloudのシンガポールに送信されます。", "Qwen Audio 3.1 Realtime Plus 是全双工实时语音对话模型。AirTranslate 会向其提供翻译指令，并可使用模型的语音响应。音频会发送至阿里云新加坡。")
+        case .audio31RealtimeFlash:
+            copy("Qwen documents Audio 3.1 Realtime Flash as a lower-cost full-duplex voice-conversation model. AirTranslate gives it translation instructions and can use its spoken response. Audio is sent to Alibaba Cloud in Singapore.", "Qwen Audio 3.1 Realtime Flash는 비용 효율적인 양방향 실시간 음성 대화 모델입니다. AirTranslate가 번역 지시를 전달하고, 필요하면 모델의 음성 응답을 사용합니다. 오디오는 Alibaba Cloud 싱가포르로 전송됩니다.", "Qwen Audio 3.1 Realtime Flashは低コストの全二重リアルタイム音声会話モデルです。AirTranslateが翻訳指示を渡し、必要に応じてモデルの音声応答を使用します。音声はAlibaba Cloudのシンガポールに送信されます。", "Qwen Audio 3.1 Realtime Flash 是更低成本的全双工实时语音对话模型。AirTranslate 会向其提供翻译指令，并可使用模型的语音响应。音频会发送至阿里云新加坡。")
         }
     }
     static func price(for model: QwenTranslationModel) -> String {
         switch model {
         case .off, .liveTranslateFlashRealtime: price
-        case .audio31RealtimePlus:
+        case .audio31RealtimePlus, .audio31RealtimeFlash:
             copy("Usage-based QwenCloud pricing. Check the current Singapore rate in Model Studio.", "QwenCloud 사용량 기준 과금입니다. 현재 싱가포르 요금은 Model Studio에서 확인하세요.", "QwenCloudの使用量に応じた課金です。シンガポールの最新料金はModel Studioで確認してください。", "按 QwenCloud 使用量计费。请在 Model Studio 查看新加坡当前价格。")
         }
     }
@@ -27,7 +29,7 @@ enum QwenCopy {
         return configurationRequired
     }
     static let workspaceLabel = copy("Workspace ID · Singapore", "워크스페이스 ID · 싱가포르", "ワークスペースID · シンガポール", "工作空间 ID · 新加坡")
-    static let workspaceHint = copy("Required for Qwen3.8 LiveTranslate. Qwen Audio 3.1 Realtime Plus and Filetrans use the Singapore API key without this ID.", "Qwen3.8 LiveTranslate에 필요합니다. Qwen Audio 3.1 Realtime Plus와 Filetrans는 이 ID 없이 싱가포르 API 키를 사용합니다.", "Qwen3.8 LiveTranslateで必要です。Qwen Audio 3.1 Realtime PlusとFiletransはこのIDなしでシンガポールのAPIキーを使用します。", "Qwen3.8 LiveTranslate 需要此 ID。Qwen Audio 3.1 Realtime Plus 和 Filetrans 使用新加坡 API 密钥时无需此 ID。")
+    static let workspaceHint = copy("Required for Qwen3.8 LiveTranslate. Qwen Audio 3.1 Realtime (Plus/Flash) and Filetrans use the Singapore API key without this ID.", "Qwen3.8 LiveTranslate에 필요합니다. Qwen Audio 3.1 Realtime(Plus/Flash)과 Filetrans는 이 ID 없이 싱가포르 API 키를 사용합니다.", "Qwen3.8 LiveTranslateで必要です。Qwen Audio 3.1 Realtime（Plus/Flash）とFiletransはこのIDなしでシンガポールのAPIキーを使用します。", "Qwen3.8 LiveTranslate 需要此 ID。Qwen Audio 3.1 Realtime（Plus/Flash）和 Filetrans 使用新加坡 API 密钥时无需此 ID。")
     static let keyInvalid = copy("Enter a valid Qwen API key.", "올바른 Qwen API 키를 입력해 주세요.", "有効なQwen APIキーを入力してください。", "请输入有效的 Qwen API 密钥。")
     static let connecting = copy("Connecting to Qwen LiveTranslate…", "Qwen LiveTranslate 연결 중…", "Qwen LiveTranslateに接続中…", "正在连接 Qwen LiveTranslate…")
     static let finishing = copy("Finishing Qwen translation…", "마지막 Qwen 번역을 받는 중…", "Qwenの最後の翻訳を受信中…", "正在接收最后的 Qwen 翻译…")

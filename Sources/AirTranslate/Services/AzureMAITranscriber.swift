@@ -25,16 +25,20 @@ final class AzureMAITranscriber: @unchecked Sendable {
     private var endpoint = ""
     private var key = ""
     private var language: String?
+    private var model: AzureTranscriptionModel = .transcribe2
     private var handler: (@Sendable (Result<String, AzureMAIError>) async -> Void)?
 
     func start(endpoint: String, key: String, language: String?,
+               model: AzureTranscriptionModel = .transcribe2,
                handler: @escaping @Sendable (Result<String, AzureMAIError>) async -> Void) throws {
         _ = try Self.endpointURL(endpoint)
+        guard !model.isStreaming else { throw AzureMAIError.configuration }
         guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw AzureMAIError.configuration }
         lock.withLock {
             self.endpoint = endpoint
             self.key = key
             self.language = language
+            self.model = model
             self.handler = handler
             let config = configuration.copy() as! URLSessionConfiguration
             config.timeoutIntervalForRequest = 45
@@ -149,7 +153,7 @@ final class AzureMAITranscriber: @unchecked Sendable {
         guard pending < Self.maxPendingChunks else { failLocked(.backlog); return }
         pending += 1
         let previous = tail
-        let endpoint = endpoint, key = key, language = language
+        let endpoint = endpoint, key = key, language = language, model = model
         let session = session
         tail = Task { [weak self] in
             await previous?.value
@@ -158,7 +162,7 @@ final class AzureMAITranscriber: @unchecked Sendable {
             guard !Task.isCancelled,
                   self.lock.withLock({ !self.failed && self.handler != nil }), let session else { return }
             do {
-                let request = try Self.request(endpoint: endpoint, key: key, pcm: pcm, language: language)
+                let request = try Self.request(endpoint: endpoint, key: key, pcm: pcm, language: language, model: model)
                 let (data, response) = try await session.data(for: request)
                 guard let response = response as? HTTPURLResponse else { throw AzureMAIError.response }
                 guard response.statusCode == 200 else { throw AzureMAIError.http(response.statusCode) }
@@ -195,9 +199,11 @@ final class AzureMAITranscriber: @unchecked Sendable {
         return url
     }
 
-    static func request(endpoint: String, key: String, pcm: Data, language: String?) throws -> URLRequest {
+    static func request(endpoint: String, key: String, pcm: Data, language: String?,
+                        model: AzureTranscriptionModel = .transcribe2) throws -> URLRequest {
+        guard !model.isStreaming else { throw AzureMAIError.configuration }
         let boundary = "AirTranslate-\(UUID().uuidString)"
-        var definition: [String: Any] = ["enhancedMode": ["enabled": true, "model": "MAI-Transcribe-2"]]
+        var definition: [String: Any] = ["enhancedMode": ["enabled": true, "model": model.rawValue]]
         if let language, !language.isEmpty { definition["locales"] = [language] }
         let metadata = try JSONSerialization.data(withJSONObject: definition, options: [.sortedKeys])
         var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"definition\"\r\nContent-Type: application/json\r\n\r\n".utf8)
@@ -464,8 +470,18 @@ enum AzureMAICopy {
         chineseSimplified: "请输入部署 MAI-Transcribe-2-Streaming 的 Foundry 资源终结点、密钥和部署名称。密钥必须属于该资源。"
     )
     static func detail(for model: AzureTranscriptionModel) -> String {
-        model.isStreaming ? streamingDetail : detail
+        switch model {
+        case .transcribe2Streaming: streamingDetail
+        case .transcribe2: detail
+        case .transcribe2_5: transcribe2_5Detail
+        }
     }
+    static let transcribe2_5Detail = AppText.localized(
+        english: "Optional MAI-Transcribe-2.5 (Public Preview) cloud transcription covering 65 languages. Audio in the selected source language is sent to Azure in 5-second segments, then translated with Apple. Results arrive after each request. Azure usage is billed separately.",
+        korean: "선택형 MAI-Transcribe-2.5(공개 미리 보기) 클라우드 전사입니다(65개 언어 지원). 선택한 원문 언어의 오디오를 5초 구간으로 Azure에 보내고 Apple로 번역합니다. 요청 완료 후 결과가 표시되며 Azure 사용료는 별도입니다.",
+        japanese: "任意の MAI-Transcribe-2.5（パブリックプレビュー）クラウド文字起こしです（65言語対応）。選択した原文言語の音声を 5 秒単位で Azure に送り、Apple で翻訳します。結果は各リクエスト後に表示されます。Azure の利用料金は別途発生します。",
+        chineseSimplified: "可选的 MAI-Transcribe-2.5（公共预览）云端转写（支持 65 种语言）。所选源语言的音频会以 5 秒分段发送到 Azure，然后使用 Apple 翻译。每次请求完成后显示结果。Azure 使用费用另行计费。"
+    )
     static let streamingDetail = AppText.localized(
         english: "Streams 16 kHz audio to Microsoft Foundry and displays partial captions. Audio is committed every 3 seconds and when paused or stopped; finalized text is translated with Apple. Microsoft usage is billed separately.",
         korean: "16 kHz 오디오를 Microsoft Foundry로 전송하고 중간 자막을 표시합니다. 3초마다, 일시정지·중지 시 오디오를 확정하며 확정된 텍스트는 Apple로 번역합니다. Microsoft 사용료는 별도입니다.",
