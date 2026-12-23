@@ -3,11 +3,30 @@ import Foundation
 actor OpenAITranslationService {
     private let endpoint = URL(string: "https://api.openai.com/v1/responses")!
 
+    static let defaultResponsesModelID = "gpt-6-luna"
+
     private static let maximumRetryAfterDelay: TimeInterval = 10
     private static let retryJitterRange: ClosedRange<TimeInterval> = 0.5...1.5
     private static let streamProgressPublishInterval: Duration = .milliseconds(80)
+    private static let maximumErrorBodyBytes = 8_192
     private static let encoder = JSONEncoder()
     private static let decoder = JSONDecoder()
+    private static let safeErrorCodes: Set<String> = [
+        "invalid_api_key",
+        "insufficient_quota",
+        "rate_limit_exceeded",
+        "model_not_found",
+        "invalid_request_error",
+        "context_length_exceeded",
+        "server_error",
+        "invalid_value",
+        "unknown_parameter"
+    ]
+    private static let httpDateFormats = [
+        "EEE, dd MMM yyyy HH:mm:ss zzz",
+        "EEEE, dd-MMM-yy HH:mm:ss zzz",
+        "EEE MMM d HH:mm:ss yyyy"
+    ]
 
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -28,6 +47,7 @@ actor OpenAITranslationService {
     private enum StreamAttemptResult {
         case completed(String)
         case fallback(allowRetry: Bool)
+        case failed(statusCode: Int, safeCode: String?)
     }
 
     private final class StreamProgressCoalescer: @unchecked Sendable {
@@ -84,6 +104,7 @@ actor OpenAITranslationService {
         source: LanguageOption,
         target: LanguageOption,
         model selectedModel: OpenAIRealtimeTranslationModel,
+        responsesModelID: String = OpenAITranslationService.defaultResponsesModelID,
         progress: (@MainActor @Sendable (String) -> Void)? = nil
     ) async throws -> String {
         guard !text.isEmpty else { return text }
@@ -92,6 +113,7 @@ actor OpenAITranslationService {
             throw OpenAITranslationError.missingAPIKey
         }
 
+        let resolvedModelID = Self.resolvedResponsesModelID(requested: responsesModelID)
         var allowFallbackRetry = true
         if let progress {
             let streamingRequest = try makeRequest(
@@ -99,7 +121,7 @@ actor OpenAITranslationService {
                 text: text,
                 source: source,
                 target: target,
-                model: selectedModel,
+                modelID: resolvedModelID,
                 streaming: true
             )
             switch try await streamTranslation(streamingRequest, progress: progress) {
@@ -107,6 +129,11 @@ actor OpenAITranslationService {
                 return streamedText.trimmingCharacters(in: .whitespacesAndNewlines)
             case let .fallback(allowRetry):
                 allowFallbackRetry = allowRetry
+            case let .failed(statusCode, safeCode):
+                throw OpenAITranslationError.requestFailed(
+                    statusCode: statusCode,
+                    message: safeCode
+                )
             }
         }
 
@@ -115,23 +142,64 @@ actor OpenAITranslationService {
             text: text,
             source: source,
             target: target,
-            model: selectedModel,
+            modelID: resolvedModelID,
             streaming: false
         )
         let (data, httpResponse) = try await send(request, allowRetry: allowFallbackRetry)
         guard (200..<300).contains(httpResponse.statusCode) else {
-            let errorResponse = try? Self.decoder.decode(OpenAIErrorResponse.self, from: data)
             throw OpenAITranslationError.requestFailed(
                 statusCode: httpResponse.statusCode,
-                message: errorResponse?.error.message
+                message: Self.safeErrorCode(from: data)
             )
         }
 
         let responseBody = try Self.decoder.decode(OpenAIResponseBody.self, from: data)
-        guard let outputText = responseBody.firstOutputText else {
+        guard let outputText = responseBody.combinedOutputText else {
             throw OpenAITranslationError.emptyOutput
         }
         return outputText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func resolvedResponsesModelID(requested: String) -> String {
+        let trimmed = requested.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return defaultResponsesModelID }
+        let blockedPrefixes = ["gpt-realtime", "gpt-4o", "gpt-4.1", "gpt-5-nano", "gpt-5-mini", "gpt-5-pro"]
+        if trimmed == "gpt-5" || blockedPrefixes.contains(where: { trimmed.hasPrefix($0) }) {
+            return defaultResponsesModelID
+        }
+        return trimmed
+    }
+
+    static func makeRequestBody(
+        modelID: String,
+        instructions: String,
+        input: String,
+        streaming: Bool
+    ) throws -> Data {
+        let resolvedModelID = resolvedResponsesModelID(requested: modelID)
+        let reasoning: OpenAIReasoningConfig? = resolvedModelID == "gpt-6-luna"
+            ? OpenAIReasoningConfig(effort: "none")
+            : nil
+        return try Self.encoder.encode(
+            OpenAIResponseRequest(
+                model: resolvedModelID,
+                instructions: instructions,
+                input: input,
+                store: false,
+                stream: streaming ? true : nil,
+                reasoning: reasoning
+            )
+        )
+    }
+
+    static func safeErrorCode(from data: Data) -> String? {
+        guard let errorResponse = try? Self.decoder.decode(OpenAIErrorResponse.self, from: data),
+              let code = errorResponse.error.code,
+              safeErrorCodes.contains(code)
+        else {
+            return nil
+        }
+        return code
     }
 
     private func makeRequest(
@@ -139,24 +207,21 @@ actor OpenAITranslationService {
         text: String,
         source: LanguageOption,
         target: LanguageOption,
-        model: OpenAIRealtimeTranslationModel,
+        modelID: String,
         streaming: Bool
     ) throws -> URLRequest {
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        request.httpBody = try Self.encoder.encode(
-            OpenAIResponseRequest(
-                model: model.apiModelID,
-                instructions: AppText.openAITranslationInstructions(
-                    source: source.localizedTitle,
-                    target: target.localizedTitle
-                ),
-                input: text,
-                store: false,
-                stream: streaming ? true : nil
-            )
+        request.httpBody = try Self.makeRequestBody(
+            modelID: modelID,
+            instructions: AppText.openAITranslationInstructions(
+                source: source.localizedTitle,
+                target: target.localizedTitle
+            ),
+            input: text,
+            streaming: streaming
         )
         return request
     }
@@ -185,7 +250,22 @@ actor OpenAITranslationService {
                 try await Task.sleep(for: .seconds(delay))
                 return .fallback(allowRetry: false)
             }
-            return .fallback(allowRetry: true)
+            var errorBody = Data()
+            errorBody.reserveCapacity(1024)
+            do {
+                for try await byte in bytes {
+                    errorBody.append(byte)
+                    if errorBody.count >= Self.maximumErrorBodyBytes {
+                        break
+                    }
+                }
+            } catch {
+                if error is CancellationError || Task.isCancelled { throw CancellationError() }
+            }
+            return .failed(
+                statusCode: httpResponse.statusCode,
+                safeCode: Self.safeErrorCode(from: errorBody)
+            )
         }
 
         var parser = OpenAITranslationStreamParser()
@@ -243,14 +323,37 @@ actor OpenAITranslationService {
         statusCode == 429 || (500...599).contains(statusCode)
     }
 
-    static func retryDelay(retryAfterHeader: String?) -> TimeInterval {
-        if let retryAfterHeader,
-           let seconds = TimeInterval(retryAfterHeader.trimmingCharacters(in: .whitespaces)),
-           seconds >= 0 {
-            return min(seconds, maximumRetryAfterDelay)
+    static func retryDelay(retryAfterHeader: String?, now: Date = Date()) -> TimeInterval {
+        if let retryAfterHeader {
+            let trimmed = retryAfterHeader.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let seconds = TimeInterval(trimmed), seconds.isFinite, seconds >= 0 {
+                return min(seconds, maximumRetryAfterDelay)
+            }
+            if let date = parseHTTPDate(trimmed) {
+                let interval = date.timeIntervalSince(now)
+                return max(0, min(interval, maximumRetryAfterDelay))
+            }
         }
         return TimeInterval.random(in: retryJitterRange)
     }
+
+    private static func parseHTTPDate(_ value: String) -> Date? {
+        guard !value.isEmpty else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        for format in httpDateFormats {
+            formatter.dateFormat = format
+            if let date = formatter.date(from: value) {
+                return date
+            }
+        }
+        return nil
+    }
+}
+
+private struct OpenAIReasoningConfig: Encodable {
+    let effort: String
 }
 
 private struct OpenAIResponseRequest: Encodable {
@@ -259,21 +362,24 @@ private struct OpenAIResponseRequest: Encodable {
     let input: String
     let store: Bool
     let stream: Bool?
+    let reasoning: OpenAIReasoningConfig?
 }
 
 private struct OpenAIResponseBody: Decodable {
     let outputText: String?
     let output: [OpenAIOutputItem]?
 
-    var firstOutputText: String? {
-        if let outputText, !outputText.isEmpty {
+    var combinedOutputText: String? {
+        if let outputText, !outputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return outputText
         }
 
-        return output?
+        let parts = output?
             .flatMap(\.content)
             .compactMap(\.text)
-            .first { !$0.isEmpty }
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? []
+        guard !parts.isEmpty else { return nil }
+        return parts.joined(separator: "\n")
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -316,7 +422,7 @@ struct OpenAITranslationStreamParser {
         case "response.output_text.done":
             doneText = event.text
         case "response.completed":
-            completedText = event.response?.firstOutputText
+            completedText = event.response?.combinedOutputText
         case "response.failed", "response.incomplete", "error":
             didEncounterFailureEvent = true
         default:
@@ -350,7 +456,7 @@ private struct OpenAIErrorResponse: Decodable {
 }
 
 private struct OpenAIErrorBody: Decodable {
-    let message: String
+    let code: String?
 }
 
 enum OpenAITranslationError: LocalizedError {

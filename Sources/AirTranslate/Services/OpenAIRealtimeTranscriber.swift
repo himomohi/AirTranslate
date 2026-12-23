@@ -75,6 +75,19 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
             stateLock.unlock()
         }
     }
+    /// Optional non-fatal backpressure signal reporting the cumulative dropped chunk count.
+    var onAudioBackpressureDrop: (@Sendable (Int) -> Void)? {
+        get {
+            stateLock.lock()
+            defer { stateLock.unlock() }
+            return audioBackpressureDropHandler
+        }
+        set {
+            stateLock.lock()
+            audioBackpressureDropHandler = newValue
+            stateLock.unlock()
+        }
+    }
 
     private let stateLock = NSLock()
     private let conversionLock = NSLock()
@@ -89,8 +102,14 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
     private var pendingAudioSendCount = 0
     private var droppedAudioChunkCount = 0
     private var droppedAudioByteCount = 0
+    private var hasReceivedSessionCreated = false
+    private var hasReceivedSessionUpdated = false
+    private var hasReceivedSessionClosed = false
+    private var serverSessionID: String?
+    private var sessionClosedWaiters: [CheckedContinuation<Void, Never>] = []
     private var audioTransportDegradationHandler:
         (@Sendable (RealtimeAudioTransportDegradation) -> Void)?
+    private var audioBackpressureDropHandler: (@Sendable (Int) -> Void)?
     private var terminalTranscriptHandler: ((
         _ text: String,
         _ language: LanguageOption,
@@ -186,29 +205,81 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
         }
     }
 
-    func start(language: LanguageOption, model: OpenAIRealtimeTranscriptionModel) async throws {
+    func start(
+        language: LanguageOption,
+        model: OpenAIRealtimeTranscriptionModel,
+        options: OpenAIRealtimeSessionOptions = .init(),
+        inputSource: AudioInputSource = .systemAudio
+    ) async throws {
         try await start(
             language: language,
             modelID: model.rawValue,
             outputMode: .transcription,
-            isEnabled: model.isEnabled
+            isEnabled: model.isEnabled,
+            options: options,
+            inputSource: inputSource
         )
     }
 
-    func startRealtimeTranslationOnly(language: LanguageOption, model: OpenAIRealtimeTranslationModel) async throws {
+    func startRealtimeTranslationOnly(
+        language: LanguageOption,
+        model: OpenAIRealtimeTranslationModel,
+        options: OpenAIRealtimeSessionOptions = .init(),
+        inputSource: AudioInputSource = .systemAudio
+    ) async throws {
         try await start(
             language: language,
             modelID: model.apiModelID,
             outputMode: .translationOnly,
-            isEnabled: model.usesRealtimeAudioTranslation
+            isEnabled: model.usesRealtimeAudioTranslation,
+            options: options,
+            inputSource: inputSource
         )
+    }
+
+    func startTranslation(
+        language: LanguageOption,
+        model: OpenAIRealtimeTranslationModel,
+        options: OpenAIRealtimeSessionOptions = .init(),
+        inputSource: AudioInputSource = .systemAudio
+    ) async throws {
+        try await startRealtimeTranslationOnly(
+            language: language,
+            model: model,
+            options: options,
+            inputSource: inputSource
+        )
+    }
+
+    static func realtimeWebSocketURL(outputMode: OutputMode, modelID: String) throws -> URL {
+        var components = URLComponents()
+        components.scheme = "wss"
+        components.host = "api.openai.com"
+        switch outputMode {
+        case .transcription:
+            components.path = "/v1/realtime"
+            components.queryItems = [URLQueryItem(name: "intent", value: "transcription")]
+        case .translationOnly:
+            let trimmedModelID = modelID.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmedModelID.isEmpty else {
+                throw OpenAIRealtimeTranscriberError.connectionFailed
+            }
+            components.path = "/v1/realtime/translations"
+            components.queryItems = [URLQueryItem(name: "model", value: trimmedModelID)]
+        }
+        guard let url = components.url else {
+            throw OpenAIRealtimeTranscriberError.connectionFailed
+        }
+        return url
     }
 
     private func start(
         language: LanguageOption,
         modelID: String,
         outputMode: OutputMode,
-        isEnabled: Bool
+        isEnabled: Bool,
+        options: OpenAIRealtimeSessionOptions,
+        inputSource: AudioInputSource
     ) async throws {
         let startIntentGeneration = stop()
 
@@ -217,13 +288,7 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
             throw OpenAITranslationError.missingAPIKey
         }
 
-        let url: URL
-        switch outputMode {
-        case .transcription:
-            url = URL(string: "wss://api.openai.com/v1/realtime?intent=transcription")!
-        case .translationOnly:
-            url = URL(string: "wss://api.openai.com/v1/realtime/translations?model=\(modelID)")!
-        }
+        let url = try Self.realtimeWebSocketURL(outputMode: outputMode, modelID: modelID)
 
         var request = URLRequest(url: url)
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
@@ -247,6 +312,10 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
             self.urlSession = urlSession
             self.webSocketTask = webSocketTask
             isPaused = false
+            hasReceivedSessionCreated = false
+            hasReceivedSessionUpdated = false
+            hasReceivedSessionClosed = false
+            serverSessionID = nil
             return connectionGeneration
         }
         guard let generation else {
@@ -261,6 +330,8 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
                 language: language,
                 modelID: modelID,
                 outputMode: outputMode,
+                options: options,
+                inputSource: inputSource,
                 webSocketTask: webSocketTask,
                 generation: generation
             )
@@ -308,7 +379,13 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
         conversionLock.unlock()
 
         for chunk in audioChunks {
-            let text = "{\"type\":\"\(audioAppendEventType)\",\"audio\":\"\(chunk.base64)\"}"
+            guard let eventData = try? Self.encoder.encode(
+                OpenAIRealtimeAudioAppendEvent(type: audioAppendEventType, audio: chunk.base64)
+            ),
+            let text = String(data: eventData, encoding: .utf8)
+            else {
+                continue
+            }
             guard reserveAudioSendSlot(
                 audioByteCount: chunk.byteCount,
                 generation: generation
@@ -333,6 +410,106 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
         stateLock.unlock()
     }
 
+    /// Gracefully flushes pending audio on the server before tearing down the socket.
+    /// Translation sessions send `session.close` and wait bounded time for `session.closed`;
+    /// transcription sessions send `input_audio_buffer.commit` before draining throttles.
+    @discardableResult
+    func finishAndDrain(
+        timeout: Duration = .seconds(2),
+        flushingTerminalTranscriptsWith handler: ((
+            _ text: String,
+            _ language: LanguageOption,
+            _ confidence: Double
+        ) -> Void)? = nil
+    ) async -> UInt64 {
+        let snapshot = stateLock.withLock { () -> (
+            webSocketTask: URLSessionWebSocketTask?,
+            outputMode: OutputMode,
+            generation: UInt64,
+            alreadyClosed: Bool
+        ) in
+            (webSocketTask, outputMode, connectionGeneration, hasReceivedSessionClosed)
+        }
+
+        if let webSocketTask = snapshot.webSocketTask {
+            switch snapshot.outputMode {
+            case .translationOnly:
+                if !snapshot.alreadyClosed {
+                    if let payload = try? Self.encoder.encode(OpenAIRealtimeControlEvent(type: "session.close")),
+                       let text = String(data: payload, encoding: .utf8) {
+                        try? await send(
+                            text,
+                            webSocketTask: webSocketTask,
+                            generation: snapshot.generation
+                        )
+                    }
+                    await waitForSessionClosed(
+                        generation: snapshot.generation,
+                        timeout: timeout
+                    )
+                }
+            case .transcription:
+                if let payload = try? Self.encoder.encode(OpenAIRealtimeControlEvent(type: "input_audio_buffer.commit")),
+                   let text = String(data: payload, encoding: .utf8) {
+                    try? await send(
+                        text,
+                        webSocketTask: webSocketTask,
+                        generation: snapshot.generation
+                    )
+                }
+                let settleDuration = min(timeout, .milliseconds(400))
+                if settleDuration > .zero {
+                    try? await Task.sleep(for: settleDuration)
+                }
+            }
+        }
+
+        return stop(flushingTerminalTranscriptsWith: handler)
+    }
+
+    private func waitForSessionClosed(generation: UInt64, timeout: Duration) async {
+        guard timeout > .zero else { return }
+        let alreadyDone = stateLock.withLock {
+            connectionGeneration != generation || hasReceivedSessionClosed
+        }
+        if alreadyDone { return }
+
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { [weak self] in
+                guard let self else { return }
+                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                    let shouldResumeImmediately = self.stateLock.withLock { () -> Bool in
+                        guard self.connectionGeneration == generation,
+                              !self.hasReceivedSessionClosed
+                        else {
+                            return true
+                        }
+                        self.sessionClosedWaiters.append(continuation)
+                        return false
+                    }
+                    if shouldResumeImmediately {
+                        continuation.resume()
+                    }
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(for: timeout)
+            }
+            _ = await group.next()
+            group.cancelAll()
+            self.resumeSessionClosedWaiters()
+        }
+    }
+
+    private func resumeSessionClosedWaiters() {
+        let waiters = stateLock.withLock { () -> [CheckedContinuation<Void, Never>] in
+            let current = sessionClosedWaiters
+            sessionClosedWaiters.removeAll()
+            return current
+        }
+        waiters.forEach { $0.resume() }
+    }
+
     @discardableResult
     func stop(
         flushingTerminalTranscriptsWith handler: ((
@@ -343,7 +520,7 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
     ) -> UInt64 {
         stateLock.lock()
         let stoppingGeneration = connectionGeneration
-        let terminalTranscripts = resetRealtimeTranscriptBuffers(
+        let flushedBuffers = resetRealtimeTranscriptBuffers(
             flushingTerminalTranscripts: true
         )
         let terminalTranscriptDelegate = delegateStorage
@@ -354,6 +531,8 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
         let receiveTask = receiveTask
         let webSocketTask = webSocketTask
         let urlSession = urlSession
+        let closedWaiters = sessionClosedWaiters
+        sessionClosedWaiters.removeAll()
         self.receiveTask = nil
         self.webSocketTask = nil
         self.urlSession = nil
@@ -361,9 +540,29 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
         pendingAudioSendCount = 0
         droppedAudioChunkCount = 0
         droppedAudioByteCount = 0
+        hasReceivedSessionCreated = false
+        hasReceivedSessionUpdated = false
+        hasReceivedSessionClosed = false
+        serverSessionID = nil
         stateLock.unlock()
+        closedWaiters.forEach { $0.resume() }
         waitForRealtimeTranscriptDeliveries(generation: stoppingGeneration)
-        terminalTranscripts.forEach { text in
+        if let translationInput = flushedBuffers.translationInput {
+            terminalTranscriptDelegate?.liveSpeechTranscriber(
+                proxyTranscriber,
+                didRecognizeSourceTranscript: translationInput,
+                confidence: 0.5
+            )
+        }
+        if let translationOutput = flushedBuffers.translationOutput {
+            terminalTranscriptDelegate?.liveSpeechTranscriber(
+                proxyTranscriber,
+                didTranslate: translationOutput,
+                language: terminalTranscriptLanguage,
+                confidence: 0.5
+            )
+        }
+        flushedBuffers.terminalTranscripts.forEach { text in
             if let handler {
                 handler(text, terminalTranscriptLanguage, 0.5)
             } else if let storedTerminalTranscriptHandler {
@@ -409,10 +608,13 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
             }
             droppedAudioChunkCount += 1
             droppedAudioByteCount += max(0, audioByteCount)
+            let droppedCount = droppedAudioChunkCount
             let degradation = audioTransportDegradationLocked(phase: .sendWindow)
             let callback = audioTransportDegradationHandler
+            let backpressureCallback = audioBackpressureDropHandler
             stateLock.unlock()
             callback?(degradation)
+            backpressureCallback?(droppedCount)
             return false
         }
 
@@ -468,15 +670,26 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
         language: LanguageOption,
         modelID: String,
         outputMode: OutputMode,
+        options: OpenAIRealtimeSessionOptions,
+        inputSource: AudioInputSource,
         webSocketTask: URLSessionWebSocketTask,
         generation: UInt64
     ) async throws {
         let data: Data
         switch outputMode {
         case .transcription:
-            data = try Self.transcriptionSessionUpdateData(language: language, modelID: modelID)
+            data = try Self.transcriptionSessionUpdateData(
+                language: language,
+                modelID: modelID,
+                options: options,
+                inputSource: inputSource
+            )
         case .translationOnly:
-            data = try Self.translationSessionUpdateData(language: language)
+            data = try Self.translationSessionUpdateData(
+                language: language,
+                options: options,
+                inputSource: inputSource
+            )
         }
         guard let text = String(data: data, encoding: .utf8) else { return }
         try await send(
@@ -486,16 +699,27 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
         )
     }
 
-    // 번역 전용 세션은 입력 형식과 발화 감지 설정을 받지 않는다.
-    static func translationSessionUpdateData(language: LanguageOption) throws -> Data {
+    /// Translation-only session schema (2026-12-24): only `audio.output.language`,
+    /// `audio.input.transcription` (or explicit `null`), and `audio.input.noise_reduction`
+    /// (or explicit `null`) are permitted. `output.modalities`, `output.voice`,
+    /// `turn_detection`, `prompt`, `keywords`, and `source_language` are never sent.
+    static func translationSessionUpdateData(
+        language: LanguageOption,
+        options: OpenAIRealtimeSessionOptions = .init(),
+        inputSource: AudioInputSource = .systemAudio
+    ) throws -> Data {
+        let inputTranscription = options.includeTranslationInputTranscript
+            ? OpenAIRealtimeTranslationInputTranscription(
+                model: OpenAIRealtimeTranscriptionModel.gptRealtimeWhisper.rawValue
+            )
+            : nil
+        let noiseReduction = options.resolvedNoiseReduction(for: inputSource)
         let event = OpenAIRealtimeTranslationSessionUpdateEvent(
             session: OpenAIRealtimeTranslationSession(
                 audio: OpenAIRealtimeTranslationAudio(
                     input: OpenAIRealtimeTranslationAudioInput(
-                        transcription: OpenAIRealtimeTranslationInputTranscription(
-                            model: OpenAIRealtimeTranscriptionModel.gptRealtimeWhisper.rawValue
-                        ),
-                        noiseReduction: OpenAIRealtimeNoiseReduction(type: "near_field")
+                        transcription: inputTranscription,
+                        noiseReduction: noiseReduction
                     ),
                     output: OpenAIRealtimeTranslationAudioOutput(
                         language: language.openAILanguageCode
@@ -506,20 +730,72 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
         return try Self.encoder.encode(event)
     }
 
-    static func transcriptionSessionUpdateData(language: LanguageOption, modelID: String) throws -> Data {
+    /// Transcription session schema (2026-12-24):
+    /// - `gpt-live-transcribe`: supports `delay`, `languages`, `prompt`, `keywords`,
+    ///   `noise_reduction`, and requires `turn_detection: null` (no server/semantic VAD).
+    /// - `gpt-transcribe`: supports `languages`, `prompt`, `keywords`, `noise_reduction`,
+    ///   and `turn_detection` (`semantic_vad` or `server_vad`). Omits `delay`.
+    /// - Legacy `gpt-realtime-whisper`: sends `delay` and single `language` hint with `turn_detection: null`.
+    static func transcriptionSessionUpdateData(
+        language: LanguageOption,
+        modelID: String,
+        options: OpenAIRealtimeSessionOptions = .init(),
+        inputSource: AudioInputSource = .systemAudio
+    ) throws -> Data {
+        let isGPTTranscribe = modelID == "gpt-transcribe"
+        let isLegacyWhisper = modelID == OpenAIRealtimeTranscriptionModel.gptRealtimeWhisper.rawValue
+        let prompt = options.normalizedPrompt
+        let keywords = options.normalizedKeywords
+        let languageHint = options.autoDetectLanguages ? nil : language.openAILanguageCode
+
+        let config: OpenAIRealtimeTranscriptionConfig
+        let turnDetection: OpenAIRealtimeTurnDetection?
+        if isGPTTranscribe {
+            config = OpenAIRealtimeTranscriptionConfig(
+                model: modelID,
+                language: nil,
+                languages: languageHint.map { [$0] },
+                delay: nil,
+                prompt: prompt.isEmpty ? nil : prompt,
+                keywords: keywords.isEmpty ? nil : keywords
+            )
+            switch options.turnDetectionMode {
+            case .semanticVAD:
+                turnDetection = .semanticVAD(eagerness: options.semanticVADEagerness)
+            case .serverVAD:
+                turnDetection = .gptTranscribeServerVAD
+            }
+        } else if isLegacyWhisper {
+            config = OpenAIRealtimeTranscriptionConfig(
+                model: modelID,
+                language: languageHint,
+                languages: nil,
+                delay: options.transcriptionDelay.rawValue,
+                prompt: nil,
+                keywords: nil
+            )
+            turnDetection = nil
+        } else {
+            config = OpenAIRealtimeTranscriptionConfig(
+                model: modelID,
+                language: nil,
+                languages: languageHint.map { [$0] },
+                delay: options.transcriptionDelay.rawValue,
+                prompt: prompt.isEmpty ? nil : prompt,
+                keywords: keywords.isEmpty ? nil : keywords
+            )
+            turnDetection = nil
+        }
+
         let event = OpenAIRealtimeTranscriptionSessionUpdateEvent(
             session: OpenAIRealtimeTranscriptionSession(
                 type: "transcription",
                 audio: OpenAIRealtimeTranscriptionAudio(
                     input: OpenAIRealtimeTranscriptionAudioInput(
                         format: OpenAIRealtimeAudioFormat(type: "audio/pcm", rate: Self.realtimeAudioSampleRate),
-                        transcription: OpenAIRealtimeTranscriptionConfig(
-                            model: modelID,
-                            languages: [language.openAILanguageCode],
-                            delay: "low"
-                        ),
-                        turnDetection: .lowLatencyServerVAD,
-                        noiseReduction: OpenAIRealtimeNoiseReduction(type: "near_field")
+                        transcription: config,
+                        turnDetection: turnDetection,
+                        noiseReduction: options.resolvedNoiseReduction(for: inputSource)
                     )
                 )
             )
@@ -606,6 +882,34 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
         #endif
 
         switch event.type {
+        case "session.created":
+            stateLock.withLock {
+                guard connectionGeneration == generation else { return }
+                hasReceivedSessionCreated = true
+                if let sessionID = event.session?.id, !sessionID.isEmpty {
+                    serverSessionID = sessionID
+                }
+            }
+            return
+        case "session.updated":
+            stateLock.withLock {
+                guard connectionGeneration == generation else { return }
+                hasReceivedSessionUpdated = true
+                if let sessionID = event.session?.id, !sessionID.isEmpty {
+                    serverSessionID = sessionID
+                }
+            }
+            return
+        case "session.closed":
+            let waiters = stateLock.withLock { () -> [CheckedContinuation<Void, Never>] in
+                guard connectionGeneration == generation else { return [] }
+                hasReceivedSessionClosed = true
+                let current = sessionClosedWaiters
+                sessionClosedWaiters.removeAll()
+                return current
+            }
+            waiters.forEach { $0.resume() }
+            return
         case "input_audio_buffer.committed",
             "session.input_audio_buffer.committed":
             guard let itemID = event.itemID, !itemID.isEmpty else { return }
@@ -692,9 +996,7 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
             publishOutputAudioIfCurrent(delta, generation: generation)
         case "error":
             publishFailureIfCurrent(
-                outputMode == .translationOnly
-                    ? OpenAIRealtimeTranscriberError.serverError(event.error?.safeDiagnostic)
-                    : OpenAIRealtimeTranscriberError.connectionFailed,
+                OpenAIRealtimeTranscriberError.serverError(event.error?.safeDiagnostic),
                 generation: generation
             )
         default:
@@ -1399,10 +1701,26 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
         return connectionGeneration
     }
 
+    var hasServerSessionCreated: Bool {
+        stateLock.withLock { hasReceivedSessionCreated }
+    }
+
+    var hasServerSessionUpdated: Bool {
+        stateLock.withLock { hasReceivedSessionUpdated }
+    }
+
+    var hasServerSessionClosed: Bool {
+        stateLock.withLock { hasReceivedSessionClosed }
+    }
+
+    var currentServerSessionID: String? {
+        stateLock.withLock { serverSessionID }
+    }
+
     @discardableResult
     private func resetRealtimeTranscriptBuffers(
         flushingTerminalTranscripts: Bool = false
-    ) -> [String] {
+    ) -> FlushedRealtimeTranscriptBuffers {
         realtimeTranscriptBufferLock.lock()
         let terminalTranscripts: [String]
         if flushingTerminalTranscripts {
@@ -1434,9 +1752,22 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
         realtimeTranscriptBufferLock.unlock()
         pendingTimelineFlushTask?.cancel()
         transcriptionThrottles.forEach { $0.reset() }
-        realtimeTranslationInputPublishThrottle.reset()
-        realtimeTranslationOutputPublishThrottle.reset()
-        return terminalTranscripts
+        let flushedTranslationInput: String?
+        let flushedTranslationOutput: String?
+        if flushingTerminalTranscripts {
+            flushedTranslationInput = realtimeTranslationInputPublishThrottle.flushPendingIfNeeded()
+            flushedTranslationOutput = realtimeTranslationOutputPublishThrottle.flushPendingIfNeeded()
+        } else {
+            realtimeTranslationInputPublishThrottle.reset()
+            realtimeTranslationOutputPublishThrottle.reset()
+            flushedTranslationInput = nil
+            flushedTranslationOutput = nil
+        }
+        return FlushedRealtimeTranscriptBuffers(
+            terminalTranscripts: terminalTranscripts,
+            translationInput: flushedTranslationInput,
+            translationOutput: flushedTranslationOutput
+        )
     }
 
     private func pcm16Base64AudioChunks(from sampleBuffer: CMSampleBuffer) -> [(base64: String, byteCount: Int)] {
@@ -1518,12 +1849,24 @@ final class RealtimeTranscriptPublishThrottle: @unchecked Sendable {
         publish(completedText)
     }
 
+    func flushPendingIfNeeded() -> String? {
+        lock.lock()
+        let hasPending = pendingFlushTask != nil
+        cancelPendingFlushLocked()
+        let pendingText = hasPending ? text : ""
+        text = ""
+        lastPublishAt = .distantPast
+        lock.unlock()
+
+        return pendingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : pendingText
+    }
+
     func takeCompletedText(finalText: String?) -> String? {
         lock.lock()
         cancelPendingFlushLocked()
         let bufferedText = text
         let completedText: String
-        if let finalText, !finalText.isEmpty {
+        if let finalText, !finalText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             completedText = finalText
         } else {
             completedText = bufferedText
@@ -1532,7 +1875,7 @@ final class RealtimeTranscriptPublishThrottle: @unchecked Sendable {
         lastPublishAt = .distantPast
         lock.unlock()
 
-        return completedText.isEmpty ? nil : completedText
+        return completedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : completedText
     }
 
     private func scheduleTrailingFlushLocked(
@@ -1591,14 +1934,30 @@ private struct OpenAIRealtimeTranscriptionAudio: Encodable {
 private struct OpenAIRealtimeTranscriptionAudioInput: Encodable {
     let format: OpenAIRealtimeAudioFormat
     let transcription: OpenAIRealtimeTranscriptionConfig
-    let turnDetection: OpenAIRealtimeTurnDetection
-    let noiseReduction: OpenAIRealtimeNoiseReduction
+    let turnDetection: OpenAIRealtimeTurnDetection?
+    let noiseReduction: OpenAIRealtimeNoiseReduction?
 
     private enum CodingKeys: String, CodingKey {
         case format
         case transcription
         case turnDetection = "turn_detection"
         case noiseReduction = "noise_reduction"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(format, forKey: .format)
+        try container.encode(transcription, forKey: .transcription)
+        if let turnDetection {
+            try container.encode(turnDetection, forKey: .turnDetection)
+        } else {
+            try container.encodeNil(forKey: .turnDetection)
+        }
+        if let noiseReduction {
+            try container.encode(noiseReduction, forKey: .noiseReduction)
+        } else {
+            try container.encodeNil(forKey: .noiseReduction)
+        }
     }
 }
 
@@ -1617,12 +1976,26 @@ private struct OpenAIRealtimeTranslationAudio: Encodable {
 }
 
 private struct OpenAIRealtimeTranslationAudioInput: Encodable {
-    let transcription: OpenAIRealtimeTranslationInputTranscription
-    let noiseReduction: OpenAIRealtimeNoiseReduction
+    let transcription: OpenAIRealtimeTranslationInputTranscription?
+    let noiseReduction: OpenAIRealtimeNoiseReduction?
 
     private enum CodingKeys: String, CodingKey {
         case transcription
         case noiseReduction = "noise_reduction"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if let transcription {
+            try container.encode(transcription, forKey: .transcription)
+        } else {
+            try container.encodeNil(forKey: .transcription)
+        }
+        if let noiseReduction {
+            try container.encode(noiseReduction, forKey: .noiseReduction)
+        } else {
+            try container.encodeNil(forKey: .noiseReduction)
+        }
     }
 }
 
@@ -1636,30 +2009,43 @@ private struct OpenAIRealtimeTranslationAudioOutput: Encodable {
 
 private struct OpenAIRealtimeTranscriptionConfig: Encodable {
     let model: String
-    let languages: [String]
-    let delay: String
+    let language: String?
+    let languages: [String]?
+    let delay: String?
+    let prompt: String?
+    let keywords: [String]?
 }
 
 private struct OpenAIRealtimeTurnDetection: Encodable {
     let type: String
+    let eagerness: String?
     let threshold: Double?
     let prefixPaddingMilliseconds: Int?
     let silenceDurationMilliseconds: Int?
 
-    static let lowLatencyServerVAD = OpenAIRealtimeTurnDetection(
+    static let gptTranscribeServerVAD = OpenAIRealtimeTurnDetection(
         type: "server_vad",
         threshold: 0.42,
         prefixPaddingMilliseconds: 120,
-        silenceDurationMilliseconds: 220
+        silenceDurationMilliseconds: 300
     )
+
+    static func semanticVAD(eagerness: OpenAISemanticVADEagerness) -> OpenAIRealtimeTurnDetection {
+        OpenAIRealtimeTurnDetection(
+            type: "semantic_vad",
+            eagerness: eagerness.rawValue
+        )
+    }
 
     init(
         type: String,
+        eagerness: String? = nil,
         threshold: Double? = nil,
         prefixPaddingMilliseconds: Int? = nil,
         silenceDurationMilliseconds: Int? = nil
     ) {
         self.type = type
+        self.eagerness = eagerness
         self.threshold = threshold
         self.prefixPaddingMilliseconds = prefixPaddingMilliseconds
         self.silenceDurationMilliseconds = silenceDurationMilliseconds
@@ -1667,13 +2053,14 @@ private struct OpenAIRealtimeTurnDetection: Encodable {
 
     private enum CodingKeys: String, CodingKey {
         case type
+        case eagerness
         case threshold
         case prefixPaddingMilliseconds = "prefix_padding_ms"
         case silenceDurationMilliseconds = "silence_duration_ms"
     }
 }
 
-private struct OpenAIRealtimeNoiseReduction: Encodable {
+private struct OpenAIRealtimeControlEvent: Encodable {
     let type: String
 }
 
@@ -1682,8 +2069,13 @@ private struct OpenAIRealtimeAudioAppendEvent: Encodable {
     let audio: String
 }
 
+private struct OpenAIRealtimeSessionMetadata: Decodable {
+    let id: String?
+}
+
 private struct OpenAIRealtimeTranscriptionEvent: Decodable {
     let type: String
+    let session: OpenAIRealtimeSessionMetadata?
     let itemID: String?
     let previousItemID: String?
     let item: OpenAIRealtimeConversationItem?
@@ -1693,6 +2085,7 @@ private struct OpenAIRealtimeTranscriptionEvent: Decodable {
 
     private enum CodingKeys: String, CodingKey {
         case type
+        case session
         case itemID = "item_id"
         case previousItemID = "previous_item_id"
         case item
@@ -1722,11 +2115,29 @@ private struct OpenAIRealtimeErrorBody: Decodable {
 
     // 서버에서 받은 원문에는 키나 사용자 데이터가 포함될 수 있어 알려진 값만 표시한다.
     var safeDiagnostic: String? {
-        let allowedCodes: Set<String> = ["invalid_event", "unknown_parameter"]
+        let allowedCodes: Set<String> = [
+            "invalid_event",
+            "unknown_parameter",
+            "invalid_value",
+            "invalid_api_key",
+            "insufficient_quota",
+            "rate_limit_exceeded",
+            "model_not_found"
+        ]
         let allowedFields: Set<String> = [
-            "session.audio.input.format", "session.audio.input.turn_detection",
-            "session.audio.input.transcription", "session.audio.input.noise_reduction",
-            "session.audio.output.language"
+            "session.audio.input.format",
+            "session.audio.input.turn_detection",
+            "session.audio.input.transcription",
+            "session.audio.input.noise_reduction",
+            "session.audio.output.language",
+            "prompt",
+            "keywords",
+            "noise_reduction",
+            "turn_detection",
+            "delay",
+            "languages",
+            "audio.input.transcription",
+            "audio.output.language"
         ]
         let code = code.flatMap { allowedCodes.contains($0) ? $0 : nil }
         let field = param.flatMap { allowedFields.contains($0) ? $0 : nil }
@@ -1762,6 +2173,12 @@ private struct RealtimeTimelineRetentionResult {
     )
 }
 
+private struct FlushedRealtimeTranscriptBuffers {
+    let terminalTranscripts: [String]
+    let translationInput: String?
+    let translationOutput: String?
+}
+
 private struct RealtimeTimelineCompletion {
     let didOverflow: Bool
 
@@ -1793,6 +2210,6 @@ private extension OpenAIRealtimeTranscriber.OutputMode {
 
 private extension LanguageOption {
     var openAILanguageCode: String {
-        String(id.prefix(2))
+        id.lowercased().split(separator: "-").first.map(String.init) ?? String(id.prefix(2))
     }
 }

@@ -5,6 +5,8 @@ import Foundation
 final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable {
     private let queue = DispatchQueue(label: "AirTranslate.OpenAIRealtimeAudioOutput")
     private let resolveDeviceID: @Sendable (String) -> AudioDeviceID?
+    private let failureLock = NSLock()
+    private var failureHandler: (@Sendable () -> Void)?
     private var engine = AVAudioEngine()
     private var outputDeviceUID: String?
     /// The speaker the engine was built for; nil follows the system default output.
@@ -12,6 +14,7 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
     private var configurationObserver: NSObjectProtocol?
     private let player = AVAudioPlayerNode()
     private let translatedSampleGain: Float = 1.6
+    static let softLimiterThreshold: Float = 0.85
     private let maximumBacklogSeconds: Double = 3
     private var outputVolume: Float = 1
     private var format: AVAudioFormat?
@@ -19,8 +22,17 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
     private var scheduledFrames: AVAudioFramePosition = 0
     private let playback = SpeechPlaybackQueue()
 
-    init(resolveDeviceID: @escaping @Sendable (String) -> AudioDeviceID? = SpeechOutputDeviceCatalog.deviceID(forUID:)) {
+    var onFailure: (@Sendable () -> Void)? {
+        get { failureLock.withLock { failureHandler } }
+        set { failureLock.withLock { failureHandler = newValue } }
+    }
+
+    init(
+        resolveDeviceID: @escaping @Sendable (String) -> AudioDeviceID? = SpeechOutputDeviceCatalog.deviceID(forUID:),
+        onFailure: (@Sendable () -> Void)? = nil
+    ) {
         self.resolveDeviceID = resolveDeviceID
+        self.failureHandler = onFailure
         configurationObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange,
             object: nil,
@@ -97,6 +109,16 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
         }
     }
 
+    static func softLimit(_ sample: Float, threshold: Float = softLimiterThreshold) -> Float {
+        guard sample.isFinite else { return 0 }
+        let safeThreshold = min(max(threshold, 0.01), 0.99)
+        let magnitude = abs(sample)
+        guard magnitude > safeThreshold else { return sample }
+        let headroom = 1.0 - safeThreshold
+        let compressed = safeThreshold + headroom * tanhf((magnitude - safeThreshold) / headroom)
+        return sample.sign == .minus ? -compressed : compressed
+    }
+
     private func playPCM16Data(_ data: Data, sampleRate: Double) {
         let sampleCount = data.count / MemoryLayout<Int16>.size
         guard sampleCount > 0,
@@ -116,7 +138,7 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
             for index in 0..<sampleCount {
                 let sample = Int16(littleEndian: samples[index])
                 let normalizedSample = Float(sample) / Float(Int16.max)
-                channel[index] = min(1, max(-1, normalizedSample * translatedSampleGain))
+                channel[index] = Self.softLimit(normalizedSample * translatedSampleGain)
             }
         }
         buffer.frameLength = AVAudioFrameCount(sampleCount)
@@ -132,6 +154,15 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
         } catch {
             dropScheduledAudio()
             engine.stop()
+            notifyFailure()
+        }
+    }
+
+    private func notifyFailure() {
+        let handler = failureLock.withLock { failureHandler }
+        guard let handler else { return }
+        DispatchQueue.global(qos: .userInitiated).async {
+            handler()
         }
     }
 
@@ -210,6 +241,7 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
         } catch {
             dropScheduledAudio()
             engine.stop()
+            notifyFailure()
         }
     }
 

@@ -32,8 +32,16 @@ struct OpenAITranslationServiceRetryPolicyTests {
     }
 
     @Test
+    func retryDelayHonorsHTTPDateRetryAfterHeader() {
+        let now = Date(timeIntervalSince1970: 1_792_567_675) // Wed, 21 Oct 2026 07:27:55 GMT
+        #expect(OpenAITranslationService.retryDelay(retryAfterHeader: "Wed, 21 Oct 2026 07:28:00 GMT", now: now) == 5)
+        #expect(OpenAITranslationService.retryDelay(retryAfterHeader: "Wed, 21 Oct 2026 07:30:00 GMT", now: now) == 10)
+        #expect(OpenAITranslationService.retryDelay(retryAfterHeader: "Wed, 21 Oct 2026 07:27:50 GMT", now: now) == 0)
+    }
+
+    @Test
     func retryDelayFallsBackToJitterForMissingOrInvalidHeader() {
-        let headers: [String?] = [nil, "soon", "-3", "Wed, 21 Oct 2026 07:28:00 GMT"]
+        let headers: [String?] = [nil, "soon", "-3", "not a date"]
         for header in headers {
             let delay = OpenAITranslationService.retryDelay(retryAfterHeader: header)
             #expect(delay >= 0.5)
