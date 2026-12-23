@@ -4,11 +4,13 @@ import llama
 // llama.cpp는 이 actor와 전용 직렬 큐에서만 접근한다. 모델을 발화마다 다시 로드하지 않는다.
 actor HyMTTranslationService {
     private final class Resources: @unchecked Sendable {
+        let loadedModel: HyMTLocalModel
         let model: OpaquePointer
         let context: OpaquePointer
         var lastPromptTokens: [llama_token] = []
 
-        init(model: OpaquePointer, context: OpaquePointer) {
+        init(loadedModel: HyMTLocalModel, model: OpaquePointer, context: OpaquePointer) {
+            self.loadedModel = loadedModel
             self.model = model
             self.context = context
         }
@@ -85,6 +87,7 @@ actor HyMTTranslationService {
     private var isTranslating = false
     private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
     private var isLoading = false
+    private var loadingModel: HyMTLocalModel?
     private var isShuttingDown = false
     private var loadGeneration: UInt64 = 0
     private var loadTasks: [UInt64: Task<Void, Never>] = [:]
@@ -98,6 +101,7 @@ actor HyMTTranslationService {
     func unload() {
         loadGeneration &+= 1
         isLoading = false
+        loadingModel = nil
         let pendingLoads = loadWaiters
         loadWaiters.removeAll()
         for waiter in pendingLoads {
@@ -127,14 +131,19 @@ actor HyMTTranslationService {
         }
     }
 
-    func prepare() async throws {
+    func prepare(model: HyMTLocalModel = .hyMT2_1_8B) async throws {
         try Task.checkCancellation()
-        _ = try await ensureLoaded()
+        _ = try await ensureLoaded(model: model)
     }
 
-    nonisolated static func prompt(_ text: String, target: LanguageOption, options: HyMTTranslationOptions = .init()) -> String {
+    nonisolated static func prompt(
+        _ text: String,
+        target: LanguageOption,
+        options: HyMTTranslationOptions = .init(),
+        model: HyMTLocalModel = .hyMT2_1_8B
+    ) -> String {
         // 고정한 Tencent 모델의 chat_template.jinja: user 한 턴, system 없음.
-        "<｜hy_begin▁of▁sentence｜><｜hy_User｜>" + content(text, target: target, options: options) + "<｜hy_Assistant｜>"
+        model.promptFormat.format(content: content(text, target: target, options: options))
     }
 
     nonisolated private static func content(_ text: String, target: LanguageOption, options: HyMTTranslationOptions) -> String {
@@ -155,6 +164,7 @@ actor HyMTTranslationService {
         _ text: String, source: LanguageOption, target: LanguageOption,
         options: HyMTTranslationOptions = .init(),
         decoding: HyMTDecodingPolicy = .stable,
+        model: HyMTLocalModel = .hyMT2_1_8B,
         progress: (@MainActor @Sendable (String) -> Void)? = nil
     ) async throws -> String {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "" }
@@ -163,7 +173,7 @@ actor HyMTTranslationService {
         try await acquireTurn()
         defer { releaseTurn() }
         try Task.checkCancellation()
-        let activeResources = try await ensureLoaded()
+        let activeResources = try await ensureLoaded(model: model)
         try Task.checkCancellation()
 
         let promptContent = Self.content(text, target: target, options: options)
@@ -237,35 +247,43 @@ actor HyMTTranslationService {
         isTranslating = false
     }
 
-    private func ensureLoaded() async throws -> Resources {
+    private func ensureLoaded(model: HyMTLocalModel) async throws -> Resources {
         try Task.checkCancellation()
         guard !isShuttingDown else { throw CancellationError() }
-        if let resources { return resources }
+        if let resources {
+            if resources.loadedModel == model { return resources }
+            // 다른 로컬 모델로 전환할 때는 기존 리소스를 직렬 큐에서 안전하게 해제한 뒤 새로 로드한다.
+            unload()
+        }
+        if isLoading, loadingModel != model {
+            unload()
+        }
 
         if !isLoading {
             isLoading = true
+            loadingModel = model
             let currentGeneration = loadGeneration
             loadTasks[currentGeneration] = Task {
-                await self.performLoad(generation: currentGeneration)
+                await self.performLoad(model: model, generation: currentGeneration)
             }
         }
 
         let waiterID = UUID()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Resources, Error>) in
-                self.enqueueLoadWaiter(id: waiterID, continuation: continuation)
+                self.enqueueLoadWaiter(id: waiterID, model: model, continuation: continuation)
             }
         } onCancel: {
             Task { await self.cancelLoadWaiter(id: waiterID) }
         }
     }
 
-    private func enqueueLoadWaiter(id: UUID, continuation: CheckedContinuation<Resources, Error>) {
+    private func enqueueLoadWaiter(id: UUID, model: HyMTLocalModel, continuation: CheckedContinuation<Resources, Error>) {
         if Task.isCancelled {
             continuation.resume(throwing: CancellationError())
             return
         }
-        if let resources {
+        if let resources, resources.loadedModel == model {
             continuation.resume(returning: resources)
             return
         }
@@ -278,20 +296,21 @@ actor HyMTTranslationService {
         waiter.continuation.resume(throwing: CancellationError())
     }
 
-    private func performLoad(generation: UInt64) async {
+    private func performLoad(model: HyMTLocalModel, generation: UInt64) async {
         defer { loadTasks[generation] = nil }
         do {
-            guard let url = try await HyMTModelStore.shared.installedModel() else {
+            guard let url = try await HyMTModelStore.store(for: model).installedModel() else {
                 throw HyMTTranslationError.modelMissing
             }
             try Task.checkCancellation()
-            let loaded = try await Self.loadResources(from: url)
+            let loaded = try await Self.loadResources(from: url, localModel: model)
             guard loadGeneration == generation else {
                 Self.llamaQueue.async { withExtendedLifetime(loaded) {} }
                 return
             }
             resources = loaded
             isLoading = false
+            loadingModel = nil
             let pending = loadWaiters
             loadWaiters.removeAll()
             for waiter in pending {
@@ -300,6 +319,7 @@ actor HyMTTranslationService {
         } catch {
             guard loadGeneration == generation else { return }
             isLoading = false
+            loadingModel = nil
             let pending = loadWaiters
             loadWaiters.removeAll()
             for waiter in pending {
@@ -308,7 +328,7 @@ actor HyMTTranslationService {
         }
     }
 
-    private static func loadResources(from url: URL) async throws -> Resources {
+    private static func loadResources(from url: URL, localModel: HyMTLocalModel) async throws -> Resources {
         let processorCount = ProcessInfo.processInfo.activeProcessorCount
         return try await withCheckedThrowingContinuation { continuation in
             llamaQueue.async {
@@ -330,7 +350,7 @@ actor HyMTTranslationService {
                     continuation.resume(throwing: HyMTTranslationError.loadFailed)
                     return
                 }
-                continuation.resume(returning: Resources(model: model, context: context))
+                continuation.resume(returning: Resources(loadedModel: localModel, model: model, context: context))
             }
         }
     }
@@ -350,11 +370,7 @@ actor HyMTTranslationService {
         var tokens: [llama_token] = []
         tokens.reserveCapacity(promptContent.utf8.count / 2 + 32)
         // 원문에 포함된 역할 토큰 문자열은 텍스트로 처리한다.
-        for (part, parseSpecial) in [
-            ("<｜hy_begin▁of▁sentence｜><｜hy_User｜>", true),
-            (promptContent, false),
-            ("<｜hy_Assistant｜>", true)
-        ] {
+        for (part, parseSpecial) in resources.loadedModel.promptFormat.tokenizedSegments(for: promptContent) {
             var buffer = [llama_token](repeating: 0, count: part.utf8.count + 32)
             let count = part.withCString {
                 llama_tokenize(vocab, $0, Int32(part.utf8.count), &buffer, Int32(buffer.count), false, parseSpecial)
@@ -498,9 +514,9 @@ enum HyMTTranslationError: LocalizedError {
         switch self {
         case .modelMissing: HyMTCopy.required
         case .busy: HyMTCopy.copy("The previous translation is finishing. Try again shortly.", "이전 번역이 종료되는 중입니다. 잠시 후 다시 시도해 주세요.", "前の翻訳を終了しています。しばらくしてから再試行してください。", "上一次翻译正在结束。请稍后重试。")
-        case .loadFailed: HyMTCopy.copy("Could not load Hy-MT2. Free memory or download the model again.", "Hy-MT2를 불러오지 못했습니다. 메모리를 확보하거나 모델을 다시 다운로드해 주세요.", "Hy-MT2を読み込めません。メモリを確保するか再ダウンロードしてください。", "无法加载 Hy-MT2。请释放内存或重新下载模型。")
+        case .loadFailed: HyMTCopy.copy("Could not load the local Hy-MT model. Free memory or download the model again.", "로컬 Hy-MT 모델을 불러오지 못했습니다. 메모리를 확보하거나 모델을 다시 다운로드해 주세요.", "ローカルHy-MTモデルを読み込めません。メモリを確保するか再ダウンロードしてください。", "无法加载本地 Hy-MT 模型。请释放内存或重新下载模型。")
         case .inputTooLong, .outputTooLong: HyMTCopy.copy("The text exceeds the local model's translation limit. Try a shorter passage.", "로컬 모델의 번역 길이 제한을 넘었습니다. 짧은 문장으로 다시 시도해 주세요.", "翻訳の長さ制限を超えました。短い文章でお試しください。", "文本超出本地模型的翻译长度限制。请尝试较短文本。")
-        case .inferenceFailed, .emptyOutput: HyMTCopy.copy("Local Hy-MT2 translation failed. Try again.", "로컬 Hy-MT2 번역에 실패했습니다. 다시 시도해 주세요.", "ローカルHy-MT2翻訳に失敗しました。再試行してください。", "本地 Hy-MT2 翻译失败。请重试。")
+        case .inferenceFailed, .emptyOutput: HyMTCopy.copy("Local Hy-MT translation failed. Try again.", "로컬 Hy-MT 번역에 실패했습니다. 다시 시도해 주세요.", "ローカルHy-MT翻訳に失敗しました。再試行してください。", "本地 Hy-MT 翻译失败。请重试。")
         }
     }
 }

@@ -20,7 +20,7 @@ struct HyMTTranslationOptions: Equatable, Sendable {
         return text.split(whereSeparator: \.isNewline).compactMap { raw in
             let term = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !term.isEmpty, term.count <= 80,
-                  !term.contains("<｜"), !term.contains("|>"),
+                  !term.contains("<｜"), !term.contains("<|"), !term.contains("|>"),
                   seen.insert(term.lowercased()).inserted else { return nil }
             return term
         }.prefix(32).map { $0 }
@@ -98,4 +98,217 @@ struct HyMTTranslationOptions: Equatable, Sendable {
 enum HyMTDecodingPolicy: Sendable, CaseIterable, Equatable {
     case stable
     case recommended
+}
+
+enum HyMTPromptFormat: String, Sendable, Equatable {
+    case hySentence
+    case startOfTextExtra0
+
+    var openingTokens: String {
+        switch self {
+        case .hySentence:
+            "<｜hy_begin▁of▁sentence｜><｜hy_User｜>"
+        case .startOfTextExtra0:
+            "<|startoftext|>"
+        }
+    }
+
+    var closingTokens: String {
+        switch self {
+        case .hySentence:
+            "<｜hy_Assistant｜>"
+        case .startOfTextExtra0:
+            "<|extra_0|>"
+        }
+    }
+
+    func format(content: String) -> String {
+        openingTokens + content + closingTokens
+    }
+
+    func tokenizedSegments(for content: String) -> [(text: String, parseSpecial: Bool)] {
+        [
+            (openingTokens, true),
+            (content, false),
+            (closingTokens, true)
+        ]
+    }
+}
+
+enum HyMTLocalModel: String, CaseIterable, Identifiable, Sendable {
+    case hyMT2_1_8B = "hy-mt2-1.8b"
+    case hyMT3_1_8B = "hy-mt3-1.8b"
+    case hyMT3_7B = "hy-mt3-7b"
+
+    var id: String { rawValue }
+
+    var shortTitle: String {
+        switch self {
+        case .hyMT2_1_8B: "Hy-MT2 1.8B"
+        case .hyMT3_1_8B: "Hy-MT3 1.8B"
+        case .hyMT3_7B: "Hy-MT3 7B"
+        }
+    }
+
+    var displayModelLabel: String {
+        "\(shortTitle) · Q4_K_M"
+    }
+
+    var downloadSizeLabel: String {
+        switch self {
+        case .hyMT2_1_8B: "1.13 GB"
+        case .hyMT3_1_8B: "1.35 GB"
+        case .hyMT3_7B: "5.15 GB"
+        }
+    }
+
+    var minimumFreeDiskLabel: String {
+        switch self {
+        case .hyMT2_1_8B: "2.5 GB"
+        case .hyMT3_1_8B: "2.8 GB"
+        case .hyMT3_7B: "7.0 GB"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .hyMT2_1_8B:
+            AppText.localized(
+                english: "Hy-MT2 1.8B · Q4_K_M (1.13 GB)",
+                korean: "Hy-MT2 1.8B · Q4_K_M (1.13GB)",
+                japanese: "Hy-MT2 1.8B · Q4_K_M（1.13 GB）",
+                chineseSimplified: "Hy-MT2 1.8B · Q4_K_M（1.13 GB）"
+            )
+        case .hyMT3_1_8B:
+            AppText.localized(
+                english: "Hy-MT3 1.8B · Q4_K_M (1.35 GB)",
+                korean: "Hy-MT3 1.8B · Q4_K_M (1.35GB)",
+                japanese: "Hy-MT3 1.8B · Q4_K_M（1.35 GB）",
+                chineseSimplified: "Hy-MT3 1.8B · Q4_K_M（1.35 GB）"
+            )
+        case .hyMT3_7B:
+            AppText.localized(
+                english: "Hy-MT3 7B · Q4_K_M (5.15 GB)",
+                korean: "Hy-MT3 7B · Q4_K_M (5.15GB)",
+                japanese: "Hy-MT3 7B · Q4_K_M（5.15 GB）",
+                chineseSimplified: "Hy-MT3 7B · Q4_K_M（5.15 GB）"
+            )
+        }
+    }
+
+    var note: String {
+        switch self {
+        case .hyMT2_1_8B:
+            AppText.localized(
+                english: "Default lightweight model · 38 languages · Apache-2.0 · requires 2.5 GB free space.",
+                korean: "기본 경량 모델 · 38개 언어 · Apache-2.0 · 여유 공간 2.5GB 이상 필요.",
+                japanese: "標準の軽量モデル · 38言語 · Apache-2.0 · 空き容量2.5 GB以上が必要。",
+                chineseSimplified: "默认轻量模型 · 38 种语言 · Apache-2.0 · 需 2.5 GB 以上可用空间。"
+            )
+        case .hyMT3_1_8B:
+            AppText.localized(
+                english: "Upgraded 1.8B model · 102 languages · Apache-2.0 · requires 2.8 GB free space.",
+                korean: "업그레이드 1.8B 모델 · 102개 언어 · Apache-2.0 · 여유 공간 2.8GB 이상 필요.",
+                japanese: "改良版1.8Bモデル · 102言語 · Apache-2.0 · 空き容量2.8 GB以上が必要。",
+                chineseSimplified: "升级版 1.8B 模型 · 102 种语言 · Apache-2.0 · 需 2.8 GB 以上可用空间。"
+            )
+        case .hyMT3_7B:
+            AppText.localized(
+                english: "Higher-accuracy 7B model · 102 languages · Apache-2.0 · requires 7.0 GB free space (16 GB+ RAM recommended).",
+                korean: "고정밀 7B 모델 · 102개 언어 · Apache-2.0 · 여유 공간 7.0GB 이상 필요 (16GB+ RAM 권장).",
+                japanese: "高精度7Bモデル · 102言語 · Apache-2.0 · 空き容量7.0 GB以上が必要（16 GB以上のRAM推奨）。",
+                chineseSimplified: "高精度 7B 模型 · 102 种语言 · Apache-2.0 · 需 7.0 GB 以上可用空间（建议 16 GB+ 内存）。"
+            )
+        }
+    }
+
+    var repository: String {
+        switch self {
+        case .hyMT2_1_8B: "tencent/Hy-MT2-1.8B-GGUF"
+        case .hyMT3_1_8B: "tencent/Hy-MT3-1.8B-GGUF"
+        case .hyMT3_7B: "tencent/Hy-MT3-7B-GGUF"
+        }
+    }
+
+    var revision: String {
+        switch self {
+        case .hyMT2_1_8B: "a0c709d9fac510f2c807aa3af52872340dc37a4a"
+        case .hyMT3_1_8B: "02969629feae5b30a9c084179517a5de188f8862"
+        case .hyMT3_7B: "4447cb3fa166b0a9b7219fe942a7fa979ac46423"
+        }
+    }
+
+    var modelFileName: String {
+        switch self {
+        case .hyMT2_1_8B: "Hy-MT2-1.8B-Q4_K_M.gguf"
+        case .hyMT3_1_8B: "Hy-MT3-1.8B-Q4_K_M.gguf"
+        case .hyMT3_7B: "Hy-MT3-7B-Q4_K_M.gguf"
+        }
+    }
+
+    var totalBytes: Int64 {
+        switch self {
+        case .hyMT2_1_8B: 1_133_080_448
+        case .hyMT3_1_8B: 1_348_432_160
+        case .hyMT3_7B: 5_145_531_232
+        }
+    }
+
+    var sha256: String {
+        switch self {
+        case .hyMT2_1_8B: "dc5f44fcf1fa496ee7ad725982c0c8c553a4de00259b53af84c4b89fb0c06699"
+        case .hyMT3_1_8B: "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942"
+        case .hyMT3_7B: "e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9"
+        }
+    }
+
+    var minimumFreeDiskBytes: Int64 {
+        switch self {
+        case .hyMT2_1_8B: 2_500_000_000
+        case .hyMT3_1_8B: 2_800_000_000
+        case .hyMT3_7B: 7_000_000_000
+        }
+    }
+
+    var storageDirectoryName: String {
+        switch self {
+        case .hyMT2_1_8B: "HyMT2"
+        case .hyMT3_1_8B: "HyMT3-1.8B"
+        case .hyMT3_7B: "HyMT3-7B"
+        }
+    }
+
+    var promptFormat: HyMTPromptFormat {
+        switch self {
+        case .hyMT2_1_8B, .hyMT3_1_8B: .hySentence
+        case .hyMT3_7B: .startOfTextExtra0
+        }
+    }
+
+    var supportedLanguageCount: Int {
+        switch self {
+        case .hyMT2_1_8B: 38
+        case .hyMT3_1_8B, .hyMT3_7B: 102
+        }
+    }
+
+    var manifest: EmbeddingGemmaModelFile {
+        EmbeddingGemmaModelFile(
+            relativePath: modelFileName,
+            byteCount: totalBytes,
+            sha256: sha256
+        )
+    }
+
+    var modelDirectory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("AirTranslate/Models/\(storageDirectoryName)", isDirectory: true)
+            .appendingPathComponent(revision, isDirectory: true)
+    }
+
+    var huggingFaceURL: URL {
+        URL(string: "https://huggingface.co/\(repository)/tree/\(revision)")!
+    }
+
+    var license: String { "Apache-2.0" }
 }

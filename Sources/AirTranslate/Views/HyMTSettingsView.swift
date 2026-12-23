@@ -2,6 +2,8 @@ import SwiftUI
 
 struct HyMTSettingsView: View {
     @Bindable var session: TranslationSessionStore
+    var selectedModel: HyMTLocalModel = .hyMT2_1_8B
+    var onSelectModel: ((HyMTLocalModel) -> Void)? = nil
     @State private var confirmsRemoval = false
     @State private var sample = "Hello. Thank you for joining today's meeting."
     @State private var result = ""
@@ -11,7 +13,20 @@ struct HyMTSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(HyMTCopy.detail).font(.callout).foregroundStyle(.secondary)
+            Text(HyMTCopy.detail(for: selectedModel)).font(.callout).foregroundStyle(.secondary)
+            if let onSelectModel {
+                Picker(
+                    HyMTCopy.modelPickerLabel,
+                    selection: Binding(get: { selectedModel }, set: { onSelectModel($0) })
+                ) {
+                    ForEach(HyMTLocalModel.allCases) { model in
+                        Text(model.title).tag(model)
+                    }
+                }
+                .disabled(locked || session.isHyMTModelDownloading || session.isHyMTModelChecking || task != nil)
+                .accessibilityIdentifier("hyMTModelPicker")
+                Text(selectedModel.note).font(.caption).foregroundStyle(.secondary)
+            }
             Text(HyMTCopy.terminology).font(.callout.weight(.semibold))
             Text(HyMTCopy.terminologyDetail).font(.caption).foregroundStyle(.secondary)
             TerminologyChipEditor(
@@ -23,7 +38,7 @@ struct HyMTSettingsView: View {
                 editorHeight: 72
             )
             HStack {
-                Text(HyMTCopy.model).font(.callout.weight(.semibold))
+                Text(selectedModel.displayModelLabel).font(.callout.weight(.semibold))
                 Spacer()
                 if session.isHyMTModelChecking {
                     ProgressView().controlSize(.small)
@@ -35,7 +50,7 @@ struct HyMTSettingsView: View {
             }
             if session.isHyMTModelDownloading {
                 ProgressView(value: session.hyMTDownloadProgress)
-                    .accessibilityLabel(HyMTCopy.download)
+                    .accessibilityLabel(HyMTCopy.download(for: selectedModel))
                 HStack {
                     Text(session.hyMTDownloadProgress, format: .percent.precision(.fractionLength(0)))
                         .monospacedDigit()
@@ -49,7 +64,7 @@ struct HyMTSettingsView: View {
                         Button(HyMTCopy.remove, role: .destructive) { confirmsRemoval = true }
                             .accessibilityIdentifier("hyMTRemoveModel")
                     } else {
-                        Button(HyMTCopy.download) { session.downloadHyMTModel() }
+                        Button(HyMTCopy.download(for: selectedModel)) { session.downloadHyMTModel() }
                             .accessibilityIdentifier("hyMTDownloadModel")
                     }
                 }
@@ -86,7 +101,7 @@ struct HyMTSettingsView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .confirmationDialog(HyMTCopy.removeDetail, isPresented: $confirmsRemoval) {
+        .confirmationDialog(HyMTCopy.removeDetail(for: selectedModel), isPresented: $confirmsRemoval) {
             Button(HyMTCopy.remove, role: .destructive) { session.removeHyMTModel() }
         }
         .onAppear { session.refreshHyMTModel() }
@@ -101,12 +116,13 @@ struct HyMTSettingsView: View {
         let text = sample
         let source = session.sourceLanguage
         let target = session.targetLanguage
+        let model = selectedModel
         let options = HyMTTranslationOptions(terminology: HyMTTranslationOptions.parseTerminology(session.hyMTTerminologyText))
         result = ""
         task = Task { @MainActor in
             defer { task = nil }
             do {
-                let translated = try await translator.translate(text, source: source, target: target, options: options) { partial in
+                let translated = try await translator.translate(text, source: source, target: target, options: options, model: model) { partial in
                     guard !Task.isCancelled else { return }
                     result = partial
                 }
