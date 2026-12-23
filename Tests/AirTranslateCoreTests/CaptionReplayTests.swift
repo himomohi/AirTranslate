@@ -53,4 +53,62 @@ struct CaptionReplayTests {
         #expect(!session.isDubbingEnabled)
         #expect(session.translatedVoiceVolume == 0.35)
     }
+
+    @Test func clearVisibleTranscriptCancelsReplayAndClearsReplayLineID() async throws {
+        let name = "CaptionReplayTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let session = TranslationSessionStore(
+            modelAvailabilityProvider: { _, _ in [:] },
+            settingsDefaults: defaults
+        )
+        let first = line("One")
+        session.lines = [first]
+        session.toggleReplay(first)
+        #expect(session.replayLineID == first.id)
+        let generationBeforeClear = session.replayGeneration
+
+        session.clearVisibleTranscript()
+        await Task.yield()
+
+        #expect(session.lines.isEmpty)
+        #expect(session.replayLineID == nil)
+        #expect(session.replayGeneration > generationBeforeClear)
+    }
+
+    @Test func replacingReplayIncrementsGenerationAndStaleCompletionCannotClearNewerReplay() throws {
+        let name = "CaptionReplayTests.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let session = TranslationSessionStore(
+            modelAvailabilityProvider: { _, _ in [:] },
+            settingsDefaults: defaults
+        )
+        let first = line("One")
+        let second = line("Two")
+        session.lines = [first, second]
+
+        let initialGeneration = session.replayGeneration
+        session.toggleReplay(first)
+        let firstGeneration = session.replayGeneration
+        #expect(firstGeneration > initialGeneration)
+        #expect(session.replayLineID == first.id)
+
+        session.toggleReplay(second)
+        let secondGeneration = session.replayGeneration
+        #expect(secondGeneration > firstGeneration)
+        #expect(session.replayLineID == second.id)
+
+        #expect(!session.isReplayCurrent(generation: firstGeneration, lineID: first.id))
+        session.finishReplayIfCurrent(generation: firstGeneration, lineID: first.id)
+        #expect(session.replayLineID == second.id)
+
+        session.finishReplayIfCurrent(generation: secondGeneration, lineID: first.id)
+        #expect(session.replayLineID == second.id)
+
+        session.toggleReplay(second)
+        let cancelledGeneration = session.replayGeneration
+        #expect(cancelledGeneration > secondGeneration)
+        #expect(session.replayLineID == nil)
+    }
 }

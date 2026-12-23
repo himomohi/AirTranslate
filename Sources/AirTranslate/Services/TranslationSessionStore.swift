@@ -1624,6 +1624,7 @@ final class TranslationSessionStore {
     private(set) var replayLineID: UUID?
     @ObservationIgnored private var isReplayQueued = false
     @ObservationIgnored private var replayTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var replayGeneration: UInt64 = 0
     private let geminiSpeechOutput = GeminiSpeechOutput()
     private let maiSpeechOutput = MAIVoiceSpeechOutput()
     private let openAIRealtimeAudioOutput = OpenAIRealtimeAudioOutput()
@@ -5235,6 +5236,7 @@ final class TranslationSessionStore {
             coherePreviewLineID = nil
         }
         if clearsVisibleLines {
+            cancelReplay()
             diagnosticsSessionID = UUID()
             captionTiming.reset()
         }
@@ -6122,7 +6124,7 @@ final class TranslationSessionStore {
         }
         return lines
             .map { $0.translatedText.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && $0 != AppText.translating }
+            .filter { !$0.isEmpty && $0 != AppText.translating && $0 != AppText.translationCancelled }
             .joined(separator: "\n\n")
     }
 
@@ -6158,11 +6160,24 @@ final class TranslationSessionStore {
             files.append((transcriptVariantFileName(baseFileName, suffix: "original"), sourceText))
             files.append((transcriptVariantFileName(baseFileName, suffix: "translation"), translatedText))
         }
-        for file in files where !writeTranscriptText(file.text, fileName: file.fileName) {
-            return false
-        }
+        guard writeTranscriptFiles(files) else { return false }
         loadSavedTranscripts()
         showToast(AppText.transcriptSavedToast)
+        return true
+    }
+
+    @discardableResult
+    func writeTranscriptFiles(_ files: [(fileName: String, text: String)]) -> Bool {
+        var writtenURLs: [URL] = []
+        for file in files {
+            guard writeTranscriptText(file.text, fileName: file.fileName) else {
+                for writtenURL in writtenURLs {
+                    try? FileManager.default.removeItem(at: writtenURL)
+                }
+                return false
+            }
+            writtenURLs.append(transcriptURL(fileName: file.fileName))
+        }
         return true
     }
 
@@ -10017,30 +10032,63 @@ final class TranslationSessionStore {
             || openAIRealtimeAudioOutput.hasPendingAudio
     }
 
+    private static let replayWaitTimeout: Duration = .seconds(120)
+    private static let replayPollInterval: Duration = .milliseconds(80)
+
+    func isReplayCurrent(generation: UInt64, lineID: UUID) -> Bool {
+        replayGeneration == generation && replayLineID == lineID
+    }
+
+    func finishReplayIfCurrent(generation: UInt64, lineID: UUID) {
+        guard isReplayCurrent(generation: generation, lineID: lineID) else { return }
+        replayLineID = nil
+        replayTask = nil
+        isReplayQueued = false
+    }
+
     func toggleReplay(_ line: CaptionLine) {
         let cancelling = replayLineID == line.id
         cancelReplay()
         guard !cancelling, let text = line.replayText(isRunning: isRunning) else { return }
         let language = targetLanguage
+        replayGeneration &+= 1
+        let generation = replayGeneration
         replayLineID = line.id
         isReplayQueued = hasPendingSpeech
         replayTask = Task { @MainActor [weak self] in
-            while self?.hasPendingSpeech == true {
-                do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            let clock = ContinuousClock()
+            let pendingSpeechDeadline = clock.now.advanced(by: Self.replayWaitTimeout)
+            while self?.isReplayCurrent(generation: generation, lineID: line.id) == true,
+                  self?.hasPendingSpeech == true {
+                if clock.now >= pendingSpeechDeadline {
+                    self?.finishReplayIfCurrent(generation: generation, lineID: line.id)
+                    return
+                }
+                do { try await Task.sleep(for: Self.replayPollInterval) } catch { return }
             }
-            guard !Task.isCancelled, let self else { return }
-            isReplayQueued = false
-            speechOutput.speak(text, language: language)
-            while speechOutput.hasPendingAudio {
-                do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            guard !Task.isCancelled, let self,
+                  self.isReplayCurrent(generation: generation, lineID: line.id)
+            else { return }
+            guard self.lines.contains(where: { $0.id == line.id }) else {
+                self.finishReplayIfCurrent(generation: generation, lineID: line.id)
+                return
+            }
+            self.isReplayQueued = false
+            self.speechOutput.speak(text, language: language)
+            let playbackDeadline = clock.now.advanced(by: Self.replayWaitTimeout)
+            while !Task.isCancelled,
+                  self.isReplayCurrent(generation: generation, lineID: line.id),
+                  self.speechOutput.hasPendingAudio,
+                  clock.now < playbackDeadline {
+                do { try await Task.sleep(for: Self.replayPollInterval) } catch { return }
             }
             guard !Task.isCancelled else { return }
-            replayLineID = nil
-            replayTask = nil
+            self.finishReplayIfCurrent(generation: generation, lineID: line.id)
         }
     }
 
     private func cancelReplay() {
+        replayGeneration &+= 1
         guard replayLineID != nil else { return }
         replayTask?.cancel()
         replayTask = nil
