@@ -603,7 +603,7 @@ struct GPTLiveTranscriptionModeTests {
         )
 
         #expect(recorder.errors.count == 1)
-        #expect(recorder.errors.first?.localizedDescription == AppText.openAIRealtimeConnectionFailed)
+        #expect(recorder.errors.first?.localizedDescription == AppText.openAIRealtimeServerRejected)
         #expect(!recorder.errors.contains(where: { $0.localizedDescription.contains("test-secret-key") }))
     }
 
@@ -619,7 +619,7 @@ struct GPTLiveTranscriptionModeTests {
         await Task.yield()
 
         #expect(!session.isRunning)
-        #expect(session.statusMessage == AppText.openAIRealtimeConnectionFailed)
+        #expect(session.statusMessage == AppText.openAIRealtimeServerRejected)
     }
 
     @Test
@@ -658,7 +658,7 @@ struct GPTLiveTranscriptionModeTests {
         pipeline.openAITranscriber.handleEventText(#"{"type":"error"}"#)
         await Task.yield()
         #expect(!session.isRunning)
-        #expect(session.statusMessage == AppText.openAIRealtimeConnectionFailed)
+        #expect(session.statusMessage == AppText.openAIRealtimeServerRejected)
     }
 
     @Test

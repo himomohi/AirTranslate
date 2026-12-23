@@ -77,6 +77,14 @@ enum OpenAIRealtimeTranscriptionModel: String, CaseIterable, Identifiable {
     case off
     case gptRealtimeWhisper = "gpt-realtime-whisper"
     case gptLiveTranscribe = "gpt-live-transcribe"
+    case gptTranscribe = "gpt-transcribe"
+
+    /// Models offered in the UI. `gptRealtimeWhisper` is retained solely for
+    /// migrating persisted legacy preferences and translation sidecar requests.
+    static let selectableCases: [OpenAIRealtimeTranscriptionModel] = [
+        .gptLiveTranscribe,
+        .gptTranscribe,
+    ]
 
     var id: String { rawValue }
 
@@ -88,7 +96,51 @@ enum OpenAIRealtimeTranscriptionModel: String, CaseIterable, Identifiable {
             "gpt-realtime-whisper"
         case .gptLiveTranscribe:
             "gpt-live-transcribe"
+        case .gptTranscribe:
+            "gpt-transcribe"
         }
+    }
+
+    var ratePerMinute: String {
+        switch self {
+        case .off:
+            ""
+        case .gptRealtimeWhisper, .gptLiveTranscribe:
+            "0.017"
+        case .gptTranscribe:
+            "0.0045"
+        }
+    }
+
+    var ratePillText: String {
+        switch self {
+        case .off:
+            ""
+        case .gptRealtimeWhisper, .gptLiveTranscribe:
+            "$0.017/min"
+        case .gptTranscribe:
+            "$0.0045/min"
+        }
+    }
+
+    var protocolBadge: String {
+        switch self {
+        case .off, .gptRealtimeWhisper:
+            ""
+        case .gptLiveTranscribe:
+            AppText.localized(
+                english: "Streaming",
+                korean: "스트리밍",
+                japanese: "ストリーミング",
+                chineseSimplified: "流式"
+            )
+        case .gptTranscribe:
+            "Semantic VAD"
+        }
+    }
+
+    var isSelectable: Bool {
+        self == .gptLiveTranscribe || self == .gptTranscribe
     }
 
     var isEnabled: Bool {

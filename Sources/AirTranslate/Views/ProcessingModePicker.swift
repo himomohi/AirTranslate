@@ -267,7 +267,13 @@ struct ProcessingModePicker: View {
         case .apple:
             session.isTranscribeOnlyMode ? IntelligenceModel.appleSpeechOnly.title : AppText.appleProcessingMode
         case .openAI:
-            session.openAIOutputMode == .translation ? "gpt-realtime-translate" : "gpt-live-transcribe"
+            if session.openAIOutputMode == .translation {
+                OpenAIRealtimeTranslationModel.gptRealtimeTranslate.rawValue
+            } else {
+                (session.preferredOpenAITranscriptionModel.isSelectable
+                    ? session.preferredOpenAITranscriptionModel
+                    : .gptLiveTranscribe).rawValue
+            }
         case .gemini:
             (session.geminiTranslationModel.isEnabled ? session.geminiTranslationModel : session.preferredGeminiModel).title
         case .meta:
@@ -328,16 +334,44 @@ struct ProcessingModePicker: View {
                 .labelsHidden()
                 .accessibilityIdentifier("mainProviderModelPicker.apple")
             case .openAI:
-                Picker(ModePickerCopy.model, selection: openAIModelSelection) {
+                Menu {
                     Section(ModePickerCopy.realtimeTranslationModels) {
-                        Text("gpt-realtime-translate").tag(LiveOutputMode.translation)
+                        Button {
+                            selectOpenAITranslation()
+                        } label: {
+                            modelMenuLabel(
+                                "\(OpenAIRealtimeTranslationModel.gptRealtimeTranslate.rawValue) · $0.034/min",
+                                isSelected: session.openAIOutputMode == .translation
+                            )
+                        }
+                        .disabled(session.isRunning || session.isStarting)
                     }
                     Section(ModePickerCopy.realtimeTranscriptionModels) {
-                        Text("gpt-live-transcribe").tag(LiveOutputMode.transcription)
+                        ForEach(OpenAIRealtimeTranscriptionModel.selectableCases) { model in
+                            Button {
+                                selectOpenAITranscription(model)
+                            } label: {
+                                modelMenuLabel(
+                                    "\(model.rawValue) · \(model.ratePillText)",
+                                    isSelected: session.openAIOutputMode == .transcription
+                                        && session.preferredOpenAITranscriptionModel == model
+                                )
+                            }
+                            .disabled(session.isRunning || session.isStarting)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(currentModelTitle)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 9, weight: .semibold))
                     }
                 }
-                .pickerStyle(.menu)
-                .labelsHidden()
+                .menuStyle(.borderlessButton)
+                .accessibilityLabel(ModePickerCopy.model)
+                .accessibilityValue(currentModelTitle)
                 .accessibilityIdentifier("mainProviderModelPicker.openAI")
             case .gemini:
                 Menu {
@@ -494,12 +528,18 @@ struct ProcessingModePicker: View {
         }
     }
 
-    private var openAIModelSelection: Binding<LiveOutputMode> {
-        Binding {
-            session.openAIOutputMode
-        } set: { mode in
-            guard !session.isRunning, !session.isStarting else { return }
-            session.useOpenAIMode(mode)
+    private func selectOpenAITranslation() {
+        guard !session.isRunning, !session.isStarting else { return }
+        session.useOpenAIMode(.translation)
+    }
+
+    private func selectOpenAITranscription(_ model: OpenAIRealtimeTranscriptionModel) {
+        guard !session.isRunning, !session.isStarting else { return }
+        session.preferredOpenAITranscriptionModel = model
+        if session.isUsingOpenAIRealtime && session.openAIOutputMode == .transcription {
+            session.useGPTTranscriptionMode(model: model)
+        } else {
+            session.useOpenAIMode(.transcription)
         }
     }
 

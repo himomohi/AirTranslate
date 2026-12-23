@@ -9,6 +9,7 @@ struct CaptureControlState: Equatable {
     var isReconnectingMistral = false
     var isReconnectingNari = false
     var isReconnectingGrok = false
+    var isReconnectingOpenAI = false
     var isSettingUpPermissions = false
 
     var phase: MenuBarCapturePhase {
@@ -17,17 +18,17 @@ struct CaptureControlState: Equatable {
             isStarting: isStarting,
             isPaused: isPaused,
             isFinishing: isFinishing,
-            isReconnecting: isReconnectingQwen || isReconnectingSoniox || isReconnectingMistral || isReconnectingNari || isReconnectingGrok
+            isReconnecting: isReconnectingQwen || isReconnectingSoniox || isReconnectingMistral || isReconnectingNari || isReconnectingGrok || isReconnectingOpenAI
         )
     }
 
     var canPause: Bool {
-        isRunning && !isPaused && !isFinishing && !isReconnectingQwen && !isReconnectingSoniox && !isReconnectingMistral
+        isRunning && !isPaused && !isFinishing && !isReconnectingQwen && !isReconnectingSoniox && !isReconnectingMistral && !isReconnectingOpenAI
     }
 
     var canResume: Bool {
         isRunning && isPaused && !isFinishing
-            && !isReconnectingQwen && !isReconnectingSoniox && !isReconnectingMistral && !isReconnectingNari && !isReconnectingGrok
+            && !isReconnectingQwen && !isReconnectingSoniox && !isReconnectingMistral && !isReconnectingNari && !isReconnectingGrok && !isReconnectingOpenAI
     }
 
     var canTogglePause: Bool { isPaused ? canResume : canPause }
@@ -51,12 +52,13 @@ extension TranslationSessionStore {
             isPaused: isPaused,
             isFinishing: isFinishingAzureMAI || isFinishingCohere || isFinishingNariSTT
                 || isFinishingGrokSTT || isFinishingMistralSTT || isFinishingSoniox
-                || isFinishingQwenTranslation || isFinishingHyMT,
+                || isFinishingQwenTranslation || isFinishingHyMT || isFinishingOpenAI,
             isReconnectingQwen: isReconnectingQwenTranslation,
             isReconnectingSoniox: isReconnectingSoniox,
             isReconnectingMistral: isReconnectingMistralSTT,
             isReconnectingNari: isReconnectingNariSTT,
             isReconnectingGrok: isReconnectingGrokSTT,
+            isReconnectingOpenAI: isReconnectingOpenAI,
             isSettingUpPermissions: capturePermissionSetup.isRequesting
         )
     }

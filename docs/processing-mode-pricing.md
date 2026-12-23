@@ -5,8 +5,10 @@
 | 목록 항목·모델 | 툴팁 요금 | 공식 근거·조건 |
 | --- | --- | --- |
 | Apple 기본 모드 | 무료 · API 사용료 없음 | 기기 내 SpeechAnalyzer·Translation 사용. [Apple SpeechAnalyzer 설명](https://developer.apple.com/videos/play/wwdc2025/277/) |
-| OpenAI 음성 → 번역 · `gpt-realtime-translate` | US$0.034/분 | [OpenAI 모델 문서](https://developers.openai.com/api/docs/models/gpt-realtime-translate)의 오디오 길이 기준 요금 |
-| OpenAI 음성 → 원문 전사 · `gpt-live-transcribe` | US$0.017/분 | [OpenAI 모델 문서](https://developers.openai.com/api/docs/models/gpt-live-transcribe)의 오디오 길이 기준 요금 |
+| OpenAI 음성 → 번역 · `gpt-realtime-translate` | US$0.034/분 | [OpenAI 모델 문서](https://developers.openai.com/api/docs/models/gpt-realtime-translate)의 오디오 길이 기준 요금. 앱 로컬 음성 끄기는 스피커 음소거만 수행하며 서버 과금을 끄지 않음 |
+| OpenAI 음성 → 원문 전사 · `gpt-live-transcribe` | US$0.017/분 | [OpenAI 모델 문서](https://developers.openai.com/api/docs/models/gpt-live-transcribe)의 오디오 길이 기준 요금 (`turn_detection: null`, `delay` 지원) |
+| OpenAI 음성 → 원문 전사 · `gpt-transcribe` | US$0.0045/분 | [OpenAI 모델 문서](https://developers.openai.com/api/docs/models/gpt-transcribe)의 오디오 길이 기준 요금 (`semantic_vad` / `server_vad` 지원) |
+| OpenAI 텍스트 번역 · `gpt-6-luna` (`/v1/responses`) | 입력 US$0.10 / 출력 US$0.50 / 캐시 US$0.01 (100만 토큰) | 기본 텍스트 번역 경로(`reasoning.effort: "none"`). [상세 프로토콜 노트](openai-realtime.md) |
 | Gemini · `gemini-4-live-translate` | 유료 약 US$0.0368/분 · 토큰 기준 | [Google 요금표](https://ai.google.dev/gemini-api/docs/pricing): 오디오 입력 US$3.50/100만 토큰, 출력 US$21/100만 토큰. 공식 분당 추정치이며 실제 입력·출력 길이에 따라 달라짐 (`gemini-3.5-live-translate-preview`와 동일 요금) |
 | Gemini · `gemini-transcribe-live-1` | 유료 약 US$0.0064/분 · 토큰 기준 | [Google 요금표](https://ai.google.dev/gemini-api/docs/pricing): 오디오 입력 US$2.50/100만 토큰, 텍스트 출력 US$15/100만 토큰. 입력 25토큰/초·출력 약175토큰/분 가정의 공식 추정치 (2026-12-11 확인) |
 | Meta · `muse-voice-transcribe-1.0` | US$0.18/시간 | [Meta 모델 문서](https://dev.meta.ai/models/muse-voice-transcribe), [개요](https://dev.meta.ai/docs/overview). 화자 구분을 지원하는 실시간 전사 모델 |
@@ -29,7 +31,9 @@ Gemini 무료 티어는 별도로 존재한다. 툴팁은 유료 요금의 분�
 
 ## OpenAI 음성 통합
 
-목록과 일반 설정에는 OpenAI 제공자 하나만 표시한다. 콘솔·일반/출력 설정의 동일한 출력 아이콘으로 번역과 원문 전사를 선택한다. 번역은 기존 `gpt-realtime-translate`, 원문 전사는 기존 `gpt-live-transcribe` 계약을 사용하며 전송 방식은 바꾸지 않는다. 정보 아이콘에는 현재 모델과 그 요금, OpenAI가 비활성이면 다시 선택할 마지막 출력의 모델과 요금을 표시한다.
+목록과 일반 설정에는 OpenAI 제공자 하나만 표시한다. 콘솔·일반/출력 설정의 동일한 출력 아이콘으로 번역과 원문 전사를 선택한다. 번역은 `gpt-realtime-translate`(분당 US$0.034), 원문 전사는 `gpt-live-transcribe`(분당 US$0.017) 또는 `gpt-transcribe`(분당 US$0.0045)를 선택할 수 있다. 정보 아이콘에는 현재 모델과 그 요금, OpenAI가 비활성이면 다시 선택할 마지막 출력의 모델과 요금을 표시한다.
+
+기존 저장값 `gpt-realtime-whisper`는 복원 시 `gpt-live-transcribe`로 자동 이전한다. 노이즈 제거(`auto`/`near_field`/`far_field`/`off`), 강도, 지연(`delay`), 발화 종료 감지(`semantic_vad`/`server_vad`), 맥락 프롬프트·핵심 용어, 언어 자동 감지, 원문 자막 포함 여부는 설정에서 바로 관리하며 앱 재시작 후에도 유지한다.
 
 마지막 출력은 저장해 다른 제공자로 이동하거나 앱을 다시 열어도 복원한다. OpenAI 내부의 전사/번역 왕복은 번역 대상 언어·번역 음성 출력 선호·플로팅 자막 형식을 보존한다. 전사 중에는 번역 음성을 끄고 원문 자막만 표시한다. 시작·실행·일시정지 중에는 출력 전환을 차단한다. 다른 제공자에서 OpenAI 번역으로 처음 진입할 때의 기존 기본값은 유지한다.
 

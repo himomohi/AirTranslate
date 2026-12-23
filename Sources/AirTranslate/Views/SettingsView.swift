@@ -240,18 +240,8 @@ struct SettingsView: View {
                 }
             }
 
-            if processingModeSelection.wrappedValue == .openAI, !session.hasOpenAIAPIKey {
-                SettingsNoticeActionRow(
-                    text: AppText.openAIAPIKeyRequiredForGPTMode,
-                    systemImage: "key",
-                    actionTitle: SettingsCopy.enterOpenAIAPIKey
-                ) {
-                    selectedCategory.wrappedValue = .apiKeys
-                }
-            }
-
             if processingModeSelection.wrappedValue == .openAI {
-                openAIOutputControl
+                OpenAISettingsView(session: session)
             }
 
             if processingModeSelection.wrappedValue == .gemini, !session.hasGeminiAPIKey {
@@ -1598,25 +1588,9 @@ enum SettingsCopy {
         japanese: "GPT Realtimeで使用する翻訳エンドポイントモデルを選択します。",
         chineseSimplified: "选择 GPT Realtime 使用的翻译端点模型。"
     )
-    static let openAIVoiceAgentModelNotice = AppText.localized(
-        english: "gpt-realtime-2.1 and 2.1-mini are voice-agent models for /v1/realtime. AirTranslate live interpretation uses gpt-realtime-translate on the translation endpoint.",
-        korean: "gpt-realtime-2.1과 2.1-mini는 /v1/realtime용 보이스 에이전트 모델입니다. AirTranslate 실시간 통역은 번역 전용 엔드포인트의 gpt-realtime-translate를 사용합니다."
-    )
-    static let currentGPTRealtimeModel = AppText.localized(
-        english: "Current GPT Realtime model",
-        korean: "현재 GPT Realtime 모델"
-    )
     static let currentGPTRealtimeModelDetail = AppText.localized(
         english: "Change this from General after selecting GPT Realtime.",
         korean: "GPT Realtime을 선택한 뒤 일반 설정에서 변경합니다."
-    )
-    static let openAIVoiceAgentModels = AppText.localized(
-        english: "Voice-agent models",
-        korean: "보이스 에이전트 모델"
-    )
-    static let openAIVoiceAgentModelsDetail = AppText.localized(
-        english: "Documented OpenAI Realtime voice-agent models. They are not used for AirTranslate's live interpreter path yet.",
-        korean: "공식 문서에 등록된 OpenAI Realtime 보이스 에이전트 모델입니다. 아직 AirTranslate의 실시간 통역 경로에는 사용하지 않습니다."
     )
     static let geminiTranslationDetail = AppText.localized(
         english: "Use Gemini 4 Live Translate for direct audio-to-live-translation sessions.",
@@ -2174,7 +2148,7 @@ struct SettingsNoticeRow: View {
     }
 }
 
-private struct SettingsNoticeActionRow: View {
+struct SettingsNoticeActionRow: View {
     let text: String
     let systemImage: String
     let actionTitle: String
@@ -2445,7 +2419,7 @@ private struct SettingsAssetAvailabilityRow: View {
     }
 }
 
-private extension View {
+extension View {
     func settingsRowSeparator() -> some View {
         overlay(alignment: .bottom) {
             Rectangle()

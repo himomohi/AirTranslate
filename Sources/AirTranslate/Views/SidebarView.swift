@@ -206,7 +206,9 @@ struct StageHeaderView: View {
     }
 
     private var usesAutomaticSource: Bool {
-        let isOpenAIAuto = ProcessingEngine.current(for: session) == .openAI && session.isUsingOpenAIRealtimeTranslation
+        let isOpenAIAuto = ProcessingEngine.current(for: session) == .openAI
+            && (session.isUsingOpenAIRealtimeTranslation
+                || (session.isUsingGPTTranscriptionMode && session.openAIRealtimeOptions.autoDetectLanguages))
         if session.isUsingCohere { return session.isCohereSourceAutoDetectionEnabled }
         if session.isUsingQwenTranslation { return true }
         if session.isUsingSoniox { return session.isSonioxSourceAutoDetectionEnabled }
@@ -834,7 +836,9 @@ struct ConsoleBarView: View {
     }
 
     private var usesOpenAIAutoLanguageFlow: Bool {
-        ProcessingEngine.current(for: session) == .openAI && session.isUsingOpenAIRealtimeTranslation
+        ProcessingEngine.current(for: session) == .openAI
+            && (session.isUsingOpenAIRealtimeTranslation
+                || (session.isUsingGPTTranscriptionMode && session.openAIRealtimeOptions.autoDetectLanguages))
     }
 
     private var usesAutomaticSource: Bool {

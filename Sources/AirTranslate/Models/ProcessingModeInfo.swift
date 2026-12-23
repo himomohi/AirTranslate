@@ -24,6 +24,7 @@ struct ProcessingModeInfo {
         hyMTModel: HyMTLocalModel = .hyMT2_1_8B,
         cohereModel: CohereTranscribeModel = .transcribe2Nano,
         openAIOutputMode: LiveOutputMode = .translation,
+        openAITranscriptionModel: OpenAIRealtimeTranscriptionModel = .gptLiveTranscribe,
         geminiModel: GeminiTranslationModel = .gemini4LiveTranslate,
         nariModel: NariTranscriptionModel = .qwen3ASRFast,
         qwenModel: QwenTranslationModel = .liveTranslateFlashRealtime,
@@ -74,12 +75,15 @@ struct ProcessingModeInfo {
                  price: copy("Free · no API usage fee", "무료 · API 사용료 없음", "無料 · API利用料なし", "免费 · 无 API 使用费"))
         case .openAI:
             if openAIOutputMode == .transcription {
-                return Self(modelID: "gpt-live-transcribe",
-                     summary: copy("Source captions · gpt-live-transcribe", "원문 전사 · gpt-live-transcribe", "原文字幕 · gpt-live-transcribe", "原文转写 · gpt-live-transcribe"),
-                     price: perMinute("0.017"))
+                let model = openAITranscriptionModel.isSelectable ? openAITranscriptionModel : .gptLiveTranscribe
+                let modelID = model.rawValue
+                return Self(modelID: modelID,
+                     summary: copy("Source captions · \(modelID)", "원문 전사 · \(modelID)", "原文字幕 · \(modelID)", "原文转写 · \(modelID)"),
+                     price: perMinute(model.ratePerMinute))
             } else {
-                return Self(modelID: "gpt-realtime-translate",
-                     summary: copy("Speech translation · gpt-realtime-translate", "음성 번역 · gpt-realtime-translate", "音声翻訳 · gpt-realtime-translate", "语音翻译 · gpt-realtime-translate"),
+                let modelID = OpenAIRealtimeTranslationModel.gptRealtimeTranslate.rawValue
+                return Self(modelID: modelID,
+                     summary: copy("Speech translation · \(modelID)", "음성 번역 · \(modelID)", "音声翻訳 · \(modelID)", "语音翻译 · \(modelID)"),
                      price: perMinute("0.034"))
             }
         case .gemini:
@@ -156,6 +160,7 @@ extension ProcessingEngine {
             hyMTModel: session.selectedHyMTModel,
             cohereModel: session.cohereTranscribeModel,
             openAIOutputMode: session.openAIOutputMode,
+            openAITranscriptionModel: session.preferredOpenAITranscriptionModel,
             geminiModel: session.geminiTranslationModel.isEnabled ? session.geminiTranslationModel : session.preferredGeminiModel,
             nariModel: session.nariTranscriptionModel.isEnabled ? session.nariTranscriptionModel : .qwen3ASRFast,
             qwenModel: session.qwenTranslationModel,

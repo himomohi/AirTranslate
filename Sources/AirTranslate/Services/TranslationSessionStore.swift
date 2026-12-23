@@ -92,6 +92,16 @@ private enum SettingsKey {
     static let selectedModelID = "selectedModelID"
     static let openAITranscriptionModelID = "openAITranscriptionModelID"
     static let openAITranslationModelID = "openAITranslationModelID"
+    static let preferredOpenAITranscriptionModelID = "preferredOpenAITranscriptionModelID"
+    static let openAINoiseReductionMode = "openAINoiseReductionMode"
+    static let openAINoiseReductionStrength = "openAINoiseReductionStrength"
+    static let openAITranscriptionDelay = "openAITranscriptionDelay"
+    static let openAITurnDetectionMode = "openAITurnDetectionMode"
+    static let openAISemanticVADEagerness = "openAISemanticVADEagerness"
+    static let openAIPrompt = "openAIPrompt"
+    static let openAIKeywords = "openAIKeywords"
+    static let openAIAutoDetectLanguages = "openAIAutoDetectLanguages"
+    static let openAIIncludeTranslationInputTranscript = "openAIIncludeTranslationInputTranscript"
     static let geminiTranslationModelID = "geminiTranslationModelID"
     static let preferredOpenAIOutputMode = "preferredOpenAIOutputMode"
     static let preferredGeminiModelID = "preferredGeminiModelID"
@@ -207,6 +217,7 @@ struct StartConfiguration: Equatable {
     let selectedModel: IntelligenceModel
     let openAITranscriptionModel: OpenAIRealtimeTranscriptionModel
     let openAITranslationModel: OpenAIRealtimeTranslationModel
+    let openAIRealtimeOptions: OpenAIRealtimeSessionOptions
     let geminiTranslationModel: GeminiTranslationModel
     let geminiLiveVoiceName: String
     let metaTranscriptionModel: MetaTranscriptionModel
@@ -249,6 +260,7 @@ struct StartConfiguration: Equatable {
         selectedModel: IntelligenceModel,
         openAITranscriptionModel: OpenAIRealtimeTranscriptionModel,
         openAITranslationModel: OpenAIRealtimeTranslationModel,
+        openAIRealtimeOptions: OpenAIRealtimeSessionOptions = .init(),
         geminiTranslationModel: GeminiTranslationModel,
         geminiLiveVoiceName: String = "",
         metaTranscriptionModel: MetaTranscriptionModel = .off,
@@ -290,6 +302,7 @@ struct StartConfiguration: Equatable {
         self.selectedModel = selectedModel
         self.openAITranscriptionModel = openAITranscriptionModel
         self.openAITranslationModel = openAITranslationModel
+        self.openAIRealtimeOptions = openAIRealtimeOptions
         self.geminiTranslationModel = geminiTranslationModel
         self.geminiLiveVoiceName = geminiLiveVoiceName
         self.metaTranscriptionModel = metaTranscriptionModel
@@ -326,7 +339,7 @@ struct StartConfiguration: Equatable {
     }
 
     var isUsingGPTTranscriptionMode: Bool {
-        openAITranscriptionModel == .gptLiveTranscribe
+        openAITranscriptionModel.isSelectable
     }
 
     var isTranscribeOnlyMode: Bool {
@@ -610,6 +623,9 @@ final class TranslationSessionStore {
     private static let transcribeOnlyNoticeDisplayDuration: TimeInterval = 10
     static let geminiSessionRefreshInterval: TimeInterval = 570
     private static let geminiLiveCaptionRolloverByteCount = 4_000
+    private static let openAIRealtimeCaptionRolloverByteCount = 4_000
+    private static let openAIMaxReconnectAttempts = 2
+    private static let openAIMaxNonFatalDroppedChunks = 64
     static let metaSessionRefreshInterval: TimeInterval = 3_300
     private static let appleAutoDetectionMinimumConfidence = 0.35
     private static let appleAutoDetectionLanguageSwitchMinimumConfidence = 0.72
@@ -1425,8 +1441,47 @@ final class TranslationSessionStore {
         isUsingOpenAIRealtime ? liveOutputMode : preferredOpenAIOutputMode
     }
 
+    var preferredOpenAITranscriptionModel = OpenAIRealtimeTranscriptionModel.gptLiveTranscribe {
+        didSet {
+            guard preferredOpenAITranscriptionModel.isSelectable else {
+                preferredOpenAITranscriptionModel = .gptLiveTranscribe
+                return
+            }
+            persistSelectedSettings()
+        }
+    }
+
+    var openAIRealtimeOptions = OpenAIRealtimeSessionOptions() {
+        didSet {
+            persistSelectedSettings()
+        }
+    }
+
+    var isFinishingOpenAI = false
+    var isReconnectingOpenAI = false
+    @ObservationIgnored private var openAIFinishTask: Task<Void, Never>?
+    @ObservationIgnored private var openAIReconnectTask: Task<Void, Never>?
+    @ObservationIgnored private var openAIReconnectAttempt = 0
+    @ObservationIgnored private var lastOpenAIBackpressureToastCount = 0
+
+    func addOpenAIKeyword(_ raw: String) {
+        let combined = openAIRealtimeOptions.keywords + OpenAIKeywordSanitizer.sanitize(raw)
+        openAIRealtimeOptions.keywords = OpenAIKeywordSanitizer.sanitize(combined)
+    }
+
+    func removeOpenAIKeyword(_ keyword: String) {
+        openAIRealtimeOptions.keywords.removeAll { $0 == keyword }
+    }
+
+    func resetOpenAIRealtimeOptions() {
+        openAIRealtimeOptions = .init()
+    }
+
     var openAITranscriptionModel = OpenAIRealtimeTranscriptionModel.off {
         didSet {
+            if openAITranscriptionModel.isSelectable {
+                preferredOpenAITranscriptionModel = openAITranscriptionModel
+            }
             if openAITranscriptionModel.isEnabled {
                 isUsingHyMT = false
                 isUsingCohere = false
@@ -2003,7 +2058,7 @@ final class TranslationSessionStore {
 
     var canRestartForUpdate: Bool {
         !isPreparingApplicationTermination && !isRunning && !isStarting && !isPaused
-            && !isFinishingHyMT && !isFinishingCohere && !isFinishingNariSTT
+            && !isFinishingHyMT && !isFinishingCohere && !isFinishingNariSTT && !isFinishingOpenAI
             && !isFinishingQwenTranslation && !isFinishingSoniox && !isFinishingMistralSTT && !isFinishingGrokSTT && !isFinishingAzureMAI
             && !isFoundationTranscriptCleanupRunning && !capturePermissionSetup.isRequesting
             && !isDownloadingModelAssets && !isHyMTModelDownloading && !isCohereModelDownloading
@@ -2039,7 +2094,7 @@ final class TranslationSessionStore {
     }
 
     var isUsingGPTTranscriptionMode: Bool {
-        openAITranscriptionModel == .gptLiveTranscribe
+        openAITranscriptionModel.isSelectable
     }
 
     var isUsingOpenAIRealtimeTranslation: Bool {
@@ -2150,6 +2205,17 @@ final class TranslationSessionStore {
         }
         maiSpeechOutput.onFailure = { [weak self] error in
             self?.statusMessage = error.localizedDescription
+        }
+        openAIRealtimeAudioOutput.onFailure = { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.isUsingOpenAIRealtimeTranslation || self.isUsingGeminiTranslation else { return }
+                self.statusMessage = AppText.localized(
+                    english: "Could not play translated audio on the selected output device.",
+                    korean: "선택한 출력 장치에서 번역 음성을 재생하지 못했습니다.",
+                    japanese: "選択した出力デバイスで翻訳音声を再生できませんでした。",
+                    chineseSimplified: "无法在所选输出设备上播放翻译音频。"
+                )
+            }
         }
         applyTranslatedVoiceVolume()
         refreshSpeechOutputDevices()
@@ -2458,6 +2524,10 @@ final class TranslationSessionStore {
             finishCohereCapture()
             return
         }
+        if isUsingOpenAIRealtime, isRunning, openAITranscriber.hasActiveWebSocketConnection {
+            finishOpenAICapture()
+            return
+        }
         pipelineLifecycle.stop()
         finishPipeline(statusOverride: nil)
     }
@@ -2621,6 +2691,14 @@ final class TranslationSessionStore {
         isFinishingNariSTT = false
         isReconnectingNariSTT = false
         isFinishingAzureMAI = false
+        openAIFinishTask?.cancel()
+        openAIFinishTask = nil
+        openAIReconnectTask?.cancel()
+        openAIReconnectTask = nil
+        isFinishingOpenAI = false
+        isReconnectingOpenAI = false
+        openAIReconnectAttempt = 0
+        lastOpenAIBackpressureToastCount = 0
         invalidateCaptureStartAttempt()
         cancelTranslationSessionWarmup()
         if cancelModelAssetDownload() {
@@ -2628,6 +2706,7 @@ final class TranslationSessionStore {
         }
         transcriptCheckpointTask?.cancel()
         transcriptCheckpointTask = nil
+        flushOpenAIPendingTextIfNeeded()
         openAITranscriber.stop()
         flushOpenAITerminalTranscriptMailbox()
         flushPendingRecognizedCaption()
@@ -2744,6 +2823,7 @@ final class TranslationSessionStore {
             selectedModel: selectedModel,
             openAITranscriptionModel: openAITranscriptionModel,
             openAITranslationModel: openAITranslationModel,
+            openAIRealtimeOptions: openAIRealtimeOptions,
             geminiTranslationModel: geminiTranslationModel,
             geminiLiveVoiceName: geminiLiveVoiceName,
             metaTranscriptionModel: metaTranscriptionModel,
@@ -3123,6 +3203,7 @@ final class TranslationSessionStore {
             return
         }
 
+        flushOpenAIPendingTextIfNeeded()
         flushPendingRecognizedCaption()
         flushPendingCaptionPresentation()
         transcriptCleanupTask?.cancel()
@@ -3159,6 +3240,7 @@ final class TranslationSessionStore {
             return
         }
         pendingAutoDetectionLanguageChange = nil
+        flushOpenAIPendingTextIfNeeded()
 
         setCaptionersPaused(false)
         isPaused = false
@@ -3606,8 +3688,17 @@ final class TranslationSessionStore {
         if !preservePreferences { usePreferredLanguageForOpenAIOutput() }
     }
 
-    func useGPTTranscriptionMode() {
+    func useGPTTranscriptionMode(model: OpenAIRealtimeTranscriptionModel? = nil) {
         preferredOpenAIOutputMode = .transcription
+        let resolvedModel: OpenAIRealtimeTranscriptionModel
+        if let model, model.isSelectable {
+            resolvedModel = model
+        } else {
+            resolvedModel = preferredOpenAITranscriptionModel.isSelectable
+                ? preferredOpenAITranscriptionModel
+                : .gptLiveTranscribe
+        }
+        preferredOpenAITranscriptionModel = resolvedModel
         if floatingCaptionDisplayModeBeforeTranscribeOnly == nil {
             floatingCaptionDisplayModeBeforeTranscribeOnly = floatingCaptionDisplayMode
         }
@@ -3615,8 +3706,8 @@ final class TranslationSessionStore {
         geminiTranslationModel = .off
         metaTranscriptionModel = .off
         openAITranslationModel = .off
-        if openAITranscriptionModel != .gptLiveTranscribe {
-            openAITranscriptionModel = .gptLiveTranscribe
+        if openAITranscriptionModel != resolvedModel {
+            openAITranscriptionModel = resolvedModel
         }
         isTranscriptLintEnabled = false
         floatingCaptionDisplayMode = .original
@@ -4560,20 +4651,9 @@ final class TranslationSessionStore {
         openAITranscriber = OpenAIRealtimeTranscriber()
         openAITranscriber.delegate = self
         configureOpenAITerminalTranscriptDelivery(for: openAITranscriber)
-        openAITranscriber.onAudioTransportDegraded = { [weak self, weak openAITranscriber] degradation in
-            Task { @MainActor in
-                guard let self,
-                      let openAITranscriber,
-                      openAITranscriber === self.openAITranscriber
-                else {
-                    return
-                }
-                self.handleFatalPipelineError(
-                    RealtimeAudioTransportError(degradation: degradation),
-                    generation: generation
-                )
-            }
-        }
+        openAIReconnectAttempt = 0
+        lastOpenAIBackpressureToastCount = 0
+        configureOpenAIAudioCallbacks(for: openAITranscriber, generation: generation)
         geminiLiveTranslator = GeminiLiveTranslationService()
         geminiLiveTranslator.delegate = self
         geminiLiveTranslator.onAudioTransportDegraded = { [weak self, weak geminiLiveTranslator] degradation in
@@ -4658,10 +4738,19 @@ final class TranslationSessionStore {
         }
         activeCaptionerGeneration = generation
 
-        if configuration.isTranscribeOnlyMode, configuration.openAITranscriptionModel.isEnabled {
+        if configuration.openAITranslationModel.usesRealtimeAudioTranslation {
+            try await openAITranscriber.startRealtimeTranslationOnly(
+                language: configuration.targetLanguage,
+                model: configuration.openAITranslationModel,
+                options: configuration.openAIRealtimeOptions,
+                inputSource: configuration.audioInputSource
+            )
+        } else if configuration.openAITranscriptionModel.isEnabled {
             try await openAITranscriber.start(
                 language: configuration.sourceLanguage,
-                model: configuration.openAITranscriptionModel
+                model: configuration.openAITranscriptionModel,
+                options: configuration.openAIRealtimeOptions,
+                inputSource: configuration.audioInputSource
             )
         } else if configuration.geminiTranslationModel.isEnabled {
             try await geminiLiveTranslator.start(
@@ -4793,16 +4882,6 @@ final class TranslationSessionStore {
                 configuration: configuration,
                 generation: generation
             )
-        } else if configuration.openAITranslationModel.usesRealtimeAudioTranslation {
-            try await openAITranscriber.startRealtimeTranslationOnly(
-                language: configuration.targetLanguage,
-                model: configuration.openAITranslationModel
-            )
-        } else if configuration.openAITranscriptionModel.isEnabled {
-            try await openAITranscriber.start(
-                language: configuration.sourceLanguage,
-                model: configuration.openAITranscriptionModel
-            )
         }
     }
 
@@ -4898,6 +4977,8 @@ final class TranslationSessionStore {
         mistralTransitionTask = nil
         nariTransitionTask?.cancel()
         nariTransitionTask = nil
+        openAIReconnectTask?.cancel()
+        openAIReconnectTask = nil
         geminiSessionRefreshTask?.cancel()
         geminiSessionRefreshTask = nil
         metaSessionRefreshTask?.cancel()
@@ -4905,6 +4986,7 @@ final class TranslationSessionStore {
         audioSamplePipelineRegistry.clear()
         activeCaptionerGeneration = nil
         openAITranscriber.onAudioTransportDegraded = nil
+        openAITranscriber.onAudioBackpressureDrop = nil
         geminiLiveTranslator.onAudioTransportDegraded = nil
         geminiLiveTranslator.onSessionReconnectRecommended = nil
         metaVoiceTranscriber.onAudioTransportDegraded = nil
@@ -5094,6 +5176,153 @@ final class TranslationSessionStore {
                 : configuration.sourceLanguage.metaLanguageBiasName.map { [$0] },
             keywords: []
         )
+    }
+
+    private func finishOpenAICapture() {
+        guard !isFinishingOpenAI else { return }
+        isFinishingOpenAI = true
+        openAIReconnectTask?.cancel()
+        openAIReconnectTask = nil
+        isReconnectingOpenAI = false
+        audioSamplePipelineRegistry.clear()
+        let service = openAITranscriber
+        let generation = pipelineLifecycle.generation
+        openAIFinishTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await stopCapture()
+            await service.finishAndDrain(timeout: .seconds(2))
+            guard !Task.isCancelled,
+                  service === openAITranscriber,
+                  pipelineLifecycle.acceptsSample(generation: generation)
+            else {
+                return
+            }
+            flushOpenAITerminalTranscriptMailbox()
+            flushOpenAIPendingTextIfNeeded()
+            isFinishingOpenAI = false
+            pipelineLifecycle.stop()
+            finishPipeline(statusOverride: nil)
+            openAIFinishTask = nil
+        }
+    }
+
+    private func flushOpenAIPendingTextIfNeeded() {
+        guard isUsingOpenAIRealtimeTranslation else { return }
+        let flushed = openAITranscriber.flushPendingTranslationText()
+        if let input = flushed.input,
+           !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            updateRealtimeTranslationSourceTranscript(input)
+        }
+        if let output = flushed.output,
+           !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            appendRealtimeTranslationOnly(output)
+        }
+    }
+
+    private func configureOpenAIAudioCallbacks(
+        for transcriber: OpenAIRealtimeTranscriber,
+        generation: UInt64
+    ) {
+        transcriber.onAudioBackpressureDrop = { [weak self, weak transcriber] droppedCount in
+            Task { @MainActor in
+                guard let self,
+                      let transcriber,
+                      transcriber === self.openAITranscriber,
+                      self.pipelineLifecycle.acceptsSample(generation: generation)
+                else {
+                    return
+                }
+                self.handleOpenAIBackpressureDrop(droppedCount)
+            }
+        }
+        transcriber.onAudioTransportDegraded = { [weak self, weak transcriber] degradation in
+            Task { @MainActor in
+                guard let self,
+                      let transcriber,
+                      transcriber === self.openAITranscriber
+                else {
+                    return
+                }
+                guard degradation.droppedChunkCount >= Self.openAIMaxNonFatalDroppedChunks else {
+                    self.handleOpenAIBackpressureDrop(degradation.droppedChunkCount)
+                    return
+                }
+                self.handleFatalPipelineError(
+                    RealtimeAudioTransportError(degradation: degradation),
+                    generation: generation
+                )
+            }
+        }
+    }
+
+    private func handleOpenAIBackpressureDrop(_ droppedCount: Int) {
+        guard droppedCount > 0 else { return }
+        if lastOpenAIBackpressureToastCount == 0
+            || droppedCount - lastOpenAIBackpressureToastCount >= 16 {
+            lastOpenAIBackpressureToastCount = droppedCount
+            showToast(OpenAICopy.backpressureDropNotice)
+        }
+    }
+
+    private func scheduleOpenAIReconnect(
+        service: OpenAIRealtimeTranscriber,
+        configuration: StartConfiguration,
+        generation: UInt64
+    ) -> Bool {
+        guard openAIReconnectAttempt < Self.openAIMaxReconnectAttempts else {
+            return false
+        }
+        openAIReconnectAttempt += 1
+        isReconnectingOpenAI = true
+        let delay = TimeInterval(1 << (openAIReconnectAttempt - 1))
+        statusMessage = AppText.localized(
+            english: "Reconnecting to OpenAI…",
+            korean: "OpenAI에 다시 연결하는 중…",
+            japanese: "OpenAIに再接続しています…",
+            chineseSimplified: "正在重新连接 OpenAI…"
+        )
+        openAIReconnectTask?.cancel()
+        openAIReconnectTask = Task { @MainActor [weak self, weak service] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled,
+                  let self,
+                  let service,
+                  service === self.openAITranscriber,
+                  self.pipelineLifecycle.acceptsSample(generation: generation),
+                  self.currentStartConfiguration() == configuration
+            else {
+                return
+            }
+            do {
+                if configuration.openAITranslationModel.usesRealtimeAudioTranslation {
+                    try await service.startRealtimeTranslationOnly(
+                        language: configuration.targetLanguage,
+                        model: configuration.openAITranslationModel,
+                        options: configuration.openAIRealtimeOptions,
+                        inputSource: configuration.audioInputSource
+                    )
+                } else if configuration.openAITranscriptionModel.isEnabled {
+                    try await service.start(
+                        language: configuration.sourceLanguage,
+                        model: configuration.openAITranscriptionModel,
+                        options: configuration.openAIRealtimeOptions,
+                        inputSource: configuration.audioInputSource
+                    )
+                }
+                service.setPaused(self.isPaused)
+                self.isReconnectingOpenAI = false
+                self.openAIReconnectAttempt = 0
+                if !self.isPaused {
+                    self.statusMessage = AppText.listeningForSpeech(from: self.audioInputSource)
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                self.isReconnectingOpenAI = false
+                self.handleFatalPipelineError(error, generation: generation)
+            }
+        }
+        return true
     }
 
     private func flushOpenAITerminalTranscriptMailbox() {
@@ -6104,8 +6333,34 @@ final class TranslationSessionStore {
         }
         if let modelID = defaults.string(forKey: SettingsKey.openAITranscriptionModelID),
            let model = OpenAIRealtimeTranscriptionModel(rawValue: modelID) {
-            openAITranscriptionModel = model
+            openAITranscriptionModel = model == .gptRealtimeWhisper ? .gptLiveTranscribe : model
         }
+        if let preferredID = defaults.string(forKey: SettingsKey.preferredOpenAITranscriptionModelID),
+           let preferredModel = OpenAIRealtimeTranscriptionModel(rawValue: preferredID),
+           preferredModel.isSelectable {
+            preferredOpenAITranscriptionModel = preferredModel
+        } else if openAITranscriptionModel.isSelectable {
+            preferredOpenAITranscriptionModel = openAITranscriptionModel
+        }
+        openAIRealtimeOptions = OpenAIRealtimeSessionOptions(
+            noiseReductionMode: defaults.string(forKey: SettingsKey.openAINoiseReductionMode)
+                .flatMap(OpenAINoiseReductionMode.init(rawValue:)) ?? .auto,
+            noiseReductionStrength: defaults.object(forKey: SettingsKey.openAINoiseReductionStrength) != nil
+                ? defaults.double(forKey: SettingsKey.openAINoiseReductionStrength)
+                : 1.0,
+            transcriptionDelay: defaults.string(forKey: SettingsKey.openAITranscriptionDelay)
+                .flatMap(OpenAITranscriptionDelay.init(rawValue:)) ?? .low,
+            turnDetectionMode: defaults.string(forKey: SettingsKey.openAITurnDetectionMode)
+                .flatMap(OpenAITurnDetectionMode.init(rawValue:)) ?? .semanticVAD,
+            semanticVADEagerness: defaults.string(forKey: SettingsKey.openAISemanticVADEagerness)
+                .flatMap(OpenAISemanticVADEagerness.init(rawValue:)) ?? .auto,
+            prompt: defaults.string(forKey: SettingsKey.openAIPrompt) ?? "",
+            keywords: defaults.stringArray(forKey: SettingsKey.openAIKeywords) ?? [],
+            autoDetectLanguages: defaults.bool(forKey: SettingsKey.openAIAutoDetectLanguages),
+            includeTranslationInputTranscript: defaults.object(forKey: SettingsKey.openAIIncludeTranslationInputTranscript) != nil
+                ? defaults.bool(forKey: SettingsKey.openAIIncludeTranslationInputTranscript)
+                : true
+        )
         if defaults.string(forKey: SettingsKey.openAITranslationModelID) == "gpt-realtime-translate-only" {
             openAITranslationModel = .gptRealtimeTranslate
         } else if let modelID = defaults.string(forKey: SettingsKey.openAITranslationModelID),
@@ -6266,9 +6521,13 @@ final class TranslationSessionStore {
         }
         isCohereSourceAutoDetectionEnabled = defaults.bool(forKey: SettingsKey.cohereSourceAutoDetectionEnabled)
         let restoredAzureMode = defaults.bool(forKey: "azureMAIEnabled")
-        let restoredGPTTranscriptionMode =
-            defaults.string(forKey: SettingsKey.openAITranscriptionModelID)
-            == OpenAIRealtimeTranscriptionModel.gptLiveTranscribe.rawValue
+        let rawOpenAITranscriptionModel = defaults.string(forKey: SettingsKey.openAITranscriptionModelID)
+            .flatMap(OpenAIRealtimeTranscriptionModel.init(rawValue:))
+        let migratedOpenAITranscriptionModel: OpenAIRealtimeTranscriptionModel =
+            rawOpenAITranscriptionModel == .gptRealtimeWhisper
+                ? .gptLiveTranscribe
+                : (rawOpenAITranscriptionModel ?? .off)
+        let restoredGPTTranscriptionMode = migratedOpenAITranscriptionModel.isSelectable
         let restoredGeminiTranscriptionMode = geminiTranslationModel.isTranscription
         let restoredMetaTranscriptionMode = metaTranscriptionModel.isEnabled
         let restoredNariModel = defaults.string(forKey: SettingsKey.nariTranscriptionModelID)
@@ -6323,7 +6582,8 @@ final class TranslationSessionStore {
             openAITranslationModel = .off
             geminiTranslationModel = .off
             metaTranscriptionModel = .off
-            openAITranscriptionModel = .gptLiveTranscribe
+            openAITranscriptionModel = migratedOpenAITranscriptionModel
+            preferredOpenAITranscriptionModel = migratedOpenAITranscriptionModel
             floatingCaptionDisplayMode = .original
             isDubbingEnabled = false
         } else if restoredGeminiTranscriptionMode {
@@ -6342,8 +6602,6 @@ final class TranslationSessionStore {
             openAITranslationModel = .off
             geminiTranslationModel = .off
         } else if openAITranslationModel.isEnabled {
-            openAITranscriptionModel = .off
-        } else if openAITranscriptionModel == .gptRealtimeWhisper {
             openAITranscriptionModel = .off
         }
         if isUsingOpenAIRealtime {
@@ -6379,6 +6637,16 @@ final class TranslationSessionStore {
         defaults.set(selectedModel.id, forKey: SettingsKey.selectedModelID)
         defaults.set(openAITranscriptionModel.id, forKey: SettingsKey.openAITranscriptionModelID)
         defaults.set(openAITranslationModel.id, forKey: SettingsKey.openAITranslationModelID)
+        defaults.set(preferredOpenAITranscriptionModel.id, forKey: SettingsKey.preferredOpenAITranscriptionModelID)
+        defaults.set(openAIRealtimeOptions.noiseReductionMode.rawValue, forKey: SettingsKey.openAINoiseReductionMode)
+        defaults.set(openAIRealtimeOptions.clampedNoiseReductionStrength, forKey: SettingsKey.openAINoiseReductionStrength)
+        defaults.set(openAIRealtimeOptions.transcriptionDelay.rawValue, forKey: SettingsKey.openAITranscriptionDelay)
+        defaults.set(openAIRealtimeOptions.turnDetectionMode.rawValue, forKey: SettingsKey.openAITurnDetectionMode)
+        defaults.set(openAIRealtimeOptions.semanticVADEagerness.rawValue, forKey: SettingsKey.openAISemanticVADEagerness)
+        defaults.set(openAIRealtimeOptions.normalizedPrompt, forKey: SettingsKey.openAIPrompt)
+        defaults.set(openAIRealtimeOptions.normalizedKeywords, forKey: SettingsKey.openAIKeywords)
+        defaults.set(openAIRealtimeOptions.autoDetectLanguages, forKey: SettingsKey.openAIAutoDetectLanguages)
+        defaults.set(openAIRealtimeOptions.includeTranslationInputTranscript, forKey: SettingsKey.openAIIncludeTranslationInputTranscript)
         defaults.set(geminiTranslationModel.id, forKey: SettingsKey.geminiTranslationModelID)
         defaults.set(preferredOpenAIOutputMode.rawValue, forKey: SettingsKey.preferredOpenAIOutputMode)
         defaults.set(preferredGeminiModel.id, forKey: SettingsKey.preferredGeminiModelID)
@@ -8791,6 +9059,7 @@ final class TranslationSessionStore {
         lastRecognitionAt = Date()
         transcriptCleanupTask?.cancel()
 
+        let isFinal = max(inputText.utf8.count, translatedText.utf8.count) >= Self.openAIRealtimeCaptionRolloverByteCount
         let sourceText = inputText.isEmpty ? AppText.openAIRealtimeTranslationOnlySource : inputText
         let visibleTranslatedText = translatedText.isEmpty ? AppText.translating : translatedText
 
@@ -8803,7 +9072,7 @@ final class TranslationSessionStore {
                 translatedText: visibleTranslatedText,
                 translatedSourceText: sourceText,
                 createdAt: existingLine.createdAt,
-                isFinal: false,
+                isFinal: isFinal,
                 revision: existingLine.revision + 1,
                 usesLongSessionDisplay: usesLongSessionMode,
                 reusingDisplayFrom: existingLine
@@ -8814,7 +9083,7 @@ final class TranslationSessionStore {
                 translatedText: visibleTranslatedText,
                 translatedSourceText: sourceText,
                 createdAt: Date(),
-                isFinal: false,
+                isFinal: isFinal,
                 revision: 1,
                 usesLongSessionDisplay: usesLongSessionMode
             )
@@ -8834,6 +9103,11 @@ final class TranslationSessionStore {
                 lineID: currentLineID
             )
             speakTranslatedDeltaIfNeeded(translatedText)
+        }
+        if isFinal {
+            currentLineID = nil
+            if !inputText.isEmpty { realtimeTranslationSourceText = "" }
+            if !translatedText.isEmpty { realtimeTranslationOnlyText = "" }
         }
     }
 
@@ -11266,6 +11540,7 @@ final class TranslationSessionStore {
         openAITranscriber = OpenAIRealtimeTranscriber()
         openAITranscriber.delegate = self
         configureOpenAITerminalTranscriptDelivery(for: openAITranscriber)
+        configureOpenAIAudioCallbacks(for: openAITranscriber, generation: generation)
         activeCaptionerGeneration = generation
         _ = pipelineLifecycle.markRunning(
             generation: generation,
@@ -11624,6 +11899,17 @@ extension TranslationSessionStore: LiveSpeechTranscriberDelegate {
                 for: transcriber,
                 requiresRunning: false
             ) else {
+                return
+            }
+            if isUsingOpenAIRealtime,
+               isRunning,
+               OpenAIRealtimeTranscriber.isTransientConnectionError(error),
+               openAITranscriber.ownsDelegateProxy(transcriber),
+               scheduleOpenAIReconnect(
+                   service: openAITranscriber,
+                   configuration: currentStartConfiguration(),
+                   generation: generation
+               ) {
                 return
             }
             handleFatalPipelineError(error, generation: generation)

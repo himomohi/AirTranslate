@@ -410,6 +410,36 @@ final class OpenAIRealtimeTranscriber: @unchecked Sendable {
         stateLock.unlock()
     }
 
+    /// Flushes any throttled translation input/output deltas buffered locally without closing the socket.
+    func flushPendingTranslationText() -> (input: String?, output: String?) {
+        (
+            realtimeTranslationInputPublishThrottle.flushPendingIfNeeded(),
+            realtimeTranslationOutputPublishThrottle.flushPendingIfNeeded()
+        )
+    }
+
+    /// Returns whether a live WebSocket task is currently open for draining.
+    var hasActiveWebSocketConnection: Bool {
+        stateLock.withLock { webSocketTask != nil }
+    }
+
+    /// Returns true only for transient transport failures eligible for bounded reconnect.
+    /// Rejects server-side validation/auth/quota errors and timeline capacity overflows.
+    static func isTransientConnectionError(_ error: Error) -> Bool {
+        if let transcriberError = error as? OpenAIRealtimeTranscriberError {
+            return transcriberError == .connectionFailed
+        }
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .networkConnectionLost, .timedOut, .notConnectedToInternet, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed:
+                return true
+            default:
+                return false
+            }
+        }
+        return false
+    }
+
     /// Gracefully flushes pending audio on the server before tearing down the socket.
     /// Translation sessions send `session.close` and wait bounded time for `session.closed`;
     /// transcription sessions send `input_audio_buffer.commit` before draining throttles.
@@ -2146,7 +2176,7 @@ private struct OpenAIRealtimeErrorBody: Decodable {
     }
 }
 
-private enum OpenAIRealtimeTranscriberError: LocalizedError {
+private enum OpenAIRealtimeTranscriberError: LocalizedError, Equatable {
     case connectionFailed
     case timelineCapacityExceeded
     case serverError(String?)
