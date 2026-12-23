@@ -729,6 +729,31 @@ struct TranslationSchedulingTests {
         #expect(fixture.translator.maximumActiveCount == 1)
         fixture.translator.complete(1, with: .success("두 번째 부분 번역"))
         try #require(await waitUntil { session.lines.last?.translatedText == "두 번째 부분 번역" })
+        // 취소된 이전 구간은 대기열이 비면 한 번 다시 번역해 "번역 중"으로 남지 않는다.
+        try #require(await waitUntil { fixture.translator.calls.count == 3 })
+        #expect(fixture.translator.calls[2].invocation.text == "First segment partial")
+        fixture.translator.complete(2, with: .success("첫 번째 부분 번역"))
+        try #require(await waitUntil { session.lines.first?.translatedText == "첫 번째 부분 번역" })
+        #expect(fixture.translator.calls.count == 3)
+        assertCompleteEventAccounting(fixture.recorder)
+    }
+
+    @Test
+    func discardedAppleTranslationIsRecoveredOnlyOncePerSourceText() async throws {
+        let fixture = makeFixture(cooperatesWithCancellation: true)
+        defer { fixture.cleanup() }
+        let session = fixture.session
+
+        deliver("First segment partial", segment: 1, revision: 1, final: false, to: session)
+        try #require(await waitUntil { fixture.translator.calls.count == 1 })
+        deliver("Second segment partial", segment: 2, revision: 1, final: false, to: session)
+        try #require(await waitUntil { fixture.translator.calls.count == 2 })
+        fixture.translator.complete(1, with: .success("두 번째 부분 번역"))
+        try #require(await waitUntil { fixture.translator.calls.count == 3 })
+        fixture.translator.complete(2, with: .failure(DelayedSchedulingError.previousSession))
+        try #require(await waitUntil { session.lines.first?.translatedText != AppText.translating })
+        for _ in 0..<5 { await Task.yield() }
+        #expect(fixture.translator.calls.count == 3)
         assertCompleteEventAccounting(fixture.recorder)
     }
 

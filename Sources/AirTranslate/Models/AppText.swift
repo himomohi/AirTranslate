@@ -1010,9 +1010,45 @@ enum AppText {
         english: "Captions will appear here.",
         korean: "기록이 시작되면 여기에 표시됩니다."
     )
+    static let saveTranscriptNow = localized(
+        english: "Save Transcript",
+        korean: "기록 저장",
+        japanese: "記録を保存",
+        chineseSimplified: "保存记录"
+    )
+    static let saveTranscriptNowHelp = localized(
+        english: "Save these captions, original and translation, to Saved Transcripts.",
+        korean: "이 자막의 원문과 번역을 저장된 기록에 저장합니다.",
+        japanese: "この字幕の原文と翻訳を保存済みの記録に保存します。",
+        chineseSimplified: "将这些字幕的原文和译文保存到已保存记录。"
+    )
+    static let clearTranscriptNow = localized(
+        english: "Clear",
+        korean: "지우기",
+        japanese: "消去",
+        chineseSimplified: "清除"
+    )
+    static let clearTranscriptNowHelp = localized(
+        english: "Clear the captions on screen. Saved transcripts are kept.",
+        korean: "화면의 자막을 지웁니다. 저장된 기록은 유지됩니다.",
+        japanese: "画面の字幕を消去します。保存済みの記録は残ります。",
+        chineseSimplified: "清除屏幕上的字幕。已保存的记录会保留。"
+    )
     static let transcriptSavedToast = localized(
         english: "Transcript saved",
         korean: "기록이 저장되었습니다"
+    )
+    static let speakAgain = localized(
+        english: "Speak Again",
+        korean: "다시 듣기",
+        japanese: "もう一度読み上げる",
+        chineseSimplified: "重新朗读"
+    )
+    static let stopReplay = localized(
+        english: "Stop Replay",
+        korean: "다시 듣기 중지",
+        japanese: "再生を停止",
+        chineseSimplified: "停止重播"
     )
     static let copy = localized(english: "Copy", korean: "복사")
     static let copied = localized(english: "Copied", korean: "복사됨")

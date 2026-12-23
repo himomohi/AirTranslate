@@ -101,11 +101,15 @@ private struct CaptionTranscriptFeed: View {
             WaitingForTranscriptBanner(session: session)
         }
         ForEach(session.lines[range]) { line in
+            let canReplay = session.shouldShowTranslationPane && line.replayText(isRunning: session.isRunning) != nil
             CaptionLineView(
                 line: line,
                 sessionID: session.diagnosticsSessionID,
                 showsTranslationPane: session.shouldShowTranslationPane,
-                isLive: session.isRunning && line.id == session.lines.last?.id && !line.isFinal
+                isLive: session.isRunning && line.id == session.lines.last?.id && !line.isFinal,
+                canReplay: canReplay,
+                isReplaying: session.replayLineID == line.id,
+                onToggleReplay: { session.toggleReplay(line) }
             )
             .equatable()
             .id(line.id)
@@ -211,6 +215,40 @@ private struct CaptionTranscriptFeed: View {
                         }
                     } else {
                         scrollToLatestRevision()
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if session.canSaveVisibleTranscript {
+                        HStack(spacing: AirTranslateDesign.Spacing.xs) {
+                            Button {
+                                session.saveVisibleTranscript()
+                            } label: {
+                                Image(systemName: "square.and.arrow.down")
+                                    .font(AirTranslateDesign.Typography.meta.weight(.medium))
+                                    .frame(width: 24, height: 22)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
+                            .help(AppText.saveTranscriptNowHelp)
+                            .accessibilityLabel(AppText.saveTranscriptNow)
+
+                            if session.canClearVisibleTranscript {
+                                Button {
+                                    session.clearVisibleTranscript()
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(AirTranslateDesign.Typography.meta.weight(.medium))
+                                        .frame(width: 24, height: 22)
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
+                                .help(AppText.clearTranscriptNowHelp)
+                                .accessibilityLabel(AppText.clearTranscriptNow)
+                            }
+                        }
+                        .padding(AirTranslateDesign.Spacing.sm)
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {
@@ -401,6 +439,9 @@ private struct CaptionLineView: View, Equatable {
     let sessionID: UUID
     let showsTranslationPane: Bool
     let isLive: Bool
+    let canReplay: Bool
+    let isReplaying: Bool
+    let onToggleReplay: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHoveringCard = false
     @State private var isCopyFeedbackVisible = false
@@ -412,6 +453,8 @@ private struct CaptionLineView: View, Equatable {
             && lhs.line.revision == rhs.line.revision
             && lhs.showsTranslationPane == rhs.showsTranslationPane
             && lhs.isLive == rhs.isLive
+            && lhs.canReplay == rhs.canReplay
+            && lhs.isReplaying == rhs.isReplaying
     }
 
     var body: some View {
@@ -444,6 +487,26 @@ private struct CaptionLineView: View, Equatable {
                 }
 
                 Spacer(minLength: 8)
+
+                if canReplay {
+                    let title = isReplaying ? AppText.stopReplay : AppText.speakAgain
+                    Button {
+                        onToggleReplay()
+                    } label: {
+                        Image(systemName: isReplaying ? "stop.fill" : "speaker.wave.2")
+                            .font(AirTranslateDesign.Typography.meta.weight(.medium))
+                            .foregroundStyle(
+                                isReplaying
+                                    ? AirTranslateDesign.Palette.accent
+                                    : AirTranslateDesign.Palette.textTertiary
+                            )
+                            .frame(width: 24, height: 22)
+                    }
+                    .buttonStyle(AirTranslatePressButtonStyle())
+                    .opacity(isReplaying || isHoveringCard ? 1 : 0.65)
+                    .help(title)
+                    .accessibilityLabel(title)
+                }
 
                 if canCopyTurn {
                     Button {
