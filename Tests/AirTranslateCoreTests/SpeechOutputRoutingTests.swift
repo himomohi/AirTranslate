@@ -1,6 +1,38 @@
 @preconcurrency import AVFAudio
+import CoreAudio
+import Foundation
 import Testing
 @testable import AirTranslate
+
+private final class FakeDeviceResolver: @unchecked Sendable {
+    private let lock = NSLock()
+    private var devices: [String: AudioDeviceID]
+
+    init(_ devices: [String: AudioDeviceID] = [:]) {
+        self.devices = devices
+    }
+
+    func deviceID(for uid: String) -> AudioDeviceID? {
+        lock.withLock { devices[uid] }
+    }
+
+    func set(_ id: AudioDeviceID?, for uid: String) {
+        lock.withLock { devices[uid] = id }
+    }
+}
+
+private final class LockedCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+
+    func increment() {
+        lock.withLock { value += 1 }
+    }
+
+    var current: Int {
+        lock.withLock { value }
+    }
+}
 
 @MainActor
 private final class ClipProbe: PreparedSpeechClip {
@@ -205,5 +237,128 @@ struct SpeechOutputRoutingTests {
         routed = nil
         #expect(routed == nil)
         #expect(released == nil)
+    }
+
+    @Test
+    func realtimeOutputFallsBackToSystemDefaultWhenSpeakerDisconnectsBeforeRebuild() {
+        let resolver = FakeDeviceResolver(["usb-speaker": 42])
+        let output = OpenAIRealtimeAudioOutput(resolveDeviceID: resolver.deviceID(for:))
+        output.setOutputDevice(uid: "usb-speaker")
+        #expect(output.currentOutputDeviceUID == "usb-speaker")
+        #expect(output.currentOutputDeviceID == 42)
+
+        resolver.set(nil, for: "usb-speaker")
+        output.rerouteForConfigurationChange()
+
+        #expect(output.currentOutputDeviceUID == "usb-speaker")
+        #expect(output.currentOutputDeviceID == nil)
+        #expect(!output.hasPendingAudio)
+    }
+
+    @Test
+    func realtimeOutputPicksUpCurrentDeviceIDWhenSpeakerStaysOrReconnects() {
+        let resolver = FakeDeviceResolver(["usb-speaker": 42])
+        let output = OpenAIRealtimeAudioOutput(resolveDeviceID: resolver.deviceID(for:))
+        output.setOutputDevice(uid: "usb-speaker")
+        output.rerouteForConfigurationChange()
+        #expect(output.currentOutputDeviceID == 42)
+
+        resolver.set(77, for: "usb-speaker")
+        output.rerouteForConfigurationChange()
+        #expect(output.currentOutputDeviceID == 77)
+
+        output.setOutputDevice(uid: "dock-speaker")
+        #expect(output.currentOutputDeviceUID == "dock-speaker")
+        #expect(output.currentOutputDeviceID == nil)
+
+        resolver.set(99, for: "dock-speaker")
+        output.rerouteForConfigurationChange()
+        #expect(output.currentOutputDeviceID == 99)
+
+        output.setOutputDevice(uid: nil)
+        #expect(output.currentOutputDeviceUID == nil)
+        #expect(output.currentOutputDeviceID == nil)
+    }
+
+    @Test
+    func speechDevicePlayerFallsBackToSystemDefaultWhenSpeakerDisconnectsBeforeRebuild() {
+        let resolver = FakeDeviceResolver(["usb-speaker": 42])
+        let player = SpeechDevicePlayer(resolveDeviceID: resolver.deviceID(for:))
+        player.setDevice(uid: "usb-speaker")
+        #expect(player.currentOutputDeviceUID == "usb-speaker")
+        #expect(player.currentOutputDeviceID == 42)
+
+        resolver.set(nil, for: "usb-speaker")
+        player.handleConfigurationChange()
+
+        #expect(player.currentOutputDeviceUID == "usb-speaker")
+        #expect(player.currentOutputDeviceID == nil)
+    }
+
+    @Test
+    func speechDevicePlayerPicksUpCurrentDeviceIDWhenSpeakerStaysOrReconnects() {
+        let resolver = FakeDeviceResolver(["usb-speaker": 42])
+        let player = SpeechDevicePlayer(resolveDeviceID: resolver.deviceID(for:))
+        player.setDevice(uid: "usb-speaker")
+        player.handleConfigurationChange()
+        #expect(player.currentOutputDeviceID == 42)
+
+        resolver.set(88, for: "usb-speaker")
+        player.handleConfigurationChange()
+        #expect(player.currentOutputDeviceID == 88)
+
+        player.setDevice(uid: "dock-speaker")
+        #expect(player.currentOutputDeviceUID == "dock-speaker")
+        #expect(player.currentOutputDeviceID == nil)
+
+        resolver.set(101, for: "dock-speaker")
+        player.handleConfigurationChange()
+        #expect(player.currentOutputDeviceID == 101)
+
+        player.setDevice(uid: nil)
+        #expect(player.currentOutputDeviceUID == nil)
+        #expect(player.currentOutputDeviceID == nil)
+    }
+
+    @Test
+    func translatedSpeechOutputUsesSingleUIDSourceAndClearsPendingAudioOnStop() {
+        let resolver = FakeDeviceResolver(["desk-speaker": 55])
+        let output = TranslatedSpeechOutput(resolveDeviceID: resolver.deviceID(for:))
+        output.setOutputDevice(uid: "desk-speaker")
+        #expect(output.currentOutputDeviceUID == "desk-speaker")
+        #expect(output.currentOutputDeviceID == 55)
+
+        resolver.set(nil, for: "desk-speaker")
+        output.setOutputDevice(uid: "desk-speaker")
+        #expect(output.currentOutputDeviceUID == "desk-speaker")
+        #expect(output.currentOutputDeviceID == nil)
+
+        output.stop()
+        #expect(!output.hasPendingAudio)
+    }
+
+    @Test
+    func pendingAudioStateClearsAfterStopAndDiscard() throws {
+        let realtime = OpenAIRealtimeAudioOutput(resolveDeviceID: { _ in nil })
+        realtime.stop()
+        #expect(!realtime.hasPendingAudio)
+
+        let appleVoice = TranslatedSpeechOutput(resolveDeviceID: { _ in nil })
+        appleVoice.stop()
+        #expect(!appleVoice.hasPendingAudio)
+
+        let queue = SpeechPlaybackQueue()
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 24000, channels: 1))
+        let first = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 64))
+        let second = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 64))
+        let completed = LockedCounter()
+        queue.append(first) { completed.increment() }
+        queue.append(second) { completed.increment() }
+        #expect(!queue.isEmpty)
+
+        queue.discard()
+        #expect(queue.isEmpty)
+        #expect(completed.current == 2)
+        #expect(queue.takeBatch() == nil)
     }
 }
