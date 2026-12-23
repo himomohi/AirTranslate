@@ -177,4 +177,41 @@ struct OpenAIHubIntegrationTests {
         #expect(OpenAIRealtimeTranscriber.isTransientConnectionError(URLError(.timedOut)))
         #expect(!OpenAIRealtimeTranscriber.isTransientConnectionError(URLError(.userAuthenticationRequired)))
     }
+
+    @Test
+    func gptTranscribeProtocolBadgeFollowsTurnDetectionMode() {
+        #expect(OpenAIRealtimeTranscriptionModel.gptTranscribe.protocolBadge(turnDetectionMode: .semanticVAD) == "Semantic VAD")
+        #expect(OpenAIRealtimeTranscriptionModel.gptTranscribe.protocolBadge(turnDetectionMode: .serverVAD) == "Server VAD")
+    }
+
+    @Test
+    func transientErrorDuringGracefulStopDoesNotStartReconnect() async throws {
+        let name = "OpenAIHubIntegrationTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let session = TranslationSessionStore(
+            modelAvailabilityProvider: { _, _ in [:] },
+            settingsDefaults: defaults,
+            transcriptsDirectoryURL: directory
+        )
+        session.hasOpenAIAPIKey = true
+        defer {
+            session.isRunning = false
+            session.isStarting = false
+            session.isFinishingOpenAI = false
+            session.isReconnectingOpenAI = false
+            defaults.removePersistentDomain(forName: name)
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        session.useGPTTranscriptionMode(model: .gptLiveTranscribe)
+        let pipeline = session.activateLiveCallbackPipelineForTesting()
+        session.isFinishingOpenAI = true
+        session.liveSpeechTranscriber(pipeline.transcriber, didFail: URLError(.networkConnectionLost))
+        await Task.yield()
+
+        #expect(!session.isReconnectingOpenAI)
+        #expect(!session.statusMessage.contains("Reconnecting"))
+    }
 }

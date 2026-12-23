@@ -124,6 +124,10 @@ enum OpenAIRealtimeTranscriptionModel: String, CaseIterable, Identifiable {
     }
 
     var protocolBadge: String {
+        protocolBadge(turnDetectionMode: .semanticVAD)
+    }
+
+    func protocolBadge(turnDetectionMode: OpenAITurnDetectionMode) -> String {
         switch self {
         case .off, .gptRealtimeWhisper:
             ""
@@ -135,7 +139,7 @@ enum OpenAIRealtimeTranscriptionModel: String, CaseIterable, Identifiable {
                 chineseSimplified: "流式"
             )
         case .gptTranscribe:
-            "Semantic VAD"
+            turnDetectionMode == .serverVAD ? "Server VAD" : "Semantic VAD"
         }
     }
 

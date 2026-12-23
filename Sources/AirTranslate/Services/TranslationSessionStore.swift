@@ -5269,7 +5269,9 @@ final class TranslationSessionStore {
         configuration: StartConfiguration,
         generation: UInt64
     ) -> Bool {
-        guard openAIReconnectAttempt < Self.openAIMaxReconnectAttempts else {
+        guard !isFinishingOpenAI,
+              openAIReconnectAttempt < Self.openAIMaxReconnectAttempts
+        else {
             return false
         }
         openAIReconnectAttempt += 1
@@ -5286,11 +5288,16 @@ final class TranslationSessionStore {
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled,
                   let self,
-                  let service,
-                  service === self.openAITranscriber,
+                  let service
+            else {
+                return
+            }
+            guard service === self.openAITranscriber else { return }
+            guard !self.isFinishingOpenAI,
                   self.pipelineLifecycle.acceptsSample(generation: generation),
                   self.currentStartConfiguration() == configuration
             else {
+                self.isReconnectingOpenAI = false
                 return
             }
             do {
@@ -11903,6 +11910,7 @@ extension TranslationSessionStore: LiveSpeechTranscriberDelegate {
             }
             if isUsingOpenAIRealtime,
                isRunning,
+               !isFinishingOpenAI,
                OpenAIRealtimeTranscriber.isTransientConnectionError(error),
                openAITranscriber.ownsDelegateProxy(transcriber),
                scheduleOpenAIReconnect(

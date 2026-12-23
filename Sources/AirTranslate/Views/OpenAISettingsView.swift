@@ -295,7 +295,9 @@ struct OpenAISettingsView: View {
                         .labelsHidden()
                         .tint(AirTranslateDesign.Palette.accent)
                         .frame(minWidth: 260, maxWidth: 360)
-                        .disabled(isLocked)
+                        .allowsHitTesting(!isLocked)
+                        .accessibilityRespondsToUserInteraction(!isLocked)
+                        .opacity(isLocked ? 0.6 : 1)
                         .accessibilityIdentifier("openAITranscriptionDelayPicker")
                     }
                 } else {
@@ -312,7 +314,9 @@ struct OpenAISettingsView: View {
                         .labelsHidden()
                         .tint(AirTranslateDesign.Palette.accent)
                         .frame(minWidth: 220, maxWidth: 280)
-                        .disabled(isLocked)
+                        .allowsHitTesting(!isLocked)
+                        .accessibilityRespondsToUserInteraction(!isLocked)
+                        .opacity(isLocked ? 0.6 : 1)
                         .accessibilityIdentifier("openAITurnDetectionPicker")
                     }
 
@@ -331,7 +335,9 @@ struct OpenAISettingsView: View {
                             .labelsHidden()
                             .tint(AirTranslateDesign.Palette.accent)
                             .frame(minWidth: 220, maxWidth: 280)
-                            .disabled(isLocked)
+                            .allowsHitTesting(!isLocked)
+                            .accessibilityRespondsToUserInteraction(!isLocked)
+                            .opacity(isLocked ? 0.6 : 1)
                             .accessibilityIdentifier("openAISemanticVADEagernessPicker")
                         }
                     }
@@ -367,7 +373,7 @@ struct OpenAISettingsView: View {
                                 : AirTranslateDesign.Palette.textSecondary
                         )
                 }
-                Text(model.protocolBadge)
+                Text(model.protocolBadge(turnDetectionMode: session.openAIRealtimeOptions.turnDetectionMode))
                     .font(AirTranslateDesign.Typography.meta)
                     .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
             }
@@ -471,7 +477,7 @@ struct OpenAISettingsView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .disabled(isLocked)
-                                .accessibilityLabel("Remove \(keyword)")
+                                .accessibilityLabel(OpenAIUICopy.removeKeyword(keyword))
                             }
                             .padding(.horizontal, 8)
                             .frame(height: 26)
@@ -753,6 +759,14 @@ private enum OpenAIUICopy {
         japanese: "追加",
         chineseSimplified: "添加"
     )
+    static func removeKeyword(_ keyword: String) -> String {
+        AppText.localized(
+            english: "Remove \(keyword)",
+            korean: "\(keyword) 삭제",
+            japanese: "\(keyword)を削除",
+            chineseSimplified: "移除 \(keyword)"
+        )
+    }
     static let keywordSanitizationHelper = AppText.localized(
         english: "Sanitized automatically — angle brackets < > and line breaks are skipped.",
         korean: "자동으로 정리되며 꺾쇠(< >)와 줄바꿈이 포함된 항목은 제외됩니다.",
