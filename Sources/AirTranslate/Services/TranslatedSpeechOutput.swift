@@ -11,19 +11,21 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
         .union(.whitespacesAndNewlines)
 
     private let synthesizer = AVSpeechSynthesizer()
-    private let devicePlayer = SpeechDevicePlayer()
+    private let devicePlayer: SpeechDevicePlayer
     private var outputDeviceUID: String?
-    /// The connected speaker `outputDeviceUID` resolved to last; nil is the system default.
-    private var outputDeviceID: AudioDeviceID?
     /// Utterances rendered with `write` and played on the chosen speaker; their keys
     /// clear once the audio has played, not when the synthesizer finishes rendering.
     private var routedUtterances: [ObjectIdentifier: RoutedUtterance] = [:]
     private var routingGeneration: UInt64 = 0
 
-    override init() {
+    init(resolveDeviceID: @escaping @Sendable (String) -> AudioDeviceID? = SpeechOutputDeviceCatalog.deviceID(forUID:)) {
+        self.devicePlayer = SpeechDevicePlayer(resolveDeviceID: resolveDeviceID)
         super.init()
         synthesizer.delegate = self
     }
+
+    var currentOutputDeviceUID: String? { outputDeviceUID }
+    var currentOutputDeviceID: AudioDeviceID? { devicePlayer.currentOutputDeviceID }
 
     func setVolume(_ volume: Double) {
         devicePlayer.setVolume(Float(min(max(volume, 0), 1)))
@@ -31,8 +33,7 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
 
     func setOutputDevice(uid: String?) {
         outputDeviceUID = uid
-        outputDeviceID = uid.flatMap(SpeechOutputDeviceCatalog.deviceID(forUID:))
-        devicePlayer.setDevice(outputDeviceID)
+        devicePlayer.setDevice(uid: uid)
     }
 
     func speak(_ text: String, language: LanguageOption) {
@@ -41,7 +42,6 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
         let speechKey = normalizedSpeechKey(trimmedText, language: language)
         let utterance = AVSpeechUtterance(string: trimmedText)
         utterance.voice = AVSpeechSynthesisVoice(language: language.id)
-        outputDeviceID = outputDeviceUID.flatMap(SpeechOutputDeviceCatalog.deviceID(forUID:))
         guard !routedUtterances.values.contains(where: { $0.key == speechKey }) else { return }
         if routedUtterances.count > Self.maximumQueuedUtterances {
             synthesizer.stopSpeaking(at: .word)
@@ -104,7 +104,7 @@ final class TranslatedSpeechOutput: NSObject, AVSpeechSynthesizerDelegate, Speec
             return
         }
         routedUtterances[utteranceID]?.schedule()
-        devicePlayer.play(buffer, on: outputDeviceID) { [weak self] in
+        devicePlayer.play(buffer, on: outputDeviceUID) { [weak self] in
             DispatchQueue.main.async {
                 self?.finishPlayingBuffer(of: utteranceID, generation: generation)
             }
@@ -246,34 +246,55 @@ final class SpeechPlaybackQueue: @unchecked Sendable {
 }
 
 /// Plays rendered speech on a Core Audio device (nil follows the system default).
-private final class SpeechDevicePlayer: @unchecked Sendable {
+final class SpeechDevicePlayer: @unchecked Sendable {
+    private let resolveDeviceID: @Sendable (String) -> AudioDeviceID?
     private var engine: AVAudioEngine?
     private let player = AVAudioPlayerNode()
     private var format: AVAudioFormat?
     private var configurationObserver: NSObjectProtocol?
+    private var outputDeviceUID: String?
     private var deviceID: AudioDeviceID?
     private var volume: Float = 1
     private let queue = SpeechPlaybackQueue()
 
+    init(resolveDeviceID: @escaping @Sendable (String) -> AudioDeviceID? = SpeechOutputDeviceCatalog.deviceID(forUID:)) {
+        self.resolveDeviceID = resolveDeviceID
+    }
+
     deinit { resetEngine() }
+
+    var currentOutputDeviceUID: String? { outputDeviceUID }
+    var currentOutputDeviceID: AudioDeviceID? { deviceID }
 
     func setVolume(_ volume: Float) {
         self.volume = volume
         player.volume = volume
     }
 
-    func setDevice(_ id: AudioDeviceID?) {
-        guard id != deviceID else { return }
-        deviceID = id
+    func setDevice(uid: String?) {
+        outputDeviceUID = uid
+        let resolvedID = resolveCurrentDeviceID()
+        guard resolvedID != deviceID else { return }
+        deviceID = resolvedID
         resetEngine()
         schedule()
     }
 
-    func play(_ buffer: AVAudioPCMBuffer, on deviceID: AudioDeviceID?, completion: @escaping @Sendable () -> Void) {
+    func play(_ buffer: AVAudioPCMBuffer, on uid: String?, completion: @escaping @Sendable () -> Void) {
         guard let buffer = Self.floatBuffer(buffer) else { return completion() }
-        setDevice(deviceID)
+        setDevice(uid: uid)
         queue.append(buffer, completion: completion)
         schedule()
+    }
+
+    func handleConfigurationChange() {
+        deviceID = resolveCurrentDeviceID()
+        resetEngine()
+        schedule()
+    }
+
+    private func resolveCurrentDeviceID() -> AudioDeviceID? {
+        outputDeviceUID.flatMap(resolveDeviceID)
     }
 
     private func schedule() {
@@ -331,8 +352,7 @@ private final class SpeechDevicePlayer: @unchecked Sendable {
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
         ) { [weak self, weak engine] _ in
             guard let self, let engine, self.engine === engine else { return }
-            self.resetEngine()
-            self.schedule()
+            self.handleConfigurationChange()
         }
         self.engine = engine
         return engine

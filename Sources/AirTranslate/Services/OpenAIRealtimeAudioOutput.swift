@@ -4,7 +4,9 @@ import Foundation
 
 final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable {
     private let queue = DispatchQueue(label: "AirTranslate.OpenAIRealtimeAudioOutput")
+    private let resolveDeviceID: @Sendable (String) -> AudioDeviceID?
     private var engine = AVAudioEngine()
+    private var outputDeviceUID: String?
     /// The speaker the engine was built for; nil follows the system default output.
     private var outputDeviceID: AudioDeviceID?
     private var configurationObserver: NSObjectProtocol?
@@ -17,7 +19,8 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
     private var scheduledFrames: AVAudioFramePosition = 0
     private let playback = SpeechPlaybackQueue()
 
-    init() {
+    init(resolveDeviceID: @escaping @Sendable (String) -> AudioDeviceID? = SpeechOutputDeviceCatalog.deviceID(forUID:)) {
+        self.resolveDeviceID = resolveDeviceID
         configurationObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange,
             object: nil,
@@ -28,7 +31,7 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
             self?.queue.async { [weak self] in
                 guard let self, isConfigured, ObjectIdentifier(engine) == changedEngine else { return }
                 // The engine stopped itself (the device or its format changed); a fresh
-                // engine for the same route plays the unplayed audio again.
+                // engine for the current resolved route plays the unplayed audio again.
                 rebuildEngine()
             }
         }
@@ -40,13 +43,22 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
         }
     }
 
+    var currentOutputDeviceUID: String? { queue.sync { outputDeviceUID } }
+    var currentOutputDeviceID: AudioDeviceID? { queue.sync { outputDeviceID } }
+
     func setOutputDevice(uid: String?) {
-        let deviceID = uid.flatMap(SpeechOutputDeviceCatalog.deviceID(forUID:))
         queue.async { [weak self] in
-            guard let self, deviceID != outputDeviceID else { return }
+            guard let self else { return }
+            outputDeviceUID = uid
+            let deviceID = resolveCurrentDeviceID()
+            guard deviceID != outputDeviceID else { return }
             outputDeviceID = deviceID
             rebuildEngine()
         }
+    }
+
+    func rerouteForConfigurationChange() {
+        queue.sync { rebuildEngine() }
     }
 
     func setVolume(_ volume: Double) {
@@ -166,10 +178,15 @@ final class OpenAIRealtimeAudioOutput: SpeechOutputRouting, @unchecked Sendable 
         dropScheduledAudio()
     }
 
+    private func resolveCurrentDeviceID() -> AudioDeviceID? {
+        outputDeviceUID.flatMap(resolveDeviceID)
+    }
+
     /// Audio that had not finished playing is scheduled again on the new engine;
     /// a buffer that was partly played replays whole, since chunks are short and
     /// repeating a fraction beats losing speech.
     private func rebuildEngine() {
+        outputDeviceID = resolveCurrentDeviceID()
         let sampleRate = format?.sampleRate
         playback.reroute()
         player.stop()
