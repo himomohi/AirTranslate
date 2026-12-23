@@ -92,4 +92,13 @@ struct OpenAITranslationStreamParserTests {
         let parser = OpenAITranslationStreamParser()
         #expect(parser.finalText == nil)
     }
+
+    @Test
+    func completedResponseJoinsAllNonEmptyOutputTextParts() {
+        var parser = OpenAITranslationStreamParser()
+        _ = parser.consume(
+            line: #"data: {"type":"response.completed","response":{"output":[{"content":[{"text":"First part"},{"text":"   "}]},{"content":[{"text":"Second part"}]}]}}"#
+        )
+        #expect(parser.finalText == "First part\nSecond part")
+    }
 }
