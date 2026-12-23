@@ -1220,6 +1220,10 @@ final class TranslationSessionStore {
                 openAITranslationModel = .off
                 geminiTranslationModel = .off
                 metaTranscriptionModel = .off
+                if !isRestoringSelectedSettings {
+                    selectedModel = .appleSystem
+                    restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+                }
                 isTranscriptLintEnabled = false
             }
             persistSelectedSettings()

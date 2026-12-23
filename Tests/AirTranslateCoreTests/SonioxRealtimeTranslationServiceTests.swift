@@ -509,6 +509,41 @@ struct SonioxRealtimeTranslationServiceTests {
         #expect(sources[0].itemID != sources[1].itemID)
     }
 
+    @Test func receiveLoopUsesSharedTurnItemIDAcrossSourceAndTranslationStreams() async throws {
+        let socket = SonioxSocketStub(finishAutomatically: false)
+        let service = SonioxRealtimeTranslationService(
+            keyProvider: { "test-soniox-key" },
+            connectionFactory: { _ in socket }
+        )
+        defer { service.stop() }
+        let results = SonioxTestResults()
+        service.onSourceTranscript = { await results.addSource($0) }
+        service.onTranslation = { await results.addTranslation($0) }
+
+        try await service.start(sourceLanguage: .english, targetLanguage: .korean, autoDetectLanguage: false)
+        socket.emit([
+            "tokens": [
+                ["text": "Hello", "is_final": true, "translation_status": "original", "language": "en"],
+                ["text": "<end>", "is_final": true, "translation_status": "original"],
+                ["text": "안녕하세요", "is_final": true, "translation_status": "translation", "language": "ko"],
+                ["text": "<end>", "is_final": true, "translation_status": "translation"],
+            ],
+            "finished": false,
+        ])
+        try await waitUntil {
+            let sourceCount = await results.sources.count
+            let translationCount = await results.translations.count
+            return sourceCount == 1 && translationCount == 1
+        }
+        let source = try #require(await results.sources.first)
+        let translation = try #require(await results.translations.first)
+        #expect(source.itemID == translation.itemID)
+        #expect(!source.itemID.contains(":source:"))
+        #expect(!translation.itemID.contains(":translation:"))
+        #expect(source.text == "Hello" && source.isFinal)
+        #expect(translation.text == "안녕하세요" && translation.isFinal)
+    }
+
     @Test func sampleBufferPCMConversionAccepts16kMonoOnly() async throws {
         let socket = SonioxSocketStub()
         let service = SonioxRealtimeTranslationService(

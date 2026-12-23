@@ -435,7 +435,7 @@ final class SonioxRealtimeTranslationService: @unchecked Sendable {
                 for update in updates {
                     guard lock.withLock({ generation == token && phase != .stopped && phase != .failed }) else { return }
                     let namespaced = SonioxTranscriptUpdate(
-                        itemID: "\(token.uuidString):\(update.stream.rawValue):\(update.itemID)",
+                        itemID: "\(token.uuidString):\(update.itemID)",
                         stream: update.stream,
                         text: update.text,
                         isFinal: update.isFinal,

@@ -98,6 +98,24 @@ struct SonioxSessionTests {
         }
     }
 
+    @Test func switchingFromTranscribeOnlyEngineToSonioxRestoresDirectTranslationMode() async throws {
+        try await withSession { session, _, _ in
+            session.hasMistralAPIKey = true
+            session.hasSonioxAPIKey = true
+            session.sourceLanguage = .english
+            session.targetLanguage = .korean
+            session.useMistralMode()
+            #expect(session.isTranscribeOnlyMode)
+            #expect(session.selectedModel == .appleSpeechOnly)
+
+            session.useSonioxMode()
+            #expect(session.isUsingSoniox)
+            #expect(session.selectedModel == .appleSystem)
+            #expect(!session.isTranscribeOnlyMode)
+            #expect(session.isUsingProviderRealtimeTranslation)
+        }
+    }
+
     @Test func saveAndRemoveAPIKeyUpdatesStateViaKeychainStore() async throws {
         let backend = SonioxStubKeychain()
         SonioxAPIKeyStore.resetCacheForTesting(operations: backend.operations())

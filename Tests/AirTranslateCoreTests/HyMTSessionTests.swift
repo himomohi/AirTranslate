@@ -89,6 +89,8 @@ struct HyMTSessionTests {
         defer { legacy.prepareForTermination() }
         #expect(legacy.isUsingHyMT)
         #expect(legacy.selectedHyMTModel == .hyMT2_1_8B)
+        #expect(HyMTTranslationError.modelMissingFor(.hyMT3_7B).errorDescription?.contains("Hy-MT3 7B") == true)
+        #expect(HyMTTranslationError.modelMissing.errorDescription == HyMTCopy.required)
     }
 
     @Test func switchingEveryProviderTurnsHyMTOffAndReenablingClearsOtherProviders() throws {

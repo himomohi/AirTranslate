@@ -300,7 +300,9 @@ actor HyMTTranslationService {
         defer { loadTasks[generation] = nil }
         do {
             guard let url = try await HyMTModelStore.store(for: model).installedModel() else {
-                throw HyMTTranslationError.modelMissing
+                throw model == .hyMT2_1_8B
+                    ? HyMTTranslationError.modelMissing
+                    : HyMTTranslationError.modelMissingFor(model)
             }
             try Task.checkCancellation()
             let loaded = try await Self.loadResources(from: url, localModel: model)
@@ -509,10 +511,11 @@ actor HyMTTranslationService {
 }
 
 enum HyMTTranslationError: LocalizedError {
-    case modelMissing, loadFailed, inputTooLong, inferenceFailed, emptyOutput, outputTooLong, busy
+    case modelMissing, modelMissingFor(HyMTLocalModel), loadFailed, inputTooLong, inferenceFailed, emptyOutput, outputTooLong, busy
     var errorDescription: String? {
         switch self {
         case .modelMissing: HyMTCopy.required
+        case let .modelMissingFor(model): HyMTCopy.required(for: model)
         case .busy: HyMTCopy.copy("The previous translation is finishing. Try again shortly.", "이전 번역이 종료되는 중입니다. 잠시 후 다시 시도해 주세요.", "前の翻訳を終了しています。しばらくしてから再試行してください。", "上一次翻译正在结束。请稍后重试。")
         case .loadFailed: HyMTCopy.copy("Could not load the local Hy-MT model. Free memory or download the model again.", "로컬 Hy-MT 모델을 불러오지 못했습니다. 메모리를 확보하거나 모델을 다시 다운로드해 주세요.", "ローカルHy-MTモデルを読み込めません。メモリを確保するか再ダウンロードしてください。", "无法加载本地 Hy-MT 模型。请释放内存或重新下载模型。")
         case .inputTooLong, .outputTooLong: HyMTCopy.copy("The text exceeds the local model's translation limit. Try a shorter passage.", "로컬 모델의 번역 길이 제한을 넘었습니다. 짧은 문장으로 다시 시도해 주세요.", "翻訳の長さ制限を超えました。短い文章でお試しください。", "文本超出本地模型的翻译长度限制。请尝试较短文本。")
