@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.29.0 - 2026-12-24
+
+Build **1290** adds local **Hy-MT3 1.8B** and **Hy-MT3 7B** GGUF translation models alongside **Hy-MT2 1.8B**, Azure **MAI-Transcribe-2.5**, Alibaba Cloud **Qwen Audio 3.1 Realtime Flash**, and two new realtime cloud providers: **Soniox (`stt-rt-v6`)** (realtime STT + mid-sentence translation) and **Mistral Voxtral (`voxtral-mini-transcribe-realtime-3-1`)** (sub-500 ms realtime STT). Includes Soniox cross-stream turn-ID pairing, transcribe-only-to-Soniox mode reset, and model-specific Hy-MT missing-model error copy.
+
 ## 1.28.1 - 2026-12-23
 
 Build **1281** hardens audio tap lifecycle cleanup (`deinit` teardown and `OSStatus`-guarded route listeners), speaker disconnect fallback via `outputDeviceUID` re-resolution on audio engine configuration changes, atomic visible transcript saving with partial-failure rollback and cancelled-placeholder filtering, and generation-guarded replay cancellation when clearing captions.

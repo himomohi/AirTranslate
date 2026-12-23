@@ -25,12 +25,12 @@ AirTranslate는 Mac에서 재생되는 소리를 캡처해 실시간으로 전�
 
 ## 다운로드
 
-최신 릴리스 **v1.28.1** · [64초 소개 영상 보기 · 영어와 한국어 자막](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+최신 릴리스 **v1.29.0** · [64초 소개 영상 보기 · 영어와 한국어 자막](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [AirTranslate.dmg 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.28.1.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.28.1/AirTranslate-1.28.1.zip)
+- [AirTranslate-1.29.0.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.29.0/AirTranslate-1.29.0.zip)
 - [AirTranslate.dmg.sha256 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.28.1 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.28.1)
+- [AirTranslate 1.29.0 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.29.0)
 - [버전 이력 보기](Release/VERSION-HISTORY.md)
 
 오픈소스 DMG와 ZIP은 ad-hoc 서명 빌드이며 Apple 공증을 받지 않았습니다. 첫 실행이 차단되면 [설치 안내](docs/GETTING-STARTED.md)를 확인하세요. DMG 해시는 다음처럼 확인합니다.
@@ -87,7 +87,7 @@ API 기반 엔진은 **설정 > API 키**에서 키를 설정한 뒤 사용할 �
 
 - ScreenCaptureKit 기반 시스템 오디오 캡처와 내장, Bluetooth, AirPods 마이크 입력.
 - Apple 기본 모드는 Apple Speech와 Apple Translation을 사용합니다. 메인 창에서 **실시간**, **품질 우선**, **빠른 자막**을 선택할 수 있습니다.
-- API 키 없이 번들된 `llama.cpp` 런타임으로 Apple Speech 자막을 기기에서 번역하는 선택형 **Hy-MT2 1.8B** 로컬 번역(설정 > 일반에서 모델 다운로드).
+- API 키 없이 번들된 `llama.cpp` 런타임으로 Apple Speech 자막을 기기에서 번역하는 선택형 **Hy-MT3 1.8B · 7B** 및 **Hy-MT2 1.8B** 로컬 번역(설정 > 일반에서 모델 다운로드).
 - 번역 없이 원문 자막만 보는 전사 전용 모드.
 - 플로팅 자막, 저장된 기록 보관함, 선택형 번역 음성, 원클릭 언어 바꾸기.
 - VoiceOver가 각 자막 카드의 원문과 번역을 읽어 줍니다.
@@ -102,14 +102,16 @@ API 기반 엔진은 **설정 > API 키**에서 키를 설정한 뒤 사용할 �
 | --- | --- | --- |
 | Apple 기본 모드 | 기기에서 전사하고 번역합니다. 기본값은 실시간이며 입력 언어는 직접 지정합니다. | 없음 |
 | Cohere Transcribe 2.0 (로컬) | 실시간 오디오와 로컬 파일을 14개 언어로 전사합니다. 실시간 입력 언어는 자동 감지하거나 직접 지정할 수 있습니다. 빠른 자막 또는 확정 자막만 표시를 선택할 수 있고, 파일 전사의 Clean·Verbatim은 별도로 설정합니다. 실시간 자막은 Apple 온디바이스 번역을 지원합니다. 입력 언어를 지정하고 빠른 자막을 사용하면 **임시 번역**으로 일치한 구절을 먼저 볼 수 있습니다. 기본값은 꺼짐이며 저장과 음성 출력에는 확정 번역만 사용합니다. | 설정 > 일반에서 모델 다운로드 (API 키 불필요). [모델 및 파일 전사 안내](docs/cohere-transcribe-2.md) |
-| Hy-MT2 (로컬) | 번들된 `llama.cpp` 런타임으로 Apple Speech 자막을 기기에서 번역합니다. | 설정 > 일반에서 모델 다운로드 (API 키 불필요) |
+| Hy-MT (로컬) | 번들된 `llama.cpp` 런타임으로 Apple Speech 자막을 기기에서 번역합니다(**Hy-MT3 1.8B / 7B** · **Hy-MT2 1.8B**). | 설정 > 일반에서 모델 다운로드 (API 키 불필요). [로컬 번역 안내](docs/hymt-local-translation.md) |
 | OpenAI 음성 | 하나의 제공자 안에서 번역 또는 원문 전사를 선택합니다. 출력 아이콘으로 `gpt-realtime-translate`·`gpt-live-transcribe`를 전환하고 툴팁에서 모델과 요금을 확인합니다. 알려진 설정 오류는 서버 메시지 원문을 노출하지 않고 해당 설정 항목을 표시합니다. | OpenAI |
 | Gemini Live | Gemini 4 Live Translate 실시간 음성 번역(기본 실시간 화자 음성 복제, 설정에서 프리셋 음성 선택 가능) 또는 자동 음성 언어 감지를 지원하는 원문 전사 모델을 선택합니다. 원문 전사는 `gemini-transcribe-live-1`을 사용하며 사용자가 입력한 Gemini API 키가 필요합니다. | Gemini |
 | Meta Scribe | AirTranslate 번역 전 단계의 화자 라벨 포함 다국어 전사입니다. | Meta |
-| Azure MAI | 5초 REST 구간 MAI-Transcribe-2 또는 중간 자막을 제공하는 MAI-Transcribe-2-Streaming과 Apple 번역. | 리소스 키와 엔드포인트; 스트리밍은 Foundry 배포 이름도 필요 |
+| Azure MAI | 5초 REST 구간 MAI-Transcribe-2 / **MAI-Transcribe-2.5**(Public Preview, 65개 언어) 또는 중간 자막을 제공하는 MAI-Transcribe-2-Streaming과 Apple 번역. | 리소스 키와 엔드포인트; 스트리밍은 Foundry 배포 이름도 필요 |
 | Nari STT | Nari Qwen3-ASR 원문 전사입니다. 마이크나 Mac 오디오를 사용할 수 있습니다. | Nari |
 | Grok STT | 마이크나 Mac 오디오의 Grok Voice Transcribe 2.0 원문 전사입니다. | SpaceXAI (xAI) |
-| Qwen LiveTranslate | Qwen3.8은 전용 실시간 번역 모델입니다. Qwen Audio 3.1 Realtime Plus는 AirTranslate의 번역 지시를 받는 전이중 실시간 음성 대화 모델이며 음성 응답을 제공할 수 있습니다. | Alibaba Cloud 싱가포르 API 키; Qwen3.8은 워크스페이스 ID도 필요 |
+| Qwen LiveTranslate | Qwen3.8은 전용 실시간 번역 모델입니다. Qwen Audio 3.1 Realtime Plus와 **Flash**는 AirTranslate의 번역 지시를 받는 전이중 실시간 음성 대화 모델이며 음성 응답을 제공할 수 있습니다. | Alibaba Cloud 싱가포르 API 키; Qwen3.8은 워크스페이스 ID도 필요 |
+| Soniox | 60개 이상 언어를 지원하는 **`stt-rt-v6`** 실시간 전사 및 문장 중 실시간 단방향 번역. | Soniox |
+| Mistral Voxtral | 500ms 미만의 저지연 **`voxtral-mini-transcribe-realtime-3-1`**(Public Preview, 46개 언어) 실시간 원문 전사와 Apple / Hy-MT 번역 연동. | Mistral AI |
 
 Qwen Audio 3.1 ASR Flash Filetrans는 설정 > 일반에서 공개 HTTPS 오디오 URL을 비동기 전사합니다. QwenCloud가 URL의 오디오를 가져오며, 이 기능은 로컬 오디오 파일을 업로드하지 않습니다.
 
@@ -129,7 +131,7 @@ Nari를 새로 선택하면 크레딧이 필요한 GA Fast 모델을 사용합�
 
 ## Microsoft MAI 오디오
 
-Azure MAI에서 **MAI-Transcribe-2-Streaming**을 선택하면 중간 원문 자막을 표시합니다. API 키 설정에 Microsoft Foundry 리소스 엔드포인트(`https://<resource>.services.ai.azure.com`), 해당 리소스 키와 배포 이름을 입력하세요. 오디오는 3초마다, 일시정지·중지 시 확정하고 확정 텍스트는 Apple로 번역합니다. 기존 5초 구간 MAI-Transcribe-2도 선택할 수 있습니다.
+Azure MAI에서 **MAI-Transcribe-2-Streaming**을 선택하면 중간 원문 자막을 표시합니다. API 키 설정에 Microsoft Foundry 리소스 엔드포인트(`https://<resource>.services.ai.azure.com`), 해당 리소스 키와 배포 이름을 입력하세요. 오디오는 3초마다, 일시정지·중지 시 확정하고 확정 텍스트는 Apple로 번역합니다. 5초 REST 구간 **MAI-Transcribe-2**와 **MAI-Transcribe-2.5**(Public Preview, 65개 언어)도 선택할 수 있습니다.
 
 번역 음성 출력에서 **MAI-Voice-2.1** 또는 **MAI-Voice-2.1-Flash**를 선택하고 **OpenRouter** 키를 저장하세요. 번역 언어와 제공자의 음성 목록에 맞는 음성을 사용합니다. 한국어를 지원하며 일본어는 현재 지원하지 않습니다. 음성 생성에는 번역 텍스트만 전송하며 제공자 사용료는 별도입니다. [설정 안내](docs/microsoft-mai-audio.md).
 
@@ -137,7 +139,7 @@ Azure 캡처를 중지하면 제한 시간 안에서 마지막 확정 번역을 
 
 ## API 키
 
-API 키 화면은 **OpenAI**, **Gemini**, **Meta**, **Azure**, **Nari**, **SpaceXAI (xAI)** · **Alibaba Cloud (Qwen)** · **OpenRouter** · **TypeSafe (Jev)**를 하나의 서비스 목록에서 관리합니다. 각 행은 설정/준비 상태, 서비스 아이콘, 키 발급 콘솔 링크, 그리고 설정된 키가 서비스 권한 검증을 의미하지 않는다는 정보 팝오버를 보여 줍니다.
+API 키 화면은 **OpenAI**, **Gemini**, **Meta**, **Azure**, **Nari**, **SpaceXAI (xAI)** · **Alibaba Cloud (Qwen)** · **Soniox** · **Mistral AI** · **OpenRouter** · **TypeSafe (Jev)**를 하나의 서비스 목록에서 관리합니다. 각 행은 설정/준비 상태, 서비스 아이콘, 키 발급 콘솔 링크, 그리고 설정된 키가 서비스 권한 검증을 의미하지 않는다는 정보 팝오버를 보여 줍니다.
 
 키는 macOS Keychain에 저장됩니다. AirTranslate는 계정 시스템, 개발자 운영 중계 서버, 하드코딩된 제공자 키를 포함하지 않습니다.
 
@@ -148,7 +150,7 @@ Gemini 키는 Gemini Live와 선택형 Gemini 번역 음성 출력에서 함께 
 - Cohere 모델은 요청할 때만 다운로드하며, 오디오와 전사 텍스트는 Mac에서 처리합니다.
 - EmbeddingGemma 2 파일 전사는 요청 시에만 모델을 다운로드하고 음원·전사 결과를 업로드하지 않은 채 기기에서 처리합니다.
 - Apple 기본 모드는 macOS 프레임워크와 Apple 언어 자산을 사용합니다.
-- GPT, Gemini, Meta, Azure, Nari, Grok, Qwen 모드는 선택한 기능에 필요한 오디오나 텍스트만 사용자의 키로 해당 제공자에게 직접 보냅니다. Gemini TTS는 사용자가 Gemini 음성 모델을 선택한 뒤 안정된 번역 텍스트만 전송합니다.
+- GPT, Gemini, Meta, Azure, Nari, Grok, Qwen, Soniox, Mistral 모드는 선택한 기능에 필요한 오디오나 텍스트만 사용자의 키로 해당 제공자에게 직접 보냅니다. Gemini TTS는 사용자가 Gemini 음성 모델을 선택한 뒤 안정된 번역 텍스트만 전송합니다.
 - 저장된 기록은 파일 저장을 켰을 때만 사용자 Mac의 일반 텍스트 파일로 남습니다.
 - 보관함에서 제목을 검색해 기록을 편집하거나 Markdown 또는 일반 텍스트로 내보낼 수 있습니다. 편집 중 다른 앱에서 파일을 변경하면 초안이 유지됩니다. 최신 파일을 불러오려면 편집 내용을 복사한 뒤 기록을 다시 선택하세요.
 - 더 긴 제공자 및 저장 안내는 [Release/PRIVACY-NOTICE.md](Release/PRIVACY-NOTICE.md)를 참고하세요.
@@ -160,12 +162,15 @@ Gemini 키는 Gemini Live와 선택형 Gemini 번역 음성 출력에서 함께 
 - 소스 빌드용 Swift 6.4 이상
 - 시스템 오디오 캡처를 지원하는 Mac
 - Apple Speech와 Apple Translation 프레임워크 사용 가능 환경
-- 선택 사항: OpenAI, Gemini, Meta, Azure Speech, Nari, xAI 또는 Alibaba Cloud 제공자 키
+- 선택 사항: OpenAI, Gemini, Meta, Azure Speech, Nari, xAI, Alibaba Cloud, Soniox 또는 Mistral AI 제공자 키
 
 ## 문서
 
 - [시작 안내](docs/GETTING-STARTED.md)
 - [개발 안내](docs/DEVELOPMENT.md)
+- [Hy-MT 로컬 번역 (Hy-MT3 1.8B / 7B, Hy-MT2 1.8B)](docs/hymt-local-translation.md)
+- [Soniox 실시간 전사 및 번역](docs/soniox-stt-translation.md)
+- [Mistral Voxtral 실시간 전사](docs/mistral-voxtral-stt.md)
 - [Nari STT 참고](docs/nari-stt.md)
 - [EmbeddingGemma 2 방법과 파일 전사](docs/embeddinggemma-transcription.md)
 - [변경 이력](CHANGELOG.md)
@@ -192,4 +197,4 @@ swift test
 
 AirTranslate는 [Apache License 2.0](LICENSE)로 공개됩니다. 저작권 표기는 [NOTICE](NOTICE)에 있습니다.
 
-AirTranslate는 독립 오픈소스 프로젝트이며 Apple, OpenAI, Google, Meta, Microsoft, Nari 또는 SpaceXAI(xAI), Alibaba Cloud와 제휴한 프로젝트가 아닙니다.
+AirTranslate는 독립 오픈소스 프로젝트이며 Apple, OpenAI, Google, Meta, Microsoft, Nari, SpaceXAI(xAI), Alibaba Cloud, Soniox 또는 Mistral AI와 제휴한 프로젝트가 아닙니다.

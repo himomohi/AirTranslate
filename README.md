@@ -29,12 +29,12 @@ AirTranslate captures audio playing on your Mac, transcribes it live, translates
 
 ## Download
 
-Latest release **v1.28.1** · [Watch the 64-second walkthrough with English and Korean captions](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+Latest release **v1.29.0** · [Watch the 64-second walkthrough with English and Korean captions](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [Download AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [Download AirTranslate-1.28.1.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.28.1/AirTranslate-1.28.1.zip)
+- [Download AirTranslate-1.29.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.29.0/AirTranslate-1.29.0.zip)
 - [Download AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.28.1 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.28.1)
+- [AirTranslate 1.29.0 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.29.0)
 - [View release history](Release/VERSION-HISTORY.md)
 
 The open-source DMG and ZIP are ad-hoc signed and not Apple-notarized. If macOS blocks the first launch, follow the [installation guide](docs/GETTING-STARTED.md). Check the DMG hash with:
@@ -99,7 +99,7 @@ API-backed engines become available after you configure their keys in **Settings
 
 - System-audio capture through ScreenCaptureKit, plus built-in, Bluetooth, and AirPods microphone input.
 - Apple Mode uses Apple Speech and Apple Translation. Select **Realtime**, **Quality first** or **Fast Captions** in the main window.
-- Optional local **Hy-MT2 1.8B** translation (`Settings > General` model download) using Apple Speech and the bundled `llama.cpp` runtime with no API key.
+- Optional local **Hy-MT3 1.8B**, **Hy-MT3 7B**, and **Hy-MT2 1.8B** translation (`Settings > General` model download) using Apple Speech and the bundled `llama.cpp` runtime with no API key.
 - Original-only transcription for source captions without translation.
 - Floating captions, saved transcript library, optional translated speech, and one-click language swap.
 - VoiceOver reads the original and translated text on each caption card.
@@ -114,14 +114,16 @@ API-backed engines become available after you configure their keys in **Settings
 | --- | --- | --- |
 | Apple Mode | Local transcription and translation with Realtime selected by default. Choose your source language manually. Automatic source language detection is currently disabled in Apple Mode. | None |
 | Cohere Transcribe 2.0 (Local) | Transcribes live audio and local files in 14 languages. Choose automatic live input detection or set the language manually. Choose Fast Captions or Final Captions Only and set Clean or Verbatim separately for files. Live captions can use Apple on-device translation. With a fixed input language and fast captions, **Translation preview** can translate stable words early. It starts off. Only confirmed translations are saved or spoken. | Download a model in Settings > General (no API key). [Model and file guide](docs/cohere-transcribe-2.md) |
-| Hy-MT2 (Local) | Local on-device translation for Apple Speech captions via the bundled `llama.cpp` runtime. | Opt-in model download in Settings > General (no API key) |
+| Hy-MT (Local) | Local on-device translation for Apple Speech captions via the bundled `llama.cpp` runtime (**Hy-MT3 1.8B / 7B** and **Hy-MT2 1.8B**). | Opt-in model download in Settings > General (no API key). [Local translation guide](docs/hymt-local-translation.md) |
 | OpenAI Audio | Choose translation or source transcription within one provider. The output icons select `gpt-realtime-translate` or `gpt-live-transcribe`; tooltips show the active model and rate. For recognized setup errors, the app can display the affected field without exposing the raw server message. | OpenAI |
 | Gemini Live | Realtime speech translation with Gemini 4 Live Translate (instant voice replication by default or optional preset voice in Settings) or source-only transcription with automatic spoken-language detection. Source-only transcription uses `gemini-transcribe-live-1` and requires a user-provided Gemini API key. | Gemini |
 | Meta Scribe | Speaker-labeled multilingual transcription before AirTranslate translation. | Meta |
-| Azure MAI | MAI-Transcribe-2 via five-second REST chunks, or MAI-Transcribe-2-Streaming with partial captions and Apple translation. | Resource key and endpoint; Foundry deployment name for streaming |
+| Azure MAI | MAI-Transcribe-2 or **MAI-Transcribe-2.5** (Public Preview, 65 languages) via five-second REST chunks, or MAI-Transcribe-2-Streaming with partial captions and Apple translation. | Resource key and endpoint; Foundry deployment name for streaming |
 | Nari STT | Nari Qwen3-ASR source transcription from microphone or Mac audio. | Nari |
 | Grok STT | Grok Voice Transcribe 2.0 source transcription from microphone or Mac audio. | SpaceXAI (xAI) |
-| Qwen LiveTranslate | Qwen3.8 is the dedicated realtime translation model. Qwen Audio 3.1 Realtime Plus is a full-duplex voice-conversation model used with AirTranslate translation instructions and can return speech. | Alibaba Cloud Singapore API key; workspace ID for Qwen3.8 |
+| Qwen LiveTranslate | Qwen3.8 is the dedicated realtime translation model. Qwen Audio 3.1 Realtime Plus and **Flash** are full-duplex voice-conversation models used with AirTranslate translation instructions and can return speech. | Alibaba Cloud Singapore API key; workspace ID for Qwen3.8 |
+| Soniox | Realtime transcription and mid-sentence one-way translation with **`stt-rt-v6`** across 60+ languages. | Soniox |
+| Mistral Voxtral | Sub-500 ms realtime source transcription with **`voxtral-mini-transcribe-realtime-3-1`** (Public Preview, 46 languages), paired with Apple or Hy-MT translation. | Mistral AI |
 
 Qwen Audio 3.1 ASR Flash Filetrans is available in Settings > General for asynchronous transcription from a public HTTPS audio URL. QwenCloud fetches the URL; local audio-file uploads are not supported by this workflow.
 
@@ -141,7 +143,7 @@ Choose from five text styles (Everyday, Cinema, Lecture, High contrast, and Ligh
 
 ## Microsoft MAI audio
 
-Choose **MAI-Transcribe-2-Streaming** under Azure MAI for partial source captions. Configure the Microsoft Foundry resource endpoint (`https://<resource>.services.ai.azure.com`), its key and your deployment name in API Keys. AirTranslate commits audio every three seconds and at pause/stop, then translates finalized text with Apple. The existing five-second MAI-Transcribe-2 option remains available.
+Choose **MAI-Transcribe-2-Streaming** under Azure MAI for partial source captions. Configure the Microsoft Foundry resource endpoint (`https://<resource>.services.ai.azure.com`), its key and your deployment name in API Keys. AirTranslate commits audio every three seconds and at pause/stop, then translates finalized text with Apple. The five-second REST **MAI-Transcribe-2** and **MAI-Transcribe-2.5** (Public Preview, 65 languages) options remain available.
 
 Choose **MAI-Voice-2.1** or **MAI-Voice-2.1-Flash** in translated speech output and save an **OpenRouter** key. Voice selection follows the target language and the published voice catalog. Korean is supported; Japanese currently is not. Only translated text is sent for voice generation. Provider usage is billed separately. [Configuration details](docs/microsoft-mai-audio.md).
 
@@ -149,7 +151,7 @@ Stopping Azure capture waits for the last finalized translations within a bounde
 
 ## API Keys
 
-The API Keys screen manages **OpenAI**, **Gemini**, **Meta**, **Azure**, **Nari**, and **SpaceXAI (xAI)** · **Alibaba Cloud (Qwen)** · **OpenRouter** · **TypeSafe (Jev)** in one provider list. Rows show configured/setup state, provider icons, key console links, and an information popover explaining that configured keys do not prove provider authorization.
+The API Keys screen manages **OpenAI**, **Gemini**, **Meta**, **Azure**, **Nari**, **SpaceXAI (xAI)** · **Alibaba Cloud (Qwen)** · **Soniox** · **Mistral AI** · **OpenRouter** · **TypeSafe (Jev)** in one provider list. Rows show configured/setup state, provider icons, key console links, and an information popover explaining that configured keys do not prove provider authorization.
 
 Keys are stored in macOS Keychain. AirTranslate does not ship with an account system, a developer-operated relay server, or hardcoded provider keys.
 
@@ -160,7 +162,7 @@ The Gemini key is shared by Gemini Live and optional Gemini translated speech ou
 - Apple Mode uses macOS frameworks and locally managed Apple language assets.
 - Cohere downloads model files only on request. Audio and transcript text stay on the Mac.
 - EmbeddingGemma 2 file transcription downloads models only on request and processes audio and transcripts locally without uploading them.
-- GPT, Gemini, Meta, Azure, Nari, Grok, and Qwen modes send only the audio or text needed for the selected feature directly to that provider using your key. Gemini TTS sends stable translated text only after you choose a Gemini speech model.
+- GPT, Gemini, Meta, Azure, Nari, Grok, Qwen, Soniox, and Mistral modes send only the audio or text needed for the selected feature directly to that provider using your key. Gemini TTS sends stable translated text only after you choose a Gemini speech model.
 - Saved transcripts are normal text files on your Mac only when file saving is enabled.
 - Search the library by title to edit a record or export it as Markdown or plain text. If a file changes in another app while you edit, AirTranslate keeps your draft. Copy your edits before reselecting the record to load the updated file.
 - See [Release/PRIVACY-NOTICE.md](Release/PRIVACY-NOTICE.md) for the longer provider and storage guide.
@@ -172,12 +174,15 @@ The Gemini key is shared by Gemini Live and optional Gemini translated speech ou
 - Swift 6.4 or later for source builds
 - A Mac that supports system-audio capture
 - Apple Speech and Apple Translation framework availability
-- Optional provider keys for OpenAI, Gemini, Meta, Azure Speech, Nari, xAI, or Alibaba Cloud
+- Optional provider keys for OpenAI, Gemini, Meta, Azure Speech, Nari, xAI, Alibaba Cloud, Soniox, or Mistral AI
 
 ## Documentation
 
 - [Getting Started](docs/GETTING-STARTED.md)
 - [Development](docs/DEVELOPMENT.md)
+- [Hy-MT local translation (Hy-MT3 1.8B / 7B, Hy-MT2 1.8B)](docs/hymt-local-translation.md)
+- [Soniox realtime STT and translation](docs/soniox-stt-translation.md)
+- [Mistral Voxtral realtime STT](docs/mistral-voxtral-stt.md)
 - [Nari STT notes](docs/nari-stt.md)
 - [EmbeddingGemma 2 method and file transcription](docs/embeddinggemma-transcription.md)
 - [Changelog](CHANGELOG.md)
@@ -204,4 +209,4 @@ Keep user-facing release chronology in [CHANGELOG.md](CHANGELOG.md). README file
 
 AirTranslate is released under the [Apache License 2.0](LICENSE). Copyright attribution is provided in [NOTICE](NOTICE).
 
-AirTranslate is an independent open-source project and is not affiliated with Apple, OpenAI, Google, Meta, Microsoft, Nari, SpaceXAI (xAI), or Alibaba Cloud.
+AirTranslate is an independent open-source project and is not affiliated with Apple, OpenAI, Google, Meta, Microsoft, Nari, SpaceXAI (xAI), Alibaba Cloud, Soniox, or Mistral AI.

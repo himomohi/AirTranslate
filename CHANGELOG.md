@@ -4,6 +4,23 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.29.0 - 2026-12-24
+
+### Added
+
+- Local **Hy-MT3 1.8B** (`tencent/Hy-MT3-1.8B-GGUF`, Q4_K_M, ~1.35 GB, Apache-2.0, 102 languages) and **Hy-MT3 7B** (`tencent/Hy-MT3-7B-GGUF`, Q4_K_M, ~5.15 GB, Apache-2.0, 102 languages, dedicated `<|startoftext|>…<|extra_0|>` prompt template) on the bundled `llama.cpp` b12317 runtime alongside backward-compatible **Hy-MT2 1.8B**, with per-model download verification, disk-space guards, and model switching in Settings and the mode picker.
+- Azure / Microsoft Foundry **MAI-Transcribe-2.5** (Public Preview, 65 languages, Fast REST endpoint) with parameterized `enhancedMode.model` selection and streaming-model rejection on the REST path.
+- Alibaba Cloud Qwen **Qwen Audio 3.1 Realtime Flash** (`qwen-audio-3.1-realtime-flash`) sharing the Qwen 3.1 Realtime WebSocket protocol without requiring a workspace ID.
+- New **Soniox** (`stt-rt-v6`, GA, 60+ languages) provider for realtime transcription and mid-sentence one-way realtime translation using HTTP `Authorization: Bearer` authentication, redirect rejection, empty-text-frame (`""`) EOF draining, control-token stripping (`<end>`, `<fin>`), and independent source/translation ledgers.
+- New **Mistral Voxtral** (`voxtral-mini-transcribe-realtime-3-1`, Public Preview, 46 languages) provider for sub-500 ms realtime transcription using nested `session.update`, HTTP `Authorization: Bearer` authentication, redirect rejection, `input_audio.end` draining, and Apple/Hy-MT translation handoff.
+- Updated four-language documentation, Keychain storage (`AirTranslate.Soniox`, `AirTranslate.Mistral`), readiness checks, API key views, pricing notes (`2026-12-24`), and regression tests.
+
+### Fixed
+
+- Removed the stream prefix from Soniox namespaced `itemID` values so source and translation updates pair onto the same caption line, finalize properly, and evict past the 256-item cap.
+- Restored `selectedModel = .appleSystem` when switching from a transcribe-only engine (Mistral, Grok, Nari, or Apple Speech Only) to Soniox so direct translation is not silently disabled while preserving relaunch restore behavior.
+- Replaced the hardcoded `"Hy-MT2"` missing-model error string in `HyMTTranslationService` with model-specific `HyMTCopy.required(for: model)`.
+
 ## 1.28.1 - 2026-12-23
 
 ### Fixed
