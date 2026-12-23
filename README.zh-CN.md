@@ -25,12 +25,12 @@ AirTranslate 会捕获 Mac 正在播放的音频，实时转写；当你选择�
 
 ## 下载
 
-最新版本 **v1.27.4** · [观看 64 秒介绍视频（英韩双语字幕）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+最新版本 **v1.28.0** · [观看 64 秒介绍视频（英韩双语字幕）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [下载 AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [下载 AirTranslate-1.27.4.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.27.4/AirTranslate-1.27.4.zip)
+- [下载 AirTranslate-1.28.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.28.0/AirTranslate-1.28.0.zip)
 - [下载 AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.27.4 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.4)
+- [AirTranslate 1.28.0 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.28.0)
 - [查看版本历史](Release/VERSION-HISTORY.md)
 
 开源 DMG 和 ZIP 使用 ad-hoc 签名，尚未经过 Apple 公证。若首次启动被阻止，请参阅[安装指南](docs/GETTING-STARTED.md)。可用以下命令检查 DMG 哈希：
@@ -67,6 +67,9 @@ AirTranslate 在一个工作区中保留原文转写和译文，每个图标控�
 | 底部控制台 (`▶`, `🔊 / 🎤`, `💬 / 〰`) | 开始/停止(`⌘↩`)、音频输入(`Mac 音频 / 麦克风`)、输出(`翻译 / 仅转写`) |
 | 引擎中心 (`⊞ · ✓ · 🖥 · ☁️`) | **可用** 筛选会检查模型安装状态、语言支持和提供方配置。可查看状态图标、每分钟费用，或通过 `🔑` 设置密钥。 |
 | 顶栏状态图标 | 查看首次原文和译文的显示时间（含预览）以及首次翻译排队时间。未测量时显示 —。 |
+| 字幕面板 (`↓ · 🗑 · 🔊`) | 保存当前字幕、清空屏幕（保留已保存记录）或重新播放已确认的译文。 |
+| 设置 → 音频 | 可选的**全系统音频捕获（含通话）**（默认关闭）可捕获 FaceTime 与在 Mac 上接听的 iPhone 通话（排除 AirTranslate 自身声音）。 |
+| 设置 → 输出 | 可为翻译语音选择**扬声器**输出设备（断开时自动回退到系统默认）。 |
 | 设置 → 权限 | 在访达中定位正在运行的应用，检查是否收到音频信号。 |
 | 设置 → 记录 | 每页默认显示 12 条发言，也可选择 30 条、60 条或全部。可浏览之前的字幕并跳回最新位置。 |
 | 资料库 | 缩窄独立窗口时，两个编辑区上下排列。启用 **包括正文** 可搜索已保存的原文和译文，在选中的记录内按 ⌘G 可跳至下一处匹配。 |

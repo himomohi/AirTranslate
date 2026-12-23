@@ -29,12 +29,12 @@ AirTranslate captures audio playing on your Mac, transcribes it live, translates
 
 ## Download
 
-Latest release **v1.27.4** · [Watch the 64-second walkthrough with English and Korean captions](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+Latest release **v1.28.0** · [Watch the 64-second walkthrough with English and Korean captions](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [Download AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [Download AirTranslate-1.27.4.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.27.4/AirTranslate-1.27.4.zip)
+- [Download AirTranslate-1.28.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.28.0/AirTranslate-1.28.0.zip)
 - [Download AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.27.4 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.4)
+- [AirTranslate 1.28.0 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.28.0)
 - [View release history](Release/VERSION-HISTORY.md)
 
 The open-source DMG and ZIP are ad-hoc signed and not Apple-notarized. If macOS blocks the first launch, follow the [installation guide](docs/GETTING-STARTED.md). Check the DMG hash with:
@@ -79,6 +79,9 @@ AirTranslate keeps the source transcript and translated text in one workspace, w
 | Bottom console (`▶`, `🔊 / 🎤`, `💬 / 〰`) | Start/stop (`⌘↩`), audio source (`Mac Audio / Microphone`), and output (`Translation / Transcribe Only`) |
 | Engine Hub (`⊞ · ✓ · 🖥 · ☁️`) | **Ready** checks installed models, language support and provider settings. Use the status icon for details or `🔑` to configure a key. Pricing is shown per minute. |
 | Status icon | See time to the first caption and translation, including previews, and the first local queue wait. A dash means no measurement. |
+| Caption board (`↓ · 🗑 · 🔊`) | Save visible captions to transcripts, clear the screen (keeping saved files), or replay finalized translations. |
+| Settings → Audio | Optional **System-Wide Audio Tap (Includes Calls)** (off by default) captures FaceTime and iPhone calls answered on this Mac, excluding AirTranslate’s own sound. |
+| Settings → Output | Choose a **Speaker** output device for translated speech, with automatic fallback when disconnected. |
 | Settings → Permissions | Locate the running app in Finder and check whether audio is arriving. |
 | Settings → Transcript | Show 12 turns per page by default, 30, 60 or all. Browse earlier turns and jump back to live captions. |
 | Library | Resize the window or stack editors by narrowing it. Enable **Include text** to search saved source and translated text, then use ⌘G in the selected record. |

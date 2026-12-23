@@ -4,6 +4,22 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.28.0 - 2026-12-23
+
+### Added
+
+- Opt-in **System-Wide Audio Tap (Includes Calls)** in **Settings > Audio** (off by default) using a Core Audio process tap so FaceTime and iPhone calls answered on the Mac can be captioned while excluding AirTranslate’s own audio. Includes process-list listener `OSStatus` checks with bounded exponential-backoff retry and deterministic regression tests. ([#30](https://github.com/himomohi/AirTranslate/issues/30), [#31](https://github.com/himomohi/AirTranslate/pull/31))
+- **Speaker** output device selection in **Settings > Output**, routing Apple, Gemini TTS, MAI Voice, and OpenAI realtime speech outputs to the chosen speaker with automatic fallback when a device disconnects. ([#25](https://github.com/himomohi/AirTranslate/pull/25), [#32](https://github.com/himomohi/AirTranslate/pull/32))
+- Minimalist icon-first **Save Transcript**, **Clear**, and per-card **Replay** controls on the caption board, localized in English, Korean, Japanese, and Simplified Chinese. Replay waits for pending speech and automatically clears when playback ends. ([#32](https://github.com/himomohi/AirTranslate/pull/32))
+
+### Fixed
+
+- Extracted Gemini TTS WAV audio from Interactions API `steps[].content[]` (retaining `output_audio` as a fallback). ([#32](https://github.com/himomohi/AirTranslate/pull/32))
+- Recovered recent non-current Apple lines left untranslated when the translation queue becomes idle, once per source text. ([#32](https://github.com/himomohi/AirTranslate/pull/32))
+- Bounded Gemini Live long-session caption updates with a 4,000-byte rollover while retaining earlier fragments in completed rows for transcript exports. ([#32](https://github.com/himomohi/AirTranslate/pull/32))
+- Moved the caption board Save/Clear action bar cleanly above the scroll viewport and fade mask so it never overlaps the first caption card’s Replay button.
+- Refreshed `docs/assets/airtranslate-workspace.jpg` and added Before / After comparison card `docs/assets/airtranslate-1.28.0-before-after.png`.
+
 ## 1.27.4 - 2026-12-12
 
 ### Fixed

@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.28.0 - 2026-12-23
+
+Build **1280** adds opt-in **System-Wide Audio Tap (Includes Calls)** for FaceTime and iPhone calls on Mac (#30/#31), **Speaker** output device selection across speech outputs (#25/#32), minimalist **Save**, **Clear**, and **Replay** caption board actions (positioned above the scroll viewport with zero overlap), Gemini TTS `steps[].content[]` WAV extraction, Apple untranslated-line recovery, and bounded Gemini Live long-session caption rollover.
+
 ## 1.27.4 - 2026-12-12
 
 Build **1274** fixes three Apple Mode failures on macOS (speech authorization callback isolation crash, startup audio backpressure overflow, and false language-pack download prompts after releasing speech assets) and makes updates easier with **AirTranslate > Check for Updates…**, 6-hour automatic re-checks on app activation, and live footer status pills.

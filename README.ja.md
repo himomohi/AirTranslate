@@ -25,12 +25,12 @@ AirTranslateはMacで再生中の音声を取り込み、ライブで文字起�
 
 ## ダウンロード
 
-最新リリース **v1.27.4** · [64秒の紹介動画を見る（英語・韓国語字幕付き）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+最新リリース **v1.28.0** · [64秒の紹介動画を見る（英語・韓国語字幕付き）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [AirTranslate.dmgをダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.27.4.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.27.4/AirTranslate-1.27.4.zip)
+- [AirTranslate-1.28.0.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.28.0/AirTranslate-1.28.0.zip)
 - [AirTranslate.dmg.sha256をダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.27.4 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.4)
+- [AirTranslate 1.28.0 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.28.0)
 - [バージョン履歴を見る](Release/VERSION-HISTORY.md)
 
 オープンソースのDMGとZIPはad-hoc署名で、Appleの公証を受けていません。初回起動がブロックされた場合は[インストールガイド](docs/GETTING-STARTED.md)を確認してください。DMGのハッシュは次のように確認できます。
@@ -67,6 +67,9 @@ AirTranslateは原文の文字起こしと翻訳文を1つのワークスペー�
 | 下部コンソール (`▶`, `🔊 / 🎤`, `💬 / 〰`) | 開始/停止(`⌘↩`)、音声入力(`Mac音声 / マイク`)、出力(`翻訳 / 文字起こしのみ`) |
 | Engine Hub (`⊞ · ✓ · 🖥 · ☁️`) | **利用可能** ではモデルのインストール状況、対応言語、プロバイダー設定を確認します。状態アイコンで詳細、下部で分単価を確認し、`🔑` からキーを設定できます。 |
 | 上部の状態アイコン | プレビューを含む最初の原文と翻訳の表示時間、初回の翻訳待ち時間を確認します。未計測の値は — で示します。 |
+| 字幕ボード (`↓ · 🗑 · 🔊`) | 表示中の字幕を保存、画面を消去（保存済み記録は維持）、確定した訳文を再再生。 |
+| 設定 → オーディオ | 任意の**システム全体の音声キャプチャ（通話を含む）**（初期設定オフ）でFaceTimeやMacで応答したiPhone通話も取り込みます（AirTranslate自身の音は除外）。 |
+| 設定 → 出力 | 翻訳音声を再生する**スピーカー**を選択できます（切断時は既定へ自動切り替え）。 |
 | 設定 → 権限 | 実行中のアプリを Finder で表示し、音声が届いているか確認します。 |
 | 設定 → 記録 | 1ページの発話数は標準の12件のほか、30件、60件、すべてから選べます。前の字幕を読んでから最新の字幕に戻れます。 |
 | ライブラリ | 独立したウインドウの幅を狭めると編集欄が縦に並びます。**本文を含む** をオンにして保存済みの原文と訳文を検索し、選択した記録内で ⌘G を押すと次の一致箇所に移ります。 |

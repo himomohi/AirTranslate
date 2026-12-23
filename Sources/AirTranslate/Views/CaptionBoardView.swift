@@ -49,8 +49,48 @@ private struct CaptionTranscriptFeed: View {
         if !session.hasTranscriptContent && !session.isRunning {
             StageEmptyStateView(session: session, description: emptyStateDescription)
         } else {
-            transcriptScrollView
+            VStack(spacing: 0) {
+                if session.canSaveVisibleTranscript {
+                    visibleTranscriptActionsBar
+                }
+                transcriptScrollView
+            }
         }
+    }
+
+    private var visibleTranscriptActionsBar: some View {
+        HStack(spacing: AirTranslateDesign.Spacing.xs) {
+            Spacer()
+            Button {
+                session.saveVisibleTranscript()
+            } label: {
+                Image(systemName: "square.and.arrow.down")
+                    .font(AirTranslateDesign.Typography.meta.weight(.medium))
+                    .frame(width: 24, height: 22)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
+            .help(AppText.saveTranscriptNowHelp)
+            .accessibilityLabel(AppText.saveTranscriptNow)
+
+            if session.canClearVisibleTranscript {
+                Button {
+                    session.clearVisibleTranscript()
+                } label: {
+                    Image(systemName: "trash")
+                        .font(AirTranslateDesign.Typography.meta.weight(.medium))
+                        .frame(width: 24, height: 22)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
+                .help(AppText.clearTranscriptNowHelp)
+                .accessibilityLabel(AppText.clearTranscriptNow)
+            }
+        }
+        .padding(.top, AirTranslateDesign.Spacing.xs)
+        .padding(.bottom, AirTranslateDesign.Spacing.xxs)
     }
 
     private var emptyStateDescription: String {
@@ -215,40 +255,6 @@ private struct CaptionTranscriptFeed: View {
                         }
                     } else {
                         scrollToLatestRevision()
-                    }
-                }
-                .overlay(alignment: .topTrailing) {
-                    if session.canSaveVisibleTranscript {
-                        HStack(spacing: AirTranslateDesign.Spacing.xs) {
-                            Button {
-                                session.saveVisibleTranscript()
-                            } label: {
-                                Image(systemName: "square.and.arrow.down")
-                                    .font(AirTranslateDesign.Typography.meta.weight(.medium))
-                                    .frame(width: 24, height: 22)
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
-                            .help(AppText.saveTranscriptNowHelp)
-                            .accessibilityLabel(AppText.saveTranscriptNow)
-
-                            if session.canClearVisibleTranscript {
-                                Button {
-                                    session.clearVisibleTranscript()
-                                } label: {
-                                    Image(systemName: "trash")
-                                        .font(AirTranslateDesign.Typography.meta.weight(.medium))
-                                        .frame(width: 24, height: 22)
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                                .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
-                                .help(AppText.clearTranscriptNowHelp)
-                                .accessibilityLabel(AppText.clearTranscriptNow)
-                            }
-                        }
-                        .padding(AirTranslateDesign.Spacing.sm)
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {

@@ -25,12 +25,12 @@ AirTranslate는 Mac에서 재생되는 소리를 캡처해 실시간으로 전�
 
 ## 다운로드
 
-최신 릴리스 **v1.27.4** · [64초 소개 영상 보기 · 영어와 한국어 자막](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+최신 릴리스 **v1.28.0** · [64초 소개 영상 보기 · 영어와 한국어 자막](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [AirTranslate.dmg 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.27.4.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.27.4/AirTranslate-1.27.4.zip)
+- [AirTranslate-1.28.0.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.28.0/AirTranslate-1.28.0.zip)
 - [AirTranslate.dmg.sha256 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.27.4 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.27.4)
+- [AirTranslate 1.28.0 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.28.0)
 - [버전 이력 보기](Release/VERSION-HISTORY.md)
 
 오픈소스 DMG와 ZIP은 ad-hoc 서명 빌드이며 Apple 공증을 받지 않았습니다. 첫 실행이 차단되면 [설치 안내](docs/GETTING-STARTED.md)를 확인하세요. DMG 해시는 다음처럼 확인합니다.
@@ -67,6 +67,9 @@ AirTranslate는 원문 기록과 번역문을 한 작업 공간에 유지하며,
 | 하단 콘솔 (`▶`, `🔊 / 🎤`, `💬 / 〰`) | 시작/중지(`⌘↩`), 오디오 입력(`PC 소리 / 마이크`), 출력(`번역 / 전사만`) |
 | Engine Hub (`⊞ · ✓ · 🖥 · ☁️`) | **사용 가능** 필터는 모델 설치, 언어 지원, 제공자 설정을 확인합니다. 상태 아이콘에서 사유와 분당 요금을 확인하고 `🔑`로 키를 설정할 수 있습니다. |
 | 상단 상태 아이콘 | 첫 소리부터 임시 자막을 포함한 첫 원문·번역까지의 시간과 첫 번역 대기 시간을 확인합니다. 측정값이 없으면 — 로 표시합니다. |
+| 자막 보드 (`↓ · 🗑 · 🔊`) | 현재 자막 저장, 화면 지우기(저장된 기록 유지), 확정된 번역 카드 다시 듣기. |
+| 설정 → 오디오 | 선택형 **시스템 전체 오디오 캡처(통화 포함)**(기본 꺼짐)로 FaceTime 및 Mac에서 받은 iPhone 통화까지 캡처합니다(AirTranslate 자체 소리 제외). |
+| 설정 → 출력 | 번역 음성을 재생할 **스피커** 장치를 선택합니다(연결 해제 시 기본 장치로 자동 전환). |
 | 설정 → 권한 | 실행 중인 앱을 Finder에서 찾고 소리가 들어오는지 확인합니다. |
 | 설정 → 기록 | 페이지당 발화 수는 기본 12개이며 30개·60개·전체도 고를 수 있습니다. 이전 자막을 읽다가 최신 자막으로 돌아올 수 있습니다. |
 | 저장소 | 독립 창을 좁히면 두 편집기가 위아래로 배치됩니다. **본문 포함**을 켜서 저장된 원문·번역을 검색하고 선택한 기록에서 ⌘G로 다음 일치 항목을 찾습니다. |
