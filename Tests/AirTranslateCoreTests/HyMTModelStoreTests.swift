@@ -16,6 +16,88 @@ struct HyMTModelStoreTests {
         #expect(request.httpBody == nil)
         #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
         #expect(request.value(forHTTPHeaderField: "Accept-Encoding") == "identity")
+        #expect(HyMTModelStore.shared === HyMTModelStore.store(for: .hyMT2_1_8B))
+    }
+
+    @Test func hyMT3ManifestsDownloadURLsAndDirectoriesMatchPinnedSpecs() throws {
+        let mt3Small = HyMTLocalModel.hyMT3_1_8B
+        #expect(mt3Small.rawValue == "hy-mt3-1.8b")
+        #expect(mt3Small.repository == "tencent/Hy-MT3-1.8B-GGUF")
+        #expect(mt3Small.revision == "02969629feae5b30a9c084179517a5de188f8862")
+        #expect(mt3Small.modelFileName == "Hy-MT3-1.8B-Q4_K_M.gguf")
+        #expect(mt3Small.totalBytes == 1_348_432_160)
+        #expect(mt3Small.sha256 == "bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942")
+        #expect(mt3Small.minimumFreeDiskBytes == 2_800_000_000)
+        #expect(mt3Small.supportedLanguageCount == 102)
+        #expect(mt3Small.promptFormat == .hySentence)
+        #expect(mt3Small.modelDirectory.path.hasSuffix("AirTranslate/Models/HyMT3-1.8B/\(mt3Small.revision)"))
+        let smallRequest = try HyMTModelStore.downloadRequest(model: mt3Small)
+        #expect(smallRequest.url?.absoluteString == "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/02969629feae5b30a9c084179517a5de188f8862/Hy-MT3-1.8B-Q4_K_M.gguf")
+        #expect(smallRequest.value(forHTTPHeaderField: "Authorization") == nil)
+
+        let mt3Large = HyMTLocalModel.hyMT3_7B
+        #expect(mt3Large.rawValue == "hy-mt3-7b")
+        #expect(mt3Large.repository == "tencent/Hy-MT3-7B-GGUF")
+        #expect(mt3Large.revision == "4447cb3fa166b0a9b7219fe942a7fa979ac46423")
+        #expect(mt3Large.modelFileName == "Hy-MT3-7B-Q4_K_M.gguf")
+        #expect(mt3Large.totalBytes == 5_145_531_232)
+        #expect(mt3Large.sha256 == "e08a5098918c6615e1a84fbe714637237bfdc832e17761bdde4bb65878eb17c9")
+        #expect(mt3Large.minimumFreeDiskBytes == 7_000_000_000)
+        #expect(mt3Large.supportedLanguageCount == 102)
+        #expect(mt3Large.promptFormat == .startOfTextExtra0)
+        #expect(mt3Large.modelDirectory.path.hasSuffix("AirTranslate/Models/HyMT3-7B/\(mt3Large.revision)"))
+        let largeRequest = try HyMTModelStore.downloadRequest(model: mt3Large)
+        #expect(largeRequest.url?.absoluteString == "https://huggingface.co/tencent/Hy-MT3-7B-GGUF/resolve/4447cb3fa166b0a9b7219fe942a7fa979ac46423/Hy-MT3-7B-Q4_K_M.gguf")
+        #expect(largeRequest.value(forHTTPHeaderField: "Authorization") == nil)
+
+        #expect(HyMTModelStore.store(for: .hyMT3_1_8B) === HyMTModelStore.store(for: .hyMT3_1_8B))
+        #expect(HyMTModelStore.store(for: .hyMT3_1_8B) !== HyMTModelStore.store(for: .hyMT2_1_8B))
+        #expect(HyMTModelStore.store(for: .hyMT3_7B) !== HyMTModelStore.store(for: .hyMT3_1_8B))
+    }
+
+    @Test func hyMT3DiskSpaceChecksEnforcePerModelMinimumsAndLocalizedErrors() async throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bytes = Data("weights".utf8)
+
+        for model in [HyMTLocalModel.hyMT3_1_8B, .hyMT3_7B] {
+            let client = HyMTFixtureDownloadClient(data: bytes)
+            let store = HyMTModelStore(
+                model: model,
+                directory: root.appendingPathComponent(model.rawValue),
+                manifest: entry(bytes),
+                client: client,
+                availableCapacity: { _ in model.minimumFreeDiskBytes - 1 }
+            )
+            let expectedError = HyMTModelStoreError.insufficientDiskSpaceForModel(model)
+            await #expect(throws: expectedError) { try await store.install() }
+            #expect(await client.requestCount == 0)
+            let description = try #require(expectedError.errorDescription)
+            #expect(description.contains(model.shortTitle))
+            #expect(description.contains(model.minimumFreeDiskLabel))
+            #expect(HyMTModelStoreError.verificationFailed.errorDescription(for: model).contains(model.shortTitle))
+            #expect(HyMTModelStoreError.downloadFailed(500).errorDescription(for: model).contains(model.shortTitle))
+            #expect(HyMTModelStoreError.operationInProgress.errorDescription(for: model).contains(model.shortTitle))
+            #expect(HyMTModelStoreError.invalidManifest.errorDescription(for: model).contains(model.shortTitle))
+        }
+        #expect(HyMTModelStoreError.insufficientDiskSpace.errorDescription?.contains("2.5 GB") == true)
+        #expect(HyMTModelStoreError.insufficientDiskSpace.errorDescription?.contains("Hy-MT2 1.8B") == true)
+    }
+
+    @Test func parameterizedStoreDownloadsUsingSelectedModelRequest() async throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bytes = Data("hy-mt3-weights".utf8)
+        let client = HyMTFixtureDownloadClient(data: bytes)
+        let store = HyMTModelStore(
+            model: .hyMT3_7B,
+            directory: root.appendingPathComponent("model-7b"),
+            manifest: entry(bytes),
+            client: client,
+            availableCapacity: { _ in HyMTLocalModel.hyMT3_7B.minimumFreeDiskBytes }
+        )
+        _ = try await store.install()
+        #expect(await client.lastRequestURL?.absoluteString == "https://huggingface.co/tencent/Hy-MT3-7B-GGUF/resolve/4447cb3fa166b0a9b7219fe942a7fa979ac46423/weights.gguf")
     }
 
     @Test func verifiesStagingAndReusesInstalledWeights() async throws {
@@ -228,6 +310,7 @@ private actor HyMTFixtureDownloadClient: EmbeddingGemmaModelDownloadClient {
     let data: Data
     let waitsForCancellation: Bool
     private(set) var requestCount = 0
+    private(set) var lastRequestURL: URL?
     private var started = false
 
     init(data: Data, waitsForCancellation: Bool = false) {
@@ -238,6 +321,7 @@ private actor HyMTFixtureDownloadClient: EmbeddingGemmaModelDownloadClient {
     func download(_ request: URLRequest, to destination: URL, expectedByteCount: Int64,
                   progress: @escaping @Sendable (Int64) -> Void) async throws {
         requestCount += 1
+        lastRequestURL = request.url
         try data.write(to: destination)
         progress(Int64(data.count))
         started = true

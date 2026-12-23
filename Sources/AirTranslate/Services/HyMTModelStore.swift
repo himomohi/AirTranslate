@@ -2,31 +2,36 @@ import CryptoKit
 import Foundation
 
 actor HyMTModelStore {
-    static let shared = HyMTModelStore()
-    nonisolated static let revision = "a0c709d9fac510f2c807aa3af52872340dc37a4a"
-    nonisolated static let repository = "tencent/Hy-MT2-1.8B-GGUF"
-    nonisolated static let modelFileName = "Hy-MT2-1.8B-Q4_K_M.gguf"
-    nonisolated static let totalBytes: Int64 = 1_133_080_448
-    nonisolated static let minimumFreeDiskBytes: Int64 = 2_500_000_000
-    nonisolated static let manifest = EmbeddingGemmaModelFile(
-        relativePath: modelFileName, byteCount: totalBytes,
-        sha256: "dc5f44fcf1fa496ee7ad725982c0c8c553a4de00259b53af84c4b89fb0c06699"
+    private static let cachedStores: [HyMTLocalModel: HyMTModelStore] = Dictionary(
+        uniqueKeysWithValues: HyMTLocalModel.allCases.map { ($0, HyMTModelStore(model: $0)) }
     )
-    nonisolated static let modelDirectory: URL = {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("AirTranslate/Models/HyMT2", isDirectory: true)
-            .appendingPathComponent(revision, isDirectory: true)
-    }()
 
-    private let directory: URL
-    private let file: EmbeddingGemmaModelFile
+    nonisolated static let shared = store(for: .hyMT2_1_8B)
+    nonisolated static let revision = HyMTLocalModel.hyMT2_1_8B.revision
+    nonisolated static let repository = HyMTLocalModel.hyMT2_1_8B.repository
+    nonisolated static let modelFileName = HyMTLocalModel.hyMT2_1_8B.modelFileName
+    nonisolated static let totalBytes: Int64 = HyMTLocalModel.hyMT2_1_8B.totalBytes
+    nonisolated static let minimumFreeDiskBytes: Int64 = HyMTLocalModel.hyMT2_1_8B.minimumFreeDiskBytes
+    nonisolated static let manifest = HyMTLocalModel.hyMT2_1_8B.manifest
+    nonisolated static let modelDirectory: URL = HyMTLocalModel.hyMT2_1_8B.modelDirectory
+
+    nonisolated static func store(for model: HyMTLocalModel) -> HyMTModelStore {
+        cachedStores[model]!
+    }
+
+    nonisolated let model: HyMTLocalModel
+    nonisolated let directory: URL
+    nonisolated let manifest: EmbeddingGemmaModelFile
+    nonisolated let minimumFreeDiskBytes: Int64
     private let client: any EmbeddingGemmaModelDownloadClient
     private let availableCapacity: @Sendable (URL) throws -> Int64
     private var verifiedFingerprint: FileFingerprint?
 
     init(
-        directory: URL = HyMTModelStore.modelDirectory,
-        manifest: EmbeddingGemmaModelFile = HyMTModelStore.manifest,
+        model: HyMTLocalModel = .hyMT2_1_8B,
+        directory: URL? = nil,
+        manifest: EmbeddingGemmaModelFile? = nil,
+        minimumFreeDiskBytes: Int64? = nil,
         client: any EmbeddingGemmaModelDownloadClient = HyMTModelURLSessionClient(),
         availableCapacity: @escaping @Sendable (URL) throws -> Int64 = { location in
             let values = try location.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
@@ -36,8 +41,10 @@ actor HyMTModelStore {
         }
     ) {
         // Foundation의 표준화는 /private/var를 /var로 바꾸므로 실제 경로를 보존한다.
-        self.directory = directory
-        self.file = manifest
+        self.model = model
+        self.directory = directory ?? model.modelDirectory
+        self.manifest = manifest ?? model.manifest
+        self.minimumFreeDiskBytes = minimumFreeDiskBytes ?? model.minimumFreeDiskBytes
         self.client = client
         self.availableCapacity = availableCapacity
     }
@@ -46,11 +53,11 @@ actor HyMTModelStore {
         do {
             try Task.checkCancellation()
             try validateManifest()
-            let url = try Self.fileURL(for: file.relativePath, inside: directory)
-            let fingerprint = try Self.fingerprint(of: url, expectedSize: file.byteCount)
+            let url = try Self.fileURL(for: manifest.relativePath, inside: directory)
+            let fingerprint = try Self.fingerprint(of: url, expectedSize: manifest.byteCount)
             if verifiedFingerprint != fingerprint {
-                try Self.verify(file, inside: directory)
-                guard try Self.fingerprint(of: url, expectedSize: file.byteCount) == fingerprint else {
+                try Self.verify(manifest, inside: directory)
+                guard try Self.fingerprint(of: url, expectedSize: manifest.byteCount) == fingerprint else {
                     throw HyMTModelStoreError.verificationFailed
                 }
                 verifiedFingerprint = fingerprint
@@ -109,21 +116,23 @@ actor HyMTModelStore {
         let parent = directory.deletingLastPathComponent()
         try manager.createDirectory(at: parent, withIntermediateDirectories: true)
         try Self.rejectSymbolicLinks(in: parent)
-        guard try availableCapacity(parent) >= Self.minimumFreeDiskBytes else {
-            throw HyMTModelStoreError.insufficientDiskSpace
+        guard try availableCapacity(parent) >= minimumFreeDiskBytes else {
+            throw model == .hyMT2_1_8B
+                ? HyMTModelStoreError.insufficientDiskSpace
+                : HyMTModelStoreError.insufficientDiskSpaceForModel(model)
         }
         let staging = parent.appendingPathComponent(".hymt-download-\(UUID().uuidString)", isDirectory: true)
         try manager.createDirectory(at: staging, withIntermediateDirectories: false)
         defer { try? manager.removeItem(at: staging) }
-        let destination = try Self.fileURL(for: file.relativePath, inside: staging)
+        let destination = try Self.fileURL(for: manifest.relativePath, inside: staging)
         try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let expected = file.byteCount
+        let expected = manifest.byteCount
         progress(0)
-        try await client.download(try Self.downloadRequest(for: file.relativePath), to: destination, expectedByteCount: expected) { bytes in
+        try await client.download(try Self.downloadRequest(for: manifest.relativePath, model: model), to: destination, expectedByteCount: expected) { bytes in
             progress(min(0.99, Double(max(0, min(bytes, expected))) / Double(expected)))
         }
         try Task.checkCancellation()
-        try Self.verify(file, inside: staging)
+        try Self.verify(manifest, inside: staging)
         try Task.checkCancellation()
         try Self.rejectSymbolicLinks(in: directory)
 
@@ -138,7 +147,7 @@ actor HyMTModelStore {
             throw error
         }
         if hadPrevious { try? manager.removeItem(at: backup) }
-        let installed = try Self.fileURL(for: file.relativePath, inside: directory)
+        let installed = try Self.fileURL(for: manifest.relativePath, inside: directory)
         verifiedFingerprint = try Self.fingerprint(of: installed, expectedSize: expected)
         progress(1)
         return installed
@@ -146,11 +155,11 @@ actor HyMTModelStore {
 
     private func validateManifest() throws {
         guard directory.isFileURL, !directory.path.isEmpty, directory.path != "/",
-              file.byteCount > 0, file.sha256.count == 64,
-              file.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
+              manifest.byteCount > 0, manifest.sha256.count == 64,
+              manifest.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
             throw HyMTModelStoreError.invalidManifest
         }
-        _ = try Self.fileURL(for: file.relativePath, inside: directory)
+        _ = try Self.fileURL(for: manifest.relativePath, inside: directory)
     }
 
     nonisolated static func fileURL(for path: String, inside root: URL) throws -> URL {
@@ -164,9 +173,10 @@ actor HyMTModelStore {
         return components.reduce(root) { $0.appendingPathComponent(String($1)) }
     }
 
-    nonisolated static func downloadRequest(for path: String = modelFileName) throws -> URLRequest {
-        let base = URL(string: "https://huggingface.co/\(repository)/resolve/\(revision)")!
-        var request = URLRequest(url: try fileURL(for: path, inside: base))
+    nonisolated static func downloadRequest(for path: String? = nil, model: HyMTLocalModel = .hyMT2_1_8B) throws -> URLRequest {
+        let resolvedPath = path ?? model.modelFileName
+        let base = URL(string: "https://huggingface.co/\(model.repository)/resolve/\(model.revision)")!
+        var request = URLRequest(url: try fileURL(for: resolvedPath, inside: base))
         request.httpMethod = "GET"
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -240,19 +250,84 @@ enum HyMTModelStoreError: Error, Equatable, LocalizedError {
     case invalidResponse
     case operationInProgress
     case insufficientDiskSpace
+    case insufficientDiskSpaceForModel(HyMTLocalModel)
 
     var errorDescription: String? {
         switch self {
-        case .invalidManifest, .invalidPath:
-            AppText.localized(english: "The Hy-MT2 model location or file list is invalid.", korean: "Hy-MT2 모델 경로나 파일 정보가 올바르지 않습니다.")
-        case .verificationFailed:
-            AppText.localized(english: "Hy-MT2 model verification failed. Download the model again.", korean: "Hy-MT2 모델 무결성 확인에 실패했습니다. 모델을 다시 다운로드하세요.")
-        case .downloadFailed, .invalidResponse:
-            AppText.localized(english: "The Hy-MT2 model download failed. Check the connection and try again.", korean: "Hy-MT2 모델 다운로드에 실패했습니다. 연결을 확인하고 다시 시도하세요.")
-        case .operationInProgress:
-            AppText.localized(english: "Another Hy-MT2 model operation is running.", korean: "다른 Hy-MT2 모델 작업이 진행 중입니다.")
         case .insufficientDiskSpace:
-            AppText.localized(english: "At least 2.5 GB of free space is required to install Hy-MT2.", korean: "Hy-MT2를 설치하려면 여유 공간이 2.5GB 이상 필요합니다.")
+            errorDescription(for: .hyMT2_1_8B)
+        case .insufficientDiskSpaceForModel(let model):
+            errorDescription(for: model)
+        case .invalidManifest, .invalidPath:
+            AppText.localized(
+                english: "The Hy-MT model location or file list is invalid.",
+                korean: "Hy-MT 모델 경로나 파일 정보가 올바르지 않습니다.",
+                japanese: "Hy-MT モデルの場所またはファイル情報が無効です。",
+                chineseSimplified: "Hy-MT 模型路径或文件信息无效。"
+            )
+        case .verificationFailed:
+            AppText.localized(
+                english: "Hy-MT model verification failed. Download the model again.",
+                korean: "Hy-MT 모델 무결성 확인에 실패했습니다. 모델을 다시 다운로드하세요.",
+                japanese: "Hy-MT モデルの整合性確認に失敗しました。モデルを再ダウンロードしてください。",
+                chineseSimplified: "Hy-MT 模型校验失败。请重新下载模型。"
+            )
+        case .downloadFailed, .invalidResponse:
+            AppText.localized(
+                english: "The Hy-MT model download failed. Check the connection and try again.",
+                korean: "Hy-MT 모델 다운로드에 실패했습니다. 연결을 확인하고 다시 시도하세요.",
+                japanese: "Hy-MT モデルのダウンロードに失敗しました。接続を確認して再試行してください。",
+                chineseSimplified: "Hy-MT 模型下载失败。请检查网络连接并重试。"
+            )
+        case .operationInProgress:
+            AppText.localized(
+                english: "Another Hy-MT model operation is running.",
+                korean: "다른 Hy-MT 모델 작업이 진행 중입니다.",
+                japanese: "別の Hy-MT モデル操作が実行中です。",
+                chineseSimplified: "另一个 Hy-MT 模型操作正在进行中。"
+            )
+        }
+    }
+
+    func errorDescription(for model: HyMTLocalModel) -> String {
+        let name = model.shortTitle
+        let space = model.minimumFreeDiskLabel
+        switch self {
+        case .invalidManifest, .invalidPath:
+            return AppText.localized(
+                english: "The \(name) model location or file list is invalid.",
+                korean: "\(name) 모델 경로나 파일 정보가 올바르지 않습니다.",
+                japanese: "\(name) モデルの場所またはファイル情報が無効です。",
+                chineseSimplified: "\(name) 模型路径或文件信息无效。"
+            )
+        case .verificationFailed:
+            return AppText.localized(
+                english: "\(name) model verification failed. Download the model again.",
+                korean: "\(name) 모델 무결성 확인에 실패했습니다. 모델을 다시 다운로드하세요.",
+                japanese: "\(name) モデルの整合性確認に失敗しました。モデルを再ダウンロードしてください。",
+                chineseSimplified: "\(name) 模型校验失败。请重新下载模型。"
+            )
+        case .downloadFailed, .invalidResponse:
+            return AppText.localized(
+                english: "The \(name) model download failed. Check the connection and try again.",
+                korean: "\(name) 모델 다운로드에 실패했습니다. 연결을 확인하고 다시 시도하세요.",
+                japanese: "\(name) モデルのダウンロードに失敗しました。接続を確認して再試行してください。",
+                chineseSimplified: "\(name) 模型下载失败。请检查网络连接并重试。"
+            )
+        case .operationInProgress:
+            return AppText.localized(
+                english: "Another \(name) model operation is running.",
+                korean: "다른 \(name) 모델 작업이 진행 중입니다.",
+                japanese: "別の \(name) モデル操作が実行中です。",
+                chineseSimplified: "另一个 \(name) 模型操作正在进行中。"
+            )
+        case .insufficientDiskSpace, .insufficientDiskSpaceForModel:
+            return AppText.localized(
+                english: "At least \(space) of free space is required to install \(name).",
+                korean: "\(name) 모델을 설치하려면 여유 공간이 \(space) 이상 필요합니다.",
+                japanese: "\(name) をインストールするには \(space) 以上の空き容量が必要です。",
+                chineseSimplified: "安装 \(name) 至少需要 \(space) 可用磁盘空间。"
+            )
         }
     }
 }
