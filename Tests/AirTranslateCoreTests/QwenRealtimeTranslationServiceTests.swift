@@ -50,7 +50,7 @@ private final class QwenSocketStub: QwenWebSocketConnection, @unchecked Sendable
         switch json["type"] as? String {
         case "session.update" where updateAutomatically:
             let session = json["session"] as! [String: Any]
-            if model == .audio31RealtimePlus {
+            if model.usesRealtimeAudioProtocol {
                 let audio = (session["modalities"] as! [String]).contains("audio")
                 emit(Self.sessionEvent("session.updated", audio: audio, model: model))
             } else {
@@ -109,7 +109,7 @@ private final class QwenSocketStub: QwenWebSocketConnection, @unchecked Sendable
         audio: Bool = false,
         model: QwenTranslationModel = .liveTranslateFlashRealtime
     ) -> [String: Any] {
-        if model == .audio31RealtimePlus {
+        if model.usesRealtimeAudioProtocol {
             return ["type": type, "session": [
                 "model": model.rawValue,
                 "modalities": audio ? ["text", "audio"] : ["text"],
@@ -231,6 +231,65 @@ struct QwenRealtimeTranslationServiceTests {
 
         let response = try QwenServerEvent.parse(Data(#"{"type":"response.done","response":{"status":"completed"}}"#.utf8), model: .audio31RealtimePlus)
         guard case .responseFinished = response else { Issue.record("response.done required"); return }
+    }
+
+    @Test func audio31FlashSharesVerifiedRealtimeProtocolWithoutWorkspaceID() throws {
+        let request = try QwenRealtimeTranslationService.request(
+            key: "test-only", workspaceID: "", model: .audio31RealtimeFlash
+        )
+        let url = try #require(request.url)
+        #expect(url.scheme == "wss")
+        #expect(url.host == "maas.qwencloudapi.com")
+        #expect(url.path == "/api-ws/v1/realtime")
+        #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems == [
+            .init(name: "model", value: "qwen-audio-3.1-realtime-flash")
+        ])
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-only")
+        #expect(request.value(forHTTPHeaderField: "X-DashScope-WorkSpace") == nil)
+
+        let text = try QwenRealtimeTranslationService.configuration(
+            language: "ja", audioOutputEnabled: true, model: .audio31RealtimeFlash
+        )
+        let root = try #require(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        let session = try #require(root["session"] as? [String: Any])
+        #expect(session["modalities"] as? [String] == ["text", "audio"])
+        #expect(session["voice"] as? String == "longanqian_v3.1")
+        #expect(session["input_audio_format"] as? String == "pcm")
+        #expect(session["output_audio_format"] as? String == "pcm")
+        #expect((session["turn_detection"] as? [String: Any])?["type"] as? String == "server_vad")
+        #expect((session["instructions"] as? String)?.contains("Japanese") == true)
+
+        let updated = try QwenServerEvent.parse(
+            JSONSerialization.data(withJSONObject: QwenSocketStub.sessionEvent("session.updated", audio: true, model: .audio31RealtimeFlash)),
+            model: .audio31RealtimeFlash
+        )
+        guard case .updated(nil, ["text", "audio"]) = updated else {
+            Issue.record("Qwen Audio Flash session.updated required")
+            return
+        }
+    }
+
+    @Test func audio31FlashFinishDrainsVADAndWaitsForResponseDone() async throws {
+        let socket = QwenSocketStub(model: .audio31RealtimeFlash)
+        let service = QwenRealtimeTranslationService(
+            keyProvider: { "test-only" }, connectionFactory: { _ in socket },
+            setupTimeout: .seconds(2), finishTimeout: .seconds(4)
+        )
+        defer { service.stop() }
+        try await service.start(
+            workspaceID: "", targetLanguage: .korean, audioOutputEnabled: false,
+            model: .audio31RealtimeFlash
+        )
+        service.append(try makeSample(frames: 1_600))
+        let finishing = Task { try await service.finish() }
+        try await waitUntil { socket.messageTypes.filter { $0 == "input_audio_buffer.append" }.count == 11 }
+        #expect(!socket.messageTypes.contains("session.finish"))
+        socket.emit(["type": "response.created", "response": ["status": "in_progress"]])
+        socket.emit(["type": "conversation.item.input_audio_transcription.completed", "item_id": "source", "transcript": "Hello."])
+        socket.emit(["type": "response.text.done", "item_id": "translated", "text": "안녕하세요."])
+        socket.emit(["type": "response.done", "response": ["status": "completed"]])
+        try await finishing.value
+        #expect(socket.isClosed)
     }
 
     @Test func audio31FinishDrainsVADAndWaitsForResponseDone() async throws {

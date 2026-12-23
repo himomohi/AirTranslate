@@ -1,12 +1,18 @@
 # Microsoft MAI 오디오 설정
 
-AirTranslate는 MAI-Transcribe-2-Streaming 전사와 MAI-Voice-2.1·MAI-Voice-2.1-Flash 번역 음성을 선택형 모델로 제공합니다.
+AirTranslate는 MAI-Transcribe-2·MAI-Transcribe-2.5(Public Preview) 빠른 전사(REST)와 MAI-Transcribe-2-Streaming 스트리밍 전사, MAI-Voice-2.1·MAI-Voice-2.1-Flash 번역 음성을 선택형 모델로 제공합니다.
 
 | 모델 | 선택 위치 | 필요한 설정 |
 | --- | --- | --- |
+| MAI-Transcribe-2 | 메인 모델 선택 또는 설정 > 일반 > Azure MAI | Azure Speech 리소스 엔드포인트·키 |
+| MAI-Transcribe-2.5 (Public Preview) | 메인 모델 선택 또는 설정 > 일반 > Azure MAI | Azure Speech 리소스 엔드포인트·키 |
 | MAI-Transcribe-2-Streaming | 메인 모델 선택 또는 설정 > 일반 > Azure MAI | Microsoft Foundry 리소스 엔드포인트·키·배포 이름 |
 | MAI-Voice-2.1 | 번역 음성 모델 | OpenRouter API 키 |
 | MAI-Voice-2.1-Flash | 번역 음성 모델 | OpenRouter API 키 |
+
+## 빠른 전사 (REST)
+
+`MAI-Transcribe-2`와 `MAI-Transcribe-2.5`(Public Preview, 한국어·영어·일본어·중국어 포함 65개 언어)는 동일한 Azure Speech 빠른 전사 엔드포인트(`POST https://<resource>.cognitiveservices.azure.com/speechtotext/transcriptions:transcribe?api-version=2025-10-15`)와 인증(`Ocp-Apim-Subscription-Key`)을 사용합니다. 요청의 `definition.enhancedMode.model` 필드로 선택한 모델을 전달합니다. 스트리밍 모델은 REST 경로로 전달하지 않도록 차단합니다.
 
 ## 스트리밍 전사
 

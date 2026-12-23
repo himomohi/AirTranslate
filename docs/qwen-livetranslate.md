@@ -17,9 +17,10 @@ Choose **Qwen LiveTranslate** in the main mode picker. In Settings → General, 
 | Model | Behavior |
 | --- | --- |
 | `qwen3.8-livetranslate-flash-realtime` | Existing default. Uses the LiveTranslate realtime API and its session-finish/finished lifecycle. |
-| `qwen-audio-3.1-realtime-plus` | New alternate. Uses the Qwen Audio Realtime WebSocket protocol, server VAD, and waits for each response to finish before closing. |
+| `qwen-audio-3.1-realtime-plus` | Alternate. Uses the Qwen Audio Realtime WebSocket protocol, server VAD, and waits for each response to finish before closing. |
+| `qwen-audio-3.1-realtime-flash` | Lower-cost alternate. Uses the exact same Qwen Audio Realtime WebSocket protocol, Singapore endpoint, voice (`longanqian_v3.1`), `server_vad` lifecycle, and language set as Realtime Plus. |
 
-Both options send selected audio directly to Alibaba Cloud Singapore and return original captions and translated text. Qwen3.8 uses its Singapore workspace ID; Realtime Plus authenticates with the API key over the Qwen Audio WebSocket API. Translation is requested through the session instructions. The app retains its existing optional speech-output preference, initially off. Apple translation language assets are not required.
+All three options send selected audio directly to Alibaba Cloud Singapore and return original captions and translated text. Qwen3.8 uses its Singapore workspace ID; Realtime Plus and Realtime Flash authenticate with the API key over the Qwen Audio WebSocket API (`maas.qwencloudapi.com`, documented as equivalent to `ap-southeast-1.maas.qwencloudapi.com`). Translation is requested through the session instructions. The app retains its existing optional speech-output preference, initially off. Apple translation language assets are not required.
 
 The 3.1 model uses the Qwen Audio WebSocket endpoint and event contract, not the LiveTranslate endpoint or `session.finish` event. During stop, AirTranslate sends a short silent audio tail to let server VAD close the final turn, then drains the final response. The two protocol paths remain separate.
 
@@ -50,6 +51,9 @@ Automated tests use fake WebSocket and HTTP clients. They cover model selection 
 
 - [Qwen Audio 3.1 Realtime Plus](https://www.qwencloud.com/models/qwen-audio-3.1-realtime-plus)
 - [Qwen Audio 3.1 ASR Flash Filetrans](https://www.qwencloud.com/models/qwen-audio-3.1-asr-flash-filetrans)
+- [Qwen Audio WebSocket access](https://docs.qwencloud.com/api-reference/qwen-audio-realtime/websocket-access)
+- [QwenCloud regions and endpoints](https://docs.qwencloud.com/developer-guides/getting-started/regions)
+- [Qwen Audio realtime user guide](https://docs.qwencloud.com/developer-guides/speech/qwen-audio-realtime)
 - [Qwen Audio realtime client events](https://docs.qwencloud.com/api-reference/qwen-audio-realtime/client-events)
 - [Qwen Audio realtime server events](https://docs.qwencloud.com/api-reference/qwen-audio-realtime/server-events)
 - [Qwen Audio asynchronous file transcription API](https://docs.qwencloud.com/developer-guides/speech/asr)

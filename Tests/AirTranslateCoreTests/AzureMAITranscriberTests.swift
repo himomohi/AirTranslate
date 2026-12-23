@@ -3,10 +3,35 @@ import Foundation
 import Testing
 @testable import AirTranslate
 
+private final class AzureCapturedBody: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data: Data?
+    func get() -> Data? { lock.withLock { data } }
+    func set(_ value: Data?) { lock.withLock { data = value } }
+}
+
 private final class AzureStub: URLProtocol, @unchecked Sendable {
+    private static let captured = AzureCapturedBody()
+    static var capturedBody: Data? { captured.get() }
+    static func resetCapturedBody() { captured.set(nil) }
+
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
+        var body = request.httpBody
+        if body == nil, let stream = request.httpBodyStream {
+            stream.open()
+            defer { stream.close() }
+            var buffer = Data()
+            var chunk = [UInt8](repeating: 0, count: 4096)
+            while stream.hasBytesAvailable {
+                let count = stream.read(&chunk, maxLength: chunk.count)
+                guard count > 0 else { break }
+                buffer.append(chunk, count: count)
+            }
+            body = buffer
+        }
+        Self.captured.set(body)
         let response = HTTPURLResponse(url: request.url!, statusCode: request.value(forHTTPHeaderField: "Ocp-Apim-Subscription-Key") == "test-rejected" ? 401 : 200, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(#"{"combinedPhrases":[{"text":"안녕하세요"}]}"#.utf8))
@@ -43,6 +68,71 @@ struct AzureMAITranscriberTests {
         #expect(wav.count == 46)
         #expect(Array(wav[24..<28]) == [0x80, 0x3e, 0, 0])
         #expect(Array(wav.suffix(2)) == [1, 2])
+    }
+
+    @Test func restContractSupportsTranscribe2And25AndRejectsStreaming() throws {
+        let defaultRequest = try AzureMAITranscriber.request(
+            endpoint: "https://example.cognitiveservices.azure.com",
+            key: "test-only",
+            pcm: Data([0, 0]),
+            language: "en"
+        )
+        let defaultBody = String(decoding: try #require(defaultRequest.httpBody), as: UTF8.self)
+        #expect(defaultBody.contains(#""enhancedMode":{"enabled":true,"model":"MAI-Transcribe-2"}"#))
+
+        let v25Request = try AzureMAITranscriber.request(
+            endpoint: "https://example.cognitiveservices.azure.com",
+            key: "test-only",
+            pcm: Data([0, 0]),
+            language: "ja",
+            model: .transcribe2_5
+        )
+        let v25Body = String(decoding: try #require(v25Request.httpBody), as: UTF8.self)
+        #expect(v25Body.contains(#""enhancedMode":{"enabled":true,"model":"MAI-Transcribe-2.5"}"#))
+        #expect(v25Body.contains(#""locales":["ja"]"#))
+        #expect(!AzureTranscriptionModel.transcribe2_5.isStreaming)
+        #expect(AzureTranscriptionModel.transcribe2Streaming.isStreaming)
+
+        #expect(throws: AzureMAIError.self) {
+            try AzureMAITranscriber.request(
+                endpoint: "https://example.cognitiveservices.azure.com",
+                key: "test-only",
+                pcm: Data([0, 0]),
+                language: "ko",
+                model: .transcribe2Streaming
+            )
+        }
+        let service = AzureMAITranscriber()
+        #expect(throws: AzureMAIError.self) {
+            try service.start(
+                endpoint: "https://example.cognitiveservices.azure.com",
+                key: "test-only",
+                language: "ko",
+                model: .transcribe2Streaming
+            ) { _ in }
+        }
+    }
+
+    @Test func startPassesSelectedTranscribe25ModelToRestRequest() async throws {
+        AzureStub.resetCapturedBody()
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [AzureStub.self]
+        let service = AzureMAITranscriber(configuration: configuration)
+        let results = AzureResults()
+        try service.start(
+            endpoint: "https://example.cognitiveservices.azure.com",
+            key: "test-only",
+            language: "zh",
+            model: .transcribe2_5
+        ) {
+            await results.add($0)
+        }
+        service.append(try makeSample())
+        await service.finish()
+        let body = String(decoding: try #require(AzureStub.capturedBody), as: UTF8.self)
+        #expect(body.contains(#""enhancedMode":{"enabled":true,"model":"MAI-Transcribe-2.5"}"#))
+        #expect(await results.texts == ["안녕하세요"])
+        service.stop()
     }
 
     @Test(arguments: ["http://example.cognitiveservices.azure.com", "https://evil.example", "https://example.cognitiveservices.azure.com.evil.example", "https://user:password@example.cognitiveservices.azure.com", "https://example.cognitiveservices.azure.com?key=value", "https://example.cognitiveservices.azure.com/path", "https://127.0.0.1"])

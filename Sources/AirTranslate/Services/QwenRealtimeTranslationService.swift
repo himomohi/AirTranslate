@@ -200,8 +200,8 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
                 }
                 pcmBuffer.removeAll(keepingCapacity: false)
                 pcmBufferReadOffset = 0
-                if activeModel == .audio31RealtimePlus {
-                    // Plus uses server VAD; one second of silence closes the final speech turn.
+                if activeModel.usesRealtimeAudioProtocol {
+                    // Qwen Audio 3.1 uses server VAD; one second of silence closes the final speech turn.
                     for _ in 0..<10 {
                         enqueueLocked(.audio(Data(repeating: 0, count: Self.chunkBytes)), generation: generation)
                     }
@@ -231,7 +231,7 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
                     nextWakeDeadline: {
                         guard finishing,
                               self.generation == token,
-                              self.activeModel == .audio31RealtimePlus,
+                              self.activeModel.usesRealtimeAudioProtocol,
                               self.finishAudioSent,
                               !self.responseStartedDuringDrain,
                               let sentAt = self.finishAudioSentAt else {
@@ -244,7 +244,7 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
                         if let terminalError { throw terminalError }
                         if !finishing { return phase == .streaming }
                         guard deliveriesInFlight == 0 else { return false }
-                        guard activeModel == .audio31RealtimePlus else { return finishAcknowledged }
+                        guard activeModel.usesRealtimeAudioProtocol else { return finishAcknowledged }
                         guard finishAudioSent, let finishAudioSentAt else { return false }
                         if responseStartedDuringDrain { return finishAcknowledged }
                         return ContinuousClock.now >= finishAudioSentAt.advanced(by: idleDrainGrace)
@@ -304,7 +304,7 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
                     guard self.generation == token, self.phase != .stopped, self.phase != .failed else { return (nil, []) }
                     guard self.outboundHead < self.outbound.count else {
                         var drainedWaiters: [CheckedContinuation<Void, Error>] = []
-                        if self.phase == .draining, self.activeModel == .audio31RealtimePlus {
+                        if self.phase == .draining, self.activeModel.usesRealtimeAudioProtocol {
                             self.finishAudioSent = true
                             self.finishAudioSentAt = .now
                             drainedWaiters = self.stateWaiters.takeAllLocked()
@@ -474,7 +474,7 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
         }
         var components = URLComponents()
         components.scheme = "wss"
-        components.host = model == .audio31RealtimePlus
+        components.host = model.usesRealtimeAudioProtocol
             ? "maas.qwencloudapi.com"
             : "\(workspace).ap-southeast-1.maas.aliyuncs.com"
         components.path = "/api-ws/v1/realtime"
@@ -506,7 +506,7 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
                 "output_modalities": audioOutputEnabled ? ["text", "audio"] : ["text"],
                 "translation": ["language": language]
             ]
-        case .audio31RealtimePlus:
+        case .audio31RealtimePlus, .audio31RealtimeFlash:
             session = [
                 "modalities": audioOutputEnabled ? ["text", "audio"] : ["text"],
                 "input_audio_format": "pcm",
@@ -600,7 +600,7 @@ enum QwenServerEvent: Sendable {
                 throw QwenTranslationError.invalidResponse
             }
             if type == "session.created" { return .created }
-            if model == .audio31RealtimePlus {
+            if model.usesRealtimeAudioProtocol {
                 guard let modalities = session["modalities"] as? [String],
                       session["input_audio_format"] as? String == "pcm",
                       session["output_audio_format"] as? String == "pcm",
@@ -622,7 +622,7 @@ enum QwenServerEvent: Sendable {
             }
             return .updated(language, modalities)
         case "conversation.item.input_audio_transcription.delta":
-            if model == .audio31RealtimePlus {
+            if model.usesRealtimeAudioProtocol {
                 let stableText = json["text"] as? String ?? ""
                 let provisionalText = json["stash"] as? String ?? ""
                 return try .source(itemID(), stableText + provisionalText, false)
@@ -638,12 +638,12 @@ enum QwenServerEvent: Sendable {
             }
             return .audio(audio)
         case "session.finished": return .finished
-        case "response.created": return model == .audio31RealtimePlus ? .responseStarted : .ignored
+        case "response.created": return model.usesRealtimeAudioProtocol ? .responseStarted : .ignored
         case "response.done":
             guard let response = json["response"] as? [String: Any], let status = response["status"] as? String else {
                 throw QwenTranslationError.invalidResponse
             }
-            if model == .audio31RealtimePlus {
+            if model.usesRealtimeAudioProtocol {
                 switch status {
                 case "completed", "cancelled": return .responseFinished
                 case "failed": return .failure
