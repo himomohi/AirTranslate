@@ -129,6 +129,25 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
         var createTap: @Sendable (_ description: CATapDescription, _ tapID: inout AudioObjectID) -> OSStatus = {
             AudioHardwareCreateProcessTap($0, &$1)
         }
+        var addRouteListener: @Sendable (
+            _ selector: AudioObjectPropertySelector,
+            _ queue: DispatchQueue,
+            _ onChange: @escaping @Sendable () -> Void
+        ) -> (status: OSStatus, cancel: (@Sendable () -> Void)?) = { selector, queue, onChange in
+            let listener: AudioObjectPropertyListenerBlock = { _, _ in onChange() }
+            var address = ProcessTapAudioCapture.address(selector)
+            let status = AudioObjectAddPropertyListenerBlock(
+                AudioObjectID(kAudioObjectSystemObject), &address, queue, listener
+            )
+            guard status == noErr else { return (status, nil) }
+            nonisolated(unsafe) let registered = listener
+            return (noErr, {
+                var removeAddress = ProcessTapAudioCapture.address(selector)
+                AudioObjectRemovePropertyListenerBlock(
+                    AudioObjectID(kAudioObjectSystemObject), &removeAddress, queue, registered
+                )
+            })
+        }
         var addProcessListListener: @Sendable (
             _ queue: DispatchQueue,
             _ onChange: @escaping @Sendable () -> Void
@@ -178,7 +197,7 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
     private var pending: [Float] = []
     private var timelineStart: Double?
     private var emittedFrames = 0
-    private var routeListener: AudioObjectPropertyListenerBlock?
+    private var routeListeners: [@Sendable () -> Void] = []
     private var processListListener: (@Sendable () -> Void)?
     private var pendingProcessListRetry: DispatchWorkItem?
     private var processListRetryCount = 0
@@ -209,6 +228,15 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
         self.coreAudio = coreAudio
         self.processListRetryDelay = max(0, processListRetryDelay)
         self.maxProcessListRetries = max(0, maxProcessListRetries)
+    }
+
+    deinit {
+        isRunning = false
+        pendingRebuild?.cancel()
+        pendingRebuild = nil
+        stopObservingRoute()
+        stopObservingProcessList()
+        tearDown()
     }
 
     /// Without this app's own process the tap stays off and ScreenCaptureKit carries on; it is built once the process shows up.
@@ -330,21 +358,22 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
 
     /// Answering a call on AirPods switches them to call mode, and the tap has to follow.
     private func observeRoute() {
-        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.scheduleRebuild() }
-        routeListener = listener
+        guard routeListeners.isEmpty else { return }
         for selector in Self.routeSelectors {
-            var address = Self.address(selector)
-            AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, listener)
+            let (status, cancel) = coreAudio.addRouteListener(selector, queue) { [weak self] in
+                self?.scheduleRebuild()
+            }
+            guard status == noErr, let cancel else { continue }
+            routeListeners.append(cancel)
         }
     }
 
     private func stopObservingRoute() {
-        guard let routeListener else { return }
-        for selector in Self.routeSelectors {
-            var address = Self.address(selector)
-            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, queue, routeListener)
+        let listeners = routeListeners
+        routeListeners.removeAll(keepingCapacity: false)
+        for cancel in listeners {
+            cancel()
         }
-        self.routeListener = nil
     }
 
     // MARK: - Own process

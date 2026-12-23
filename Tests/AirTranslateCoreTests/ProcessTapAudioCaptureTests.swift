@@ -229,6 +229,96 @@ struct ProcessTapAudioCaptureTests {
         #expect(throws: ProcessTapAudioCapture.TapError.self) { try tap.start() }
         #expect(coreAudio.exclusions == [[161]])
     }
+
+    @Test
+    func partialRouteListenerFailureOnlyUnregistersSucceededSelectors() throws {
+        let coreAudio = FakeCoreAudio()
+        coreAudio.routeListenerStatuses = [
+            kAudioHardwarePropertyDefaultOutputDevice: noErr,
+            kAudioHardwarePropertyDefaultSystemOutputDevice: kAudioHardwareUnspecifiedError
+        ]
+        let tap = try #require(coreAudio.makeTap())
+
+        try tap.start()
+        #expect(coreAudio.routeListenerRegistrationAttempts == [
+            kAudioHardwarePropertyDefaultOutputDevice,
+            kAudioHardwarePropertyDefaultSystemOutputDevice
+        ])
+        #expect(coreAudio.activeRouteSelectors == [kAudioHardwarePropertyDefaultOutputDevice])
+
+        tap.stop()
+        tap.stop()
+        #expect(coreAudio.activeRouteSelectors.isEmpty)
+        #expect(coreAudio.removedRouteSelectors == [kAudioHardwarePropertyDefaultOutputDevice])
+    }
+
+    @Test
+    func fullRouteListenerFailureUnregistersNothing() throws {
+        let coreAudio = FakeCoreAudio()
+        coreAudio.routeListenerStatuses = [
+            kAudioHardwarePropertyDefaultOutputDevice: kAudioHardwareUnspecifiedError,
+            kAudioHardwarePropertyDefaultSystemOutputDevice: kAudioHardwareUnspecifiedError
+        ]
+        let tap = try #require(coreAudio.makeTap())
+
+        try tap.start()
+        #expect(coreAudio.routeListenerRegistrationAttempts == [
+            kAudioHardwarePropertyDefaultOutputDevice,
+            kAudioHardwarePropertyDefaultSystemOutputDevice
+        ])
+        #expect(coreAudio.activeRouteSelectors.isEmpty)
+
+        tap.stop()
+        #expect(coreAudio.removedRouteSelectors.isEmpty)
+    }
+
+    @Test
+    func deinitWithoutStopCleansUpRouteAndProcessListListeners() throws {
+        let coreAudio = FakeCoreAudio()
+        weak var weakTap: ProcessTapAudioCapture?
+
+        try {
+            let tap = try #require(coreAudio.makeTap())
+            weakTap = tap
+            try tap.start()
+            #expect(coreAudio.activeRouteSelectors == [
+                kAudioHardwarePropertyDefaultOutputDevice,
+                kAudioHardwarePropertyDefaultSystemOutputDevice
+            ])
+            #expect(coreAudio.activeProcessListListeners == 1)
+        }()
+
+        #expect(weakTap == nil)
+        #expect(coreAudio.activeRouteSelectors.isEmpty)
+        #expect(coreAudio.removedRouteSelectors == [
+            kAudioHardwarePropertyDefaultOutputDevice,
+            kAudioHardwarePropertyDefaultSystemOutputDevice
+        ])
+        #expect(coreAudio.activeProcessListListeners == 0)
+        #expect(coreAudio.removedProcessListListeners == 1)
+    }
+
+    @Test
+    func deinitWithoutStopCancelsPendingProcessListRetry() throws {
+        let coreAudio = FakeCoreAudio()
+        coreAudio.processListListenerStatus = kAudioHardwareUnspecifiedError
+        weak var weakTap: ProcessTapAudioCapture?
+
+        try {
+            let tap = try #require(coreAudio.makeTap(processListRetryDelay: 0.2, maxProcessListRetries: 3))
+            weakTap = tap
+            try tap.start()
+            #expect(coreAudio.processListListenerRegistrations == 1)
+            #expect(coreAudio.activeRouteSelectors.count == 2)
+        }()
+
+        #expect(weakTap == nil)
+        #expect(coreAudio.activeRouteSelectors.isEmpty)
+        #expect(coreAudio.removedRouteSelectors.count == 2)
+
+        Thread.sleep(forTimeInterval: 0.3)
+        #expect(coreAudio.processListListenerRegistrations == 1)
+    }
 }
 
 /// Stands in for the process lookup, process-list listener registration, and tap creation.
@@ -240,14 +330,24 @@ private final class FakeCoreAudio: @unchecked Sendable {
         let onChange: @Sendable () -> Void
     }
 
+    private struct RouteListenerEntry {
+        let id: Int
+        let selector: AudioObjectPropertySelector
+    }
+
     private let lock = NSLock()
     private var ownProcessStorage: AudioObjectID?
     private var listenerStatusStorage: OSStatus = noErr
+    private var routeListenerStatusesStorage: [AudioObjectPropertySelector: OSStatus] = [:]
     private var lookupCount = 0
     private var registrationCount = 0
     private var removedCount = 0
     private var nextListenerID = 0
     private var listeners: [ListenerEntry] = []
+    private var nextRouteListenerID = 0
+    private var routeAttemptedSelectors: [AudioObjectPropertySelector] = []
+    private var activeRoutes: [RouteListenerEntry] = []
+    private var removedRoutes: [AudioObjectPropertySelector] = []
     private var recordedExclusions: [[AudioObjectID]] = []
 
     var ownProcess: AudioObjectID? {
@@ -258,10 +358,17 @@ private final class FakeCoreAudio: @unchecked Sendable {
         get { lock.withLock { listenerStatusStorage } }
         set { lock.withLock { listenerStatusStorage = newValue } }
     }
+    var routeListenerStatuses: [AudioObjectPropertySelector: OSStatus] {
+        get { lock.withLock { routeListenerStatusesStorage } }
+        set { lock.withLock { routeListenerStatusesStorage = newValue } }
+    }
     var lookups: Int { lock.withLock { lookupCount } }
     var processListListenerRegistrations: Int { lock.withLock { registrationCount } }
     var activeProcessListListeners: Int { lock.withLock { listeners.count } }
     var removedProcessListListeners: Int { lock.withLock { removedCount } }
+    var routeListenerRegistrationAttempts: [AudioObjectPropertySelector] { lock.withLock { routeAttemptedSelectors } }
+    var activeRouteSelectors: [AudioObjectPropertySelector] { lock.withLock { activeRoutes.map(\.selector) } }
+    var removedRouteSelectors: [AudioObjectPropertySelector] { lock.withLock { removedRoutes } }
     /// One entry for each global tap that was asked for.
     var exclusions: [[AudioObjectID]] { lock.withLock { recordedExclusions } }
 
@@ -300,6 +407,26 @@ private final class FakeCoreAudio: @unchecked Sendable {
                 createTap: { [self] description, _ in
                     lock.withLock { recordedExclusions.append(description.processes) }
                     return kAudioHardwareUnspecifiedError
+                },
+                addRouteListener: { [self] selector, _, _ in
+                    lock.withLock {
+                        routeAttemptedSelectors.append(selector)
+                        let status = routeListenerStatusesStorage[selector] ?? noErr
+                        guard status == noErr else {
+                            return (status, nil)
+                        }
+                        nextRouteListenerID += 1
+                        let id = nextRouteListenerID
+                        activeRoutes.append(RouteListenerEntry(id: id, selector: selector))
+                        return (noErr, { [self] in
+                            self.lock.withLock {
+                                if let index = self.activeRoutes.firstIndex(where: { $0.id == id }) {
+                                    let entry = self.activeRoutes.remove(at: index)
+                                    self.removedRoutes.append(entry.selector)
+                                }
+                            }
+                        })
+                    }
                 },
                 addProcessListListener: { [self] queue, onChange in
                     lock.withLock {
