@@ -68,7 +68,7 @@ PLIST
   <string>AirTranslate does not automate other apps.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>AirTranslate can optionally capture microphone audio after you choose Microphone input and start capture.</string>
-  <key>NSSystemAudioCaptureUsageDescription</key>
+  <key>NSAudioCaptureUsageDescription</key>
   <string>AirTranslate captures Mac system audio so it can transcribe and translate what is playing.</string>
 PLIST
   fi

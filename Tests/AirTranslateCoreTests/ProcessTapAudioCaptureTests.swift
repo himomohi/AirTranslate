@@ -1,0 +1,330 @@
+import AVFoundation
+import CoreAudio
+import CoreMedia
+import Testing
+@testable import AirTranslate
+
+struct ProcessTapAudioCaptureTests {
+    @Test
+    func refusedTapNeverReplacesScreenCaptureKit() {
+        var arbiter = SystemAudioSourceArbiter()
+        for step in 0..<500 {
+            let now = Double(step) * 0.02
+            let result1 = arbiter.accepts(.processTap, hasSound: false, now: now)
+            #expect(!result1)
+            let result2 = arbiter.accepts(.screenCaptureKit, hasSound: true, now: now)
+            #expect(result2)
+        }
+    }
+
+    @Test
+    func callAudioOnlyTheTapHearsIsUsedAndNeverDoubled() {
+        var arbiter = SystemAudioSourceArbiter()
+        let result3 = arbiter.accepts(.screenCaptureKit, hasSound: false, now: 0)
+        #expect(result3)
+        let result4 = arbiter.accepts(.processTap, hasSound: true, now: 0.01)
+        #expect(result4)
+        let result5 = arbiter.accepts(.screenCaptureKit, hasSound: true, now: 0.02)
+        #expect(!result5)
+        // Silence between sentences does not switch back.
+        let result6 = arbiter.accepts(.processTap, hasSound: false, now: 0.9)
+        #expect(result6)
+        let result7 = arbiter.accepts(.screenCaptureKit, hasSound: false, now: 0.91)
+        #expect(!result7)
+    }
+
+    @Test
+    func stalledTapFallsBackAndRecovers() {
+        var arbiter = SystemAudioSourceArbiter()
+        let result8 = arbiter.accepts(.processTap, hasSound: true, now: 0)
+        #expect(result8)
+        let result9 = arbiter.accepts(.screenCaptureKit, hasSound: true, now: 0.9)
+        #expect(!result9)
+        let result10 = arbiter.accepts(.screenCaptureKit, hasSound: true, now: 1.1)
+        #expect(result10)
+        let result11 = arbiter.accepts(.processTap, hasSound: false, now: 1.2)
+        #expect(result11)
+        let result12 = arbiter.accepts(.screenCaptureKit, hasSound: true, now: 1.3)
+        #expect(!result12)
+    }
+
+    @Test
+    func silentTapIsRetriedWithGrowingPausesOnlyWhileSoundPlays() {
+        var arbiter = SystemAudioSourceArbiter()
+        var retries: [Double] = []
+        for second in 0..<40 where arbiter.shouldRestartTap(screenCaptureHasSound: true, now: Double(second)) {
+            retries.append(Double(second))
+        }
+        #expect(retries == [5, 15, 35])
+        var quiet = SystemAudioSourceArbiter()
+        let quietRetry = (0..<40).contains { quiet.shouldRestartTap(screenCaptureHasSound: false, now: Double($0)) }
+        #expect(!quietRetry)
+        _ = arbiter.accepts(.processTap, hasSound: true, now: 41)
+        let result13 = arbiter.shouldRestartTap(screenCaptureHasSound: true, now: 1_000)
+        #expect(!result13)
+    }
+
+    @Test(arguments: [(48_000.0, 16_000.0), (48_000.0, 24_000.0), (44_100.0, 48_000.0)])
+    func realDeviceRateReplacesAWrongReportedOne(reported: Double, real: Double) {
+        #expect(firstCorrection(real: real, assumed: reported) == real)
+    }
+
+    @Test
+    func matchingRateAndDeliveryGapsAreLeftAlone() {
+        #expect(firstCorrection(real: 48_000, assumed: 48_000) == nil)
+        var estimator = CaptureRateEstimator()
+        let result14 = estimator.correctedRate(frameCount: 480, hostSeconds: 0, assumed: 48_000)
+        #expect(result14 == nil)
+        let result15 = estimator.correctedRate(frameCount: 480, hostSeconds: 0.01, assumed: 48_000)
+        #expect(result15 == nil)
+        let result16 = estimator.correctedRate(frameCount: 480, hostSeconds: 9, assumed: 48_000)
+        #expect(result16 == nil)
+    }
+
+    @Test
+    func sampleBufferMatchesWhatThePipelineExpects() throws {
+        let format = try #require(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false
+        ))
+        let samples = (0..<320).map { Float(sin(Double($0) * 0.1)) * 0.5 }
+        let buffer = try #require(ProcessTapAudioCapture.sampleBuffer(
+            samples, format: format, description: format.formatDescription, at: 12.5
+        ))
+        #expect(buffer.isValid && CMSampleBufferDataIsReady(buffer))
+        #expect(CMSampleBufferGetNumSamples(buffer) == 320)
+        #expect(abs(CMSampleBufferGetPresentationTimeStamp(buffer).seconds - 12.5) < 0.000_1)
+        let level = try #require(AudioLevelCalculator.decibels(from: buffer))
+        #expect(abs(level - -9) < 0.5)
+    }
+
+    @Test
+    func rebuiltTapHasToDeliverSoundAgain() {
+        var arbiter = SystemAudioSourceArbiter()
+        let proven = arbiter.accepts(.processTap, hasSound: true, now: 0)
+        #expect(proven)
+        arbiter.tapWasRebuilt()
+        let silentTap = arbiter.accepts(.processTap, hasSound: false, now: 0.5)
+        let screenCapture = arbiter.accepts(.screenCaptureKit, hasSound: true, now: 0.51)
+        #expect(!silentTap && screenCapture)
+        let recovered = arbiter.accepts(.processTap, hasSound: true, now: 0.6)
+        let screenCaptureAfter = arbiter.accepts(.screenCaptureKit, hasSound: true, now: 0.61)
+        #expect(recovered && !screenCaptureAfter)
+    }
+
+    @Test(arguments: [0.51, 0.06, 0.1, 0.118])
+    func aDeliveryGapNeverLooksLikeAnotherRate(gap: Double) {
+        var estimator = CaptureRateEstimator()
+        var time = 0.0
+        var corrections: [Double] = []
+        for index in 0..<400 {
+            if index == 49 { time += gap }
+            if let rate = estimator.correctedRate(frameCount: 480, hostSeconds: time, assumed: 48_000) { corrections.append(rate) }
+            time += 0.01
+        }
+        #expect(corrections.isEmpty)
+    }
+
+    private func firstCorrection(real: Double, assumed: Double) -> Double? {
+        var estimator = CaptureRateEstimator()
+        let frames = 512
+        for index in 0..<400 {
+            let time = Double(index * frames) / real
+            if let rate = estimator.correctedRate(frameCount: frames, hostSeconds: time, assumed: assumed) { return rate }
+        }
+        return nil
+    }
+
+    /// A global tap with an empty exclusion list would caption AirTranslate's own translated speech.
+    @Test
+    func noGlobalTapIsCreatedWhileTheOwnProcessIsUnavailable() throws {
+        let coreAudio = FakeCoreAudio()
+        let tap = try #require(coreAudio.makeTap())
+
+        try tap.start()
+        tap.restart()
+        tap.stop()
+        #expect(coreAudio.lookups > 0)
+        #expect(coreAudio.exclusions.isEmpty)
+    }
+
+    @Test
+    func theTapIsRetriedOnceTheOwnProcessIsAvailable() throws {
+        let coreAudio = FakeCoreAudio()
+        let tap = try #require(coreAudio.makeTap())
+        try tap.start()
+        #expect(coreAudio.exclusions.isEmpty)
+        #expect(coreAudio.activeProcessListListeners == 1)
+
+        coreAudio.ownProcess = 161
+        coreAudio.fireProcessListChanged()
+        tap.stop()
+        #expect(coreAudio.exclusions == [[161]])
+        #expect(coreAudio.removedProcessListListeners == 1)
+    }
+
+    @Test
+    func failedProcessListListenerRegistrationRetriesBoundedWithoutCreatingUnfilteredTap() throws {
+        let coreAudio = FakeCoreAudio()
+        coreAudio.processListListenerStatus = kAudioHardwareUnspecifiedError
+        let tap = try #require(coreAudio.makeTap(processListRetryDelay: 0.01, maxProcessListRetries: 3))
+
+        try tap.start()
+        #expect(coreAudio.waitForProcessListRegistrations(atLeast: 4, timeout: 1.0))
+        // Allow extra time to confirm retries stop at the configured bound.
+        Thread.sleep(forTimeInterval: 0.08)
+        tap.stop()
+
+        #expect(coreAudio.processListListenerRegistrations == 4)
+        #expect(coreAudio.activeProcessListListeners == 0)
+        #expect(coreAudio.exclusions.isEmpty)
+    }
+
+    @Test
+    func failedProcessListListenerDoesNotStickAndRecoversWhenRegistrationSucceeds() throws {
+        let coreAudio = FakeCoreAudio()
+        coreAudio.processListListenerStatus = kAudioHardwareUnspecifiedError
+        let tap = try #require(coreAudio.makeTap(processListRetryDelay: 0.02, maxProcessListRetries: 5))
+
+        try tap.start()
+        let failedAttempts = coreAudio.processListListenerRegistrations
+        #expect(failedAttempts >= 1)
+        #expect(coreAudio.activeProcessListListeners == 0)
+        #expect(coreAudio.exclusions.isEmpty)
+
+        coreAudio.processListListenerStatus = noErr
+        #expect(coreAudio.waitForActiveProcessListListener(timeout: 1.0))
+        #expect(coreAudio.processListListenerRegistrations > failedAttempts)
+        #expect(coreAudio.exclusions.isEmpty)
+
+        coreAudio.ownProcess = 161
+        coreAudio.fireProcessListChanged()
+        tap.stop()
+
+        #expect(coreAudio.exclusions == [[161]])
+        #expect(coreAudio.removedProcessListListeners == 1)
+    }
+
+    @Test
+    func stopCancelsPendingProcessListListenerRetry() throws {
+        let coreAudio = FakeCoreAudio()
+        coreAudio.processListListenerStatus = kAudioHardwareUnspecifiedError
+        let tap = try #require(coreAudio.makeTap(processListRetryDelay: 0.2, maxProcessListRetries: 3))
+
+        try tap.start()
+        #expect(coreAudio.processListListenerRegistrations == 1)
+        tap.stop()
+
+        Thread.sleep(forTimeInterval: 0.3)
+        #expect(coreAudio.processListListenerRegistrations == 1)
+        #expect(coreAudio.exclusions.isEmpty)
+    }
+
+    @Test
+    func theOwnProcessIsExcludedFromTheStart() throws {
+        let coreAudio = FakeCoreAudio()
+        coreAudio.ownProcess = 161
+        let tap = try #require(coreAudio.makeTap())
+
+        // The fake refuses to create the tap, so no audio hardware is touched.
+        #expect(throws: ProcessTapAudioCapture.TapError.self) { try tap.start() }
+        #expect(coreAudio.exclusions == [[161]])
+    }
+}
+
+/// Stands in for the process lookup, process-list listener registration, and tap creation.
+/// It records what each tap would leave out and then refuses it.
+private final class FakeCoreAudio: @unchecked Sendable {
+    private struct ListenerEntry {
+        let id: Int
+        let queue: DispatchQueue
+        let onChange: @Sendable () -> Void
+    }
+
+    private let lock = NSLock()
+    private var ownProcessStorage: AudioObjectID?
+    private var listenerStatusStorage: OSStatus = noErr
+    private var lookupCount = 0
+    private var registrationCount = 0
+    private var removedCount = 0
+    private var nextListenerID = 0
+    private var listeners: [ListenerEntry] = []
+    private var recordedExclusions: [[AudioObjectID]] = []
+
+    var ownProcess: AudioObjectID? {
+        get { lock.withLock { ownProcessStorage } }
+        set { lock.withLock { ownProcessStorage = newValue } }
+    }
+    var processListListenerStatus: OSStatus {
+        get { lock.withLock { listenerStatusStorage } }
+        set { lock.withLock { listenerStatusStorage = newValue } }
+    }
+    var lookups: Int { lock.withLock { lookupCount } }
+    var processListListenerRegistrations: Int { lock.withLock { registrationCount } }
+    var activeProcessListListeners: Int { lock.withLock { listeners.count } }
+    var removedProcessListListeners: Int { lock.withLock { removedCount } }
+    /// One entry for each global tap that was asked for.
+    var exclusions: [[AudioObjectID]] { lock.withLock { recordedExclusions } }
+
+    func fireProcessListChanged() {
+        let snapshot = lock.withLock { listeners }
+        for entry in snapshot {
+            entry.queue.sync { entry.onChange() }
+        }
+    }
+
+    func waitForProcessListRegistrations(atLeast count: Int, timeout: TimeInterval) -> Bool {
+        waitUntil(timeout: timeout) { self.processListListenerRegistrations >= count }
+    }
+
+    func waitForActiveProcessListListener(timeout: TimeInterval) -> Bool {
+        waitUntil(timeout: timeout) { self.activeProcessListListeners > 0 }
+    }
+
+    private func waitUntil(timeout: TimeInterval, condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+        return condition()
+    }
+
+    func makeTap(
+        processListRetryDelay: TimeInterval = 0.05,
+        maxProcessListRetries: Int = 3
+    ) -> ProcessTapAudioCapture? {
+        ProcessTapAudioCapture(
+            sampleRate: 16_000,
+            coreAudio: .init(
+                ownProcess: { [self] in lock.withLock { lookupCount += 1; return ownProcessStorage } },
+                createTap: { [self] description, _ in
+                    lock.withLock { recordedExclusions.append(description.processes) }
+                    return kAudioHardwareUnspecifiedError
+                },
+                addProcessListListener: { [self] queue, onChange in
+                    lock.withLock {
+                        registrationCount += 1
+                        guard listenerStatusStorage == noErr else {
+                            return (listenerStatusStorage, nil)
+                        }
+                        nextListenerID += 1
+                        let id = nextListenerID
+                        listeners.append(ListenerEntry(id: id, queue: queue, onChange: onChange))
+                        return (noErr, { [self] in
+                            self.lock.withLock {
+                                if let index = self.listeners.firstIndex(where: { $0.id == id }) {
+                                    self.listeners.remove(at: index)
+                                    self.removedCount += 1
+                                }
+                            }
+                        })
+                    }
+                }
+            ),
+            processListRetryDelay: processListRetryDelay,
+            maxProcessListRetries: maxProcessListRetries,
+            onRebuild: {},
+            handler: { _, _ in }
+        )
+    }
+}
