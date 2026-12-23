@@ -98,9 +98,10 @@ final class MAIVoiceSpeechOutput: NSObject, AVAudioPlayerDelegate {
     private var activeText: String?
     private var worker: Task<Void, Never>?
     private var generation: UInt64 = 0
-    private var player: AVAudioPlayer?
+    private var player: (any PreparedSpeechClip)?
     private var playback: CheckedContinuation<Void, Error>?
     private var volume: Float = 1
+    private var outputDeviceUID: String?
     var onFailure: ((MAIVoiceError) -> Void)?
 
     init(configuration: URLSessionConfiguration = .ephemeral,
@@ -176,6 +177,8 @@ final class MAIVoiceSpeechOutput: NSObject, AVAudioPlayerDelegate {
         }
     }
 
+    var hasPendingAudio: Bool { worker != nil || player?.isPlaying == true }
+
     func stop() {
         generation &+= 1
         prefetched?.task.cancel()
@@ -184,7 +187,7 @@ final class MAIVoiceSpeechOutput: NSObject, AVAudioPlayerDelegate {
         worker = nil
         pending = nil
         activeText = nil
-        player?.delegate = nil
+        player?.clearDelegate()
         player?.stop()
         finishPlayback()
     }
@@ -233,7 +236,11 @@ final class MAIVoiceSpeechOutput: NSObject, AVAudioPlayerDelegate {
         let next = try AVAudioPlayer(data: audio)
         next.volume = volume
         next.delegate = self
-        guard next.prepareToPlay() else { throw MAIVoiceError.invalidAudio }
+        try SpeechOutputRoute.prepare(next, on: outputDeviceUID)
+        try await playPrepared(next)
+    }
+
+    func playPrepared(_ next: any PreparedSpeechClip) async throws {
         player = next
         try await withCheckedThrowingContinuation { continuation in
             playback = continuation
@@ -244,7 +251,7 @@ final class MAIVoiceSpeechOutput: NSObject, AVAudioPlayerDelegate {
     private func finishPlayback(failed: Bool = false) {
         let continuation = playback
         playback = nil
-        player?.delegate = nil
+        player?.clearDelegate()
         player = nil
         if failed { continuation?.resume(throwing: MAIVoiceError.invalidAudio) }
         else { continuation?.resume() }
@@ -441,5 +448,17 @@ enum MAIVoiceError: LocalizedError {
         case .textTooLong: AppText.localized(english: "MAI Voice text exceeds the request limit.", korean: "MAI Voice 요청의 텍스트 길이 제한을 초과했습니다.")
         default: AppText.localized(english: "MAI Voice audio generation or playback failed. Captions remain available.", korean: "MAI Voice 음성 생성 또는 재생에 실패했습니다. 자막은 계속 사용할 수 있습니다.")
         }
+    }
+}
+
+extension MAIVoiceSpeechOutput: @MainActor SpeechOutputRouting {
+    func setOutputDevice(uid: String?) {
+        guard uid != outputDeviceUID else { return }
+        outputDeviceUID = uid
+        // Never let a private clip continue on the old speaker. The worker
+        // can play subsequent clips on the newly verified route.
+        guard let player else { return }
+        player.stop()
+        finishPlayback()
     }
 }

@@ -1,6 +1,7 @@
 import AVFAudio
 import AppKit
 import AirTranslateCore
+import CoreAudio
 import CryptoKit
 import Foundation
 import NaturalLanguage
@@ -126,6 +127,8 @@ private enum SettingsKey {
     static let coherePreviewTranslationEnabled = "coherePreviewTranslationEnabled"
     static let cohereSourceLanguageID = "cohereSourceLanguageID"
     static let cohereSourceAutoDetectionEnabled = "cohereSourceAutoDetectionEnabled"
+    static let speechOutputDeviceID = "speechOutputDeviceID"
+    static let speechOutputDeviceName = "speechOutputDeviceName"
 }
 
 private struct TranslationRequest {
@@ -1549,6 +1552,23 @@ final class TranslationSessionStore {
         didSet { persistSelectedSettings() }
     }
     var microphoneInputDevices = MicrophoneDeviceCatalog.availableInputDevices()
+    /// Speaker for translated speech. Changing it applies at once, even during capture.
+    var speechOutputDeviceID = SpeechOutputDevice.systemDefaultID {
+        didSet {
+            if let device = speechOutputDevices.first(where: { $0.id == speechOutputDeviceID }), device.isConnected {
+                speechOutputDeviceName = device.name
+            }
+            persistSelectedSettings()
+            refreshSpeechOutputDevices()
+        }
+    }
+    /// Name of the chosen speaker, kept to show it while it is disconnected.
+    private(set) var speechOutputDeviceName = ""
+    var speechOutputDevices: [SpeechOutputDevice] = []
+    var selectedSpeechOutputDevice: SpeechOutputDevice? {
+        speechOutputDevices.first { $0.id == speechOutputDeviceID }
+    }
+    @ObservationIgnored nonisolated(unsafe) private var speechOutputDeviceListener: AudioObjectPropertyListenerBlock?
     var statusMessage = AppText.ready
     var captureStartFailureMessage: String?
     var captureStartRecoveryAction: CaptureStartRecoveryAction?
@@ -1917,6 +1937,8 @@ final class TranslationSessionStore {
             self?.statusMessage = error.localizedDescription
         }
         applyTranslatedVoiceVolume()
+        refreshSpeechOutputDevices()
+        observeSpeechOutputDeviceChanges()
         syncLiveOutputModeWithLanguagePair()
         systemAudioCapture.delegate = self
         microphoneAudioCapture.delegate = self
@@ -3016,6 +3038,61 @@ final class TranslationSessionStore {
         microphoneInputDevices = MicrophoneDeviceCatalog.availableInputDevices()
         if !microphoneInputDevices.contains(where: { $0.id == selectedMicrophoneInputDeviceID }) {
             selectedMicrophoneInputDeviceID = MicrophoneInputDevice.systemDefaultID
+        }
+    }
+
+    private var selectedSpeechOutputDeviceUID: String? {
+        speechOutputDeviceID == SpeechOutputDevice.systemDefaultID ? nil : speechOutputDeviceID
+    }
+
+    /// Re-reads the connected speakers and re-applies the chosen one to every output.
+    /// A disconnected choice stays selected; the outputs play on the system default
+    /// until it reconnects.
+    func refreshSpeechOutputDevices() {
+        let devices = SpeechOutputDeviceCatalog.availableOutputDevices(
+            selectedID: speechOutputDeviceID, selectedName: speechOutputDeviceName
+        )
+        if devices != speechOutputDevices { speechOutputDevices = devices }
+        let uid = selectedSpeechOutputDeviceUID
+        speechOutput.setOutputDevice(uid: uid)
+        geminiSpeechOutput.setOutputDevice(uid: uid)
+        maiSpeechOutput.setOutputDevice(uid: uid)
+        openAIRealtimeAudioOutput.setOutputDevice(uid: uid)
+    }
+
+    private func observeSpeechOutputDeviceChanges() {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.refreshSpeechOutputDevices() }
+        }
+        let status = AudioObjectAddPropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &address,
+            .main,
+            listener
+        )
+        if status == noErr {
+            speechOutputDeviceListener = listener
+        }
+    }
+
+    deinit {
+        if let listener = speechOutputDeviceListener {
+            var address = AudioObjectPropertyAddress(
+                mSelector: kAudioHardwarePropertyDevices,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            AudioObjectRemovePropertyListenerBlock(
+                AudioObjectID(kAudioObjectSystemObject),
+                &address,
+                .main,
+                listener
+            )
         }
     }
 
@@ -5522,6 +5599,10 @@ final class TranslationSessionStore {
         isAppleSourceAutoDetectionEnabled = isAppleSourceAutoDetectionAvailable
             && defaults.bool(forKey: SettingsKey.isAppleSourceAutoDetectionEnabled)
         refreshMicrophoneInputDevices()
+        if let deviceID = defaults.string(forKey: SettingsKey.speechOutputDeviceID) {
+            speechOutputDeviceName = defaults.string(forKey: SettingsKey.speechOutputDeviceName) ?? ""
+            speechOutputDeviceID = deviceID
+        }
         azureSpeechEndpoint = defaults.string(forKey: "azureSpeechEndpoint") ?? ""
         azureTranscriptionModel = defaults.string(forKey: "azureTranscriptionModel").flatMap(AzureTranscriptionModel.init(rawValue:)) ?? .transcribe2
         maiStreamingEndpoint = defaults.string(forKey: "maiStreamingEndpoint") ?? ""
@@ -5705,6 +5786,8 @@ final class TranslationSessionStore {
         defaults.set(audioInputSource.id, forKey: SettingsKey.audioInputSource)
         defaults.set(isSystemWideAudioTapEnabled, forKey: SettingsKey.systemWideAudioTapEnabled)
         defaults.set(selectedMicrophoneInputDeviceID, forKey: SettingsKey.selectedMicrophoneInputDeviceID)
+        defaults.set(speechOutputDeviceID, forKey: SettingsKey.speechOutputDeviceID)
+        defaults.set(speechOutputDeviceName, forKey: SettingsKey.speechOutputDeviceName)
         defaults.set(isAppleSourceAutoDetectionEnabled, forKey: SettingsKey.isAppleSourceAutoDetectionEnabled)
     }
 
