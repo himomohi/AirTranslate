@@ -579,6 +579,27 @@ struct SettingsView: View {
                 }
                 .disabled(isSessionConfigurationLocked || !session.isDubbingEnabled)
             }
+
+            SettingsControlRow(
+                title: SettingsCopy.speaker,
+                detail: SettingsCopy.speakerDetail,
+                systemImage: "hifispeaker"
+            ) {
+                Picker(SettingsCopy.speaker, selection: $session.speechOutputDeviceID) {
+                    ForEach(session.speechOutputDevices) { device in
+                        Text(device.isConnected ? device.name : SettingsCopy.speakerNotConnected(device.name))
+                            .tag(device.id)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityLabel(SettingsCopy.speaker)
+            }
+
+            if session.selectedSpeechOutputDevice?.isConnected == false {
+                SettingsNoticeRow(text: SettingsCopy.speakerNotConnectedNote, systemImage: "info.circle")
+            }
         }
     }
 
@@ -1586,6 +1607,32 @@ enum SettingsCopy {
         korean: "번역 음성의 음량을 조절하려면 음성 출력을 켜세요.",
         japanese: "翻訳音声の音量を調整するには音声出力をオンにしてください。",
         chineseSimplified: "开启语音输出后才能调整译文语音音量。"
+    )
+    static let speaker = AppText.localized(
+        english: "Speaker",
+        korean: "스피커",
+        japanese: "スピーカー",
+        chineseSimplified: "扬声器"
+    )
+    static let speakerDetail = AppText.localized(
+        english: "Choose where translated speech plays. You can change it during capture.",
+        korean: "번역 음성이 재생될 스피커를 선택합니다. 캡처 중에도 바꿀 수 있습니다.",
+        japanese: "翻訳音声の再生先を選択します。キャプチャ中も変更できます。",
+        chineseSimplified: "选择译文语音的播放设备，捕获过程中也可以更改。"
+    )
+    static func speakerNotConnected(_ name: String) -> String {
+        AppText.localized(
+            english: "\(name) (Not connected)",
+            korean: "\(name) (연결되지 않음)",
+            japanese: "\(name)（未接続）",
+            chineseSimplified: "\(name)（未连接）"
+        )
+    }
+    static let speakerNotConnectedNote = AppText.localized(
+        english: "This speaker is not connected. Speech plays on the system default for now and switches back when it reconnects.",
+        korean: "이 스피커가 연결되어 있지 않아 지금은 시스템 기본값으로 재생되며, 다시 연결되면 자동으로 전환됩니다.",
+        japanese: "このスピーカーは接続されていません。今はシステムのデフォルトで再生され、再接続すると自動的に切り替わります。",
+        chineseSimplified: "此扬声器未连接，目前使用系统默认设备播放，重新连接后会自动切换回来。"
     )
     static let displaySettings = AppText.localized(english: "Display Settings", korean: "표시 설정")
     static let displayContent = AppText.localized(english: "Display Content", korean: "표시 내용")

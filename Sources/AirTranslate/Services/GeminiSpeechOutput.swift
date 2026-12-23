@@ -21,12 +21,13 @@ final class GeminiSpeechOutput: NSObject, AVAudioPlayerDelegate {
 
     private let session: URLSession
     private var speechVolume: Float = 1
+    private var outputDeviceUID: String?
     private var queuedSpeech: [QueuedSpeech] = []
     private var queuedSpeechKeys: Set<String> = []
     private var prefetchedWave: PrefetchedWave?
     private var generation: UInt64 = 0
     private var workerTask: Task<Void, Never>?
-    private var player: AVAudioPlayer?
+    private var player: (any PreparedSpeechClip)?
     private var playbackContinuation: CheckedContinuation<Void, Error>?
 
     var onFailure: (() -> Void)?
@@ -78,6 +79,8 @@ final class GeminiSpeechOutput: NSObject, AVAudioPlayerDelegate {
         startWorkerIfNeeded()
     }
 
+    var hasPendingAudio: Bool { workerTask != nil || player != nil }
+
     func stop() {
         generation &+= 1
         queuedSpeech.removeAll()
@@ -86,7 +89,7 @@ final class GeminiSpeechOutput: NSObject, AVAudioPlayerDelegate {
         prefetchedWave = nil
         workerTask?.cancel()
         workerTask = nil
-        player?.delegate = nil
+        player?.clearDelegate()
         player?.stop()
         player = nil
         finishPlayback()
@@ -167,16 +170,17 @@ final class GeminiSpeechOutput: NSObject, AVAudioPlayerDelegate {
         let nextPlayer = try AVAudioPlayer(data: audioData)
         nextPlayer.volume = speechVolume
         nextPlayer.delegate = self
-        guard nextPlayer.prepareToPlay() else {
-            throw GeminiSpeechOutputError.audioPlaybackFailed
-        }
+        try SpeechOutputRoute.prepare(nextPlayer, on: outputDeviceUID)
+        try await playPrepared(nextPlayer)
+    }
+
+    func playPrepared(_ nextPlayer: any PreparedSpeechClip) async throws {
         player = nextPlayer
 
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             playbackContinuation = continuation
             guard nextPlayer.play() else {
-                playbackContinuation = nil
-                continuation.resume(throwing: GeminiSpeechOutputError.audioPlaybackFailed)
+                finishPlayback(reportFailure: true)
                 return
             }
         }
@@ -185,7 +189,7 @@ final class GeminiSpeechOutput: NSObject, AVAudioPlayerDelegate {
     private func finishPlayback(reportFailure: Bool = false) {
         let continuation = playbackContinuation
         playbackContinuation = nil
-        player?.delegate = nil
+        player?.clearDelegate()
         player = nil
         if reportFailure {
             continuation?.resume(throwing: GeminiSpeechOutputError.audioPlaybackFailed)
@@ -224,8 +228,17 @@ final class GeminiSpeechOutput: NSObject, AVAudioPlayerDelegate {
             throw GeminiSpeechOutputError.requestFailed
         }
 
+        return try audioData(fromResponse: responseData)
+    }
+
+    /// The WAV audio in an Interactions response: the first audio item in `steps`,
+    /// or the older top-level `output_audio`.
+    nonisolated static func audioData(fromResponse responseData: Data) throws -> Data {
         let interaction = try decoder.decode(GeminiSpeechInteractionResponse.self, from: responseData)
-        guard let encodedAudio = interaction.outputAudio?.data,
+        let stepAudio = interaction.steps?.lazy
+            .flatMap { $0.content ?? [] }
+            .first { $0.type == "audio" && $0.data != nil }?.data
+        guard let encodedAudio = stepAudio ?? interaction.outputAudio?.data,
               let audioData = Data(base64Encoded: encodedAudio),
               audioData.starts(with: Data("RIFF".utf8)),
               audioData.count > 44 else {
@@ -299,10 +312,21 @@ final class GeminiSpeechOutputRejectRedirects: NSObject, URLSessionTaskDelegate 
 }
 
 private struct GeminiSpeechInteractionResponse: Decodable {
+    let steps: [Step]?
     let outputAudio: OutputAudio?
 
     enum CodingKeys: String, CodingKey {
+        case steps
         case outputAudio = "output_audio"
+    }
+
+    struct Step: Decodable {
+        let content: [Content]?
+    }
+
+    struct Content: Decodable {
+        let type: String?
+        let data: String?
     }
 
     struct OutputAudio: Decodable {
@@ -316,4 +340,16 @@ private enum GeminiSpeechOutputError: Error {
     case invalidModel
     case invalidAudio
     case audioPlaybackFailed
+}
+
+extension GeminiSpeechOutput: @MainActor SpeechOutputRouting {
+    func setOutputDevice(uid: String?) {
+        guard uid != outputDeviceUID else { return }
+        outputDeviceUID = uid
+        // Never let a private clip continue on the old speaker. The worker
+        // can play subsequent clips on the newly verified route.
+        guard let player else { return }
+        player.stop()
+        finishPlayback()
+    }
 }

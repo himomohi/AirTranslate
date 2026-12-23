@@ -208,6 +208,12 @@ enum AppText {
     static let cancel = localized(english: "Cancel", korean: "취소", japanese: "キャンセル", chineseSimplified: "取消")
     static let pause = localized(english: "Pause", korean: "일시정지", japanese: "一時停止", chineseSimplified: "暂停")
     static let resume = localized(english: "Resume", korean: "재개", japanese: "再開", chineseSimplified: "继续")
+    static let systemDefaultSpeaker = localized(
+        english: "System Default",
+        korean: "시스템 기본값",
+        japanese: "システムのデフォルト",
+        chineseSimplified: "系统默认"
+    )
     static let languages = localized(english: "Languages", korean: "언어", japanese: "言語", chineseSimplified: "语言")
     static let from = localized(english: "From", korean: "원문", japanese: "原文", chineseSimplified: "原文")
     static let to = localized(english: "To", korean: "번역", japanese: "翻訳", chineseSimplified: "译文")

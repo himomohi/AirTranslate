@@ -40,6 +40,30 @@ struct GeminiSpeechOutputTests {
         #expect(!serializedBody.contains(apiKey))
     }
 
+    private static let wave = Data("RIFF".utf8) + Data(repeating: 0, count: 60)
+
+    @Test
+    func readsAudioFromInteractionSteps() throws {
+        let body = """
+        {"status":"completed","steps":[{"type":"model_output","content":[
+          {"type":"audio","mime_type":"audio/wav","data":"\(Self.wave.base64EncodedString())"}
+        ]}]}
+        """
+        #expect(try GeminiSpeechOutput.audioData(fromResponse: Data(body.utf8)) == Self.wave)
+    }
+
+    @Test
+    func readsLegacyOutputAudioField() throws {
+        let body = #"{"output_audio":{"data":"\#(Self.wave.base64EncodedString())"}}"#
+        #expect(try GeminiSpeechOutput.audioData(fromResponse: Data(body.utf8)) == Self.wave)
+    }
+
+    @Test
+    func rejectsResponseWithoutAudio() {
+        let body = #"{"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"hi"}]}]}"#
+        #expect(throws: (any Error).self) { try GeminiSpeechOutput.audioData(fromResponse: Data(body.utf8)) }
+    }
+
     @Test
     func redirectDelegateRejectsRequestForwarding() throws {
         let url = try #require(URL(string: "https://generativelanguage.googleapis.com/v1beta/interactions"))
