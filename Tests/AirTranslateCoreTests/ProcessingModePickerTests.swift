@@ -29,6 +29,8 @@ struct ProcessingModePickerTests {
         session.hasAzureSpeechAPIKey = enabled
         session.hasNariAPIKey = enabled
         session.hasGrokAPIKey = enabled
+        session.hasSonioxAPIKey = enabled
+        session.hasMistralAPIKey = enabled
         session.hasQwenAPIKey = enabled
     }
 
@@ -47,6 +49,18 @@ struct ProcessingModePickerTests {
             #expect(session.engineReadiness(for: .qwen).issue == .qwenConfigurationMissing)
             session.qwenWorkspaceID = "sample"
             #expect(session.engineReadiness(for: .qwen).canStart)
+            session.qwenWorkspaceID = ""
+            session.qwenTranslationModel = .audio31RealtimeFlash
+            #expect(session.hasQwenConfiguration)
+            #expect(session.engineReadiness(for: .qwen).canStart)
+            session.useAppleDefaultMode()
+            session.qwenTranslationModel = .off
+            session.modelAvailabilityByModelID = [
+                IntelligenceModel.appleSystem.id: .init(state: .installed, detail: ""),
+                IntelligenceModel.appleOnDevice.id: .init(state: .downloadRequired, detail: "")
+            ]
+            #expect(session.engineReadiness(for: .soniox).canStart)
+            #expect(session.engineReadiness(for: .mistral).issue == .localAssetsDownloadRequired)
             #expect(session.engineReadiness(for: .openAI).canStart)
             #expect(session.engineReadiness(for: .gemini).canStart)
             #expect(ProcessingEngine.current(for: session) == .apple)
@@ -87,7 +101,8 @@ struct ProcessingModePickerTests {
             let providers: [(CredentialProvider, ReferenceWritableKeyPath<TranslationSessionStore, Bool>)] = [
                 (.openAI, \.hasOpenAIAPIKey), (.gemini, \.hasGeminiAPIKey),
                 (.meta, \.hasMetaAPIKey), (.azure, \.hasAzureSpeechAPIKey),
-                (.nari, \.hasNariAPIKey), (.grok, \.hasGrokAPIKey), (.qwen, \.hasQwenAPIKey),
+                (.nari, \.hasNariAPIKey), (.grok, \.hasGrokAPIKey), (.soniox, \.hasSonioxAPIKey),
+                (.mistral, \.hasMistralAPIKey), (.qwen, \.hasQwenAPIKey),
             ]
             for (provider, keyPath) in providers {
                 setKeys(session, enabled: false)
@@ -201,6 +216,13 @@ struct ProcessingModePickerTests {
         #expect(ProcessingModeInfo.information(for: .grok).price.contains("0.20"))
         #expect(!ProcessingModeInfo.information(for: .grok).price.contains("0.10"))
         #expect(ProcessingModeInfo.information(for: .azure).price.contains("2026-12-31"))
+        #expect(ProcessingModeInfo.information(for: .azure, azureModel: .transcribe2_5).modelID == "MAI-Transcribe-2.5")
+        #expect(ProcessingModeInfo.information(for: .hyMT, hyMTModel: .hyMT3_1_8B).modelID == "Hy-MT3-1.8B-Q4_K_M")
+        #expect(ProcessingModeInfo.information(for: .hyMT, hyMTModel: .hyMT3_7B).modelID == "Hy-MT3-7B-Q4_K_M")
+        #expect(ProcessingModeInfo.information(for: .soniox).modelID == "stt-rt-v6")
+        #expect(ProcessingModeInfo.information(for: .soniox).price.contains("0.12"))
+        #expect(ProcessingModeInfo.information(for: .mistral).modelID == "voxtral-mini-transcribe-realtime-3-1")
+        #expect(ProcessingModeInfo.information(for: .mistral).price.contains("0.008"))
         #expect(ProcessingModeInfo.information(for: .gemini).price.contains("0.0368"))
         for model in [NariTranscriptionModel.qwen3ASRFree, .qwen3ASRFastFree] {
             #expect(!ProcessingModeInfo.information(for: .nari, nariModel: model).price.contains("US$"))

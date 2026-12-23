@@ -33,6 +33,18 @@ enum CaptureStartRecoveryAction: Equatable {
 
     static func forFailure(_ error: Error, audioInputSource _: AudioInputSource) -> Self {
         if let grokError = error as? GrokTranscriptionError, grokError == .missingKey { return .apiKeys }
+        if let sonioxError = error as? SonioxTranslationError {
+            switch sonioxError {
+            case .missingKey, .authentication: return .apiKeys
+            default: return .retry
+            }
+        }
+        if let mistralError = error as? MistralTranscriptionError {
+            switch mistralError {
+            case .missingKey, .authentication: return .apiKeys
+            default: return .retry
+            }
+        }
         if let nariError = error as? NariTranscriptionError {
             switch nariError {
             case .missingKey, .authentication: return .apiKeys
@@ -62,11 +74,11 @@ enum CaptureStartRecoveryAction: Equatable {
 
     static func forReadiness(_ readiness: StartReadinessAssessment) -> Self? {
         switch readiness.issue {
-        case .openAIAPIKeyMissing, .geminiAPIKeyMissing, .metaAPIKeyMissing, .azureConfigurationMissing, .nariAPIKeyMissing, .grokAPIKeyMissing, .qwenConfigurationMissing:
+        case .openAIAPIKeyMissing, .geminiAPIKeyMissing, .metaAPIKeyMissing, .azureConfigurationMissing, .nariAPIKeyMissing, .grokAPIKeyMissing, .sonioxAPIKeyMissing, .mistralAPIKeyMissing, .qwenConfigurationMissing:
             .apiKeys
         case .nariLegacyFreeModelSelected, .hyMTModelMissing, .cohereModelMissing:
             .generalSettings
-        case .localAssetsChecking, .localAssetsUnavailable, .nariLanguageUnsupported, .grokLanguageUnsupported:
+        case .localAssetsChecking, .localAssetsUnavailable, .nariLanguageUnsupported, .grokLanguageUnsupported, .sonioxLanguageUnsupported, .mistralLanguageUnsupported:
             .retry
         case .localAssetsDownloadRequired, nil:
             nil
@@ -87,8 +99,13 @@ private enum SettingsKey {
     static let metaTranscriptionModelID = "metaTranscriptionModelID"
     static let nariTranscriptionModelID = "nariTranscriptionModelID"
     static let grokTranscriptionModelID = "grokTranscriptionModelID"
+    static let sonioxTranslationModelID = "sonioxTranslationModelID"
+    static let mistralTranscriptionModelID = "mistralTranscriptionModelID"
     static let nariSourceAutoDetectionEnabled = "nariSourceAutoDetectionEnabled"
     static let grokSourceAutoDetectionEnabled = "grokSourceAutoDetectionEnabled"
+    static let sonioxSourceAutoDetectionEnabled = "sonioxSourceAutoDetectionEnabled"
+    static let mistralSourceAutoDetectionEnabled = "mistralSourceAutoDetectionEnabled"
+    static let hyMTModelID = "hyMTModelID"
     static let metaSpeakerLabelsEnabled = "metaSpeakerLabelsEnabled"
     static let isDubbingEnabled = "isDubbingEnabled"
     static let appleVoiceOutputEnabled = "appleVoiceOutputEnabled"
@@ -195,11 +212,15 @@ struct StartConfiguration: Equatable {
     let metaTranscriptionModel: MetaTranscriptionModel
     let nariTranscriptionModel: NariTranscriptionModel
     let grokTranscriptionModel: GrokTranscriptionModel
+    let sonioxTranslationModel: SonioxTranslationModel
+    let mistralTranscriptionModel: MistralTranscriptionModel
     let qwenTranslationModel: QwenTranslationModel
     let qwenWorkspaceID: String
     let qwenAudioOutputEnabled: Bool
     let usesNariSourceAutoDetection: Bool
     let usesGrokSourceAutoDetection: Bool
+    let usesSonioxSourceAutoDetection: Bool
+    let usesMistralSourceAutoDetection: Bool
     let azureMAIEnabled: Bool
     let azureSpeechEndpoint: String
     let azureTranscriptionModel: AzureTranscriptionModel
@@ -211,6 +232,7 @@ struct StartConfiguration: Equatable {
     let usesAppleFastCaptions: Bool
     let appleTranslationOptions: AppleTranslationOptions
     let hyMTEnabled: Bool
+    let hyMTModel: HyMTLocalModel
     let hyMTTerminologyText: String
     let cohereEnabled: Bool
     let cohereTranscribeModel: CohereTranscribeModel
@@ -235,6 +257,10 @@ struct StartConfiguration: Equatable {
         qwenAudioOutputEnabled: Bool = false,
         grokTranscriptionModel: GrokTranscriptionModel = .off,
         usesGrokSourceAutoDetection: Bool = true,
+        sonioxTranslationModel: SonioxTranslationModel = .off,
+        usesSonioxSourceAutoDetection: Bool = true,
+        mistralTranscriptionModel: MistralTranscriptionModel = .off,
+        usesMistralSourceAutoDetection: Bool = true,
         nariTranscriptionModel: NariTranscriptionModel = .off,
         usesNariSourceAutoDetection: Bool = false,
         azureMAIEnabled: Bool = false,
@@ -248,6 +274,7 @@ struct StartConfiguration: Equatable {
         usesAppleFastCaptions: Bool = false,
         appleTranslationOptions: AppleTranslationOptions = .init(),
         hyMTEnabled: Bool = false,
+        hyMTModel: HyMTLocalModel = .hyMT2_1_8B,
         hyMTTerminologyText: String = "",
         cohereEnabled: Bool = false,
         cohereTranscribeModel: CohereTranscribeModel = .transcribe2Nano,
@@ -271,6 +298,10 @@ struct StartConfiguration: Equatable {
         self.qwenAudioOutputEnabled = qwenAudioOutputEnabled
         self.grokTranscriptionModel = grokTranscriptionModel
         self.usesGrokSourceAutoDetection = usesGrokSourceAutoDetection
+        self.sonioxTranslationModel = sonioxTranslationModel
+        self.usesSonioxSourceAutoDetection = usesSonioxSourceAutoDetection
+        self.mistralTranscriptionModel = mistralTranscriptionModel
+        self.usesMistralSourceAutoDetection = usesMistralSourceAutoDetection
         self.nariTranscriptionModel = nariTranscriptionModel
         self.usesNariSourceAutoDetection = usesNariSourceAutoDetection
         self.azureMAIEnabled = azureMAIEnabled
@@ -284,6 +315,7 @@ struct StartConfiguration: Equatable {
         self.usesAppleFastCaptions = usesAppleFastCaptions
         self.appleTranslationOptions = appleTranslationOptions
         self.hyMTEnabled = hyMTEnabled
+        self.hyMTModel = hyMTModel
         self.hyMTTerminologyText = hyMTTerminologyText
         self.cohereEnabled = cohereEnabled
         self.cohereTranscribeModel = cohereTranscribeModel
@@ -433,6 +465,8 @@ private final class AudioSamplePipelineRegistry: @unchecked Sendable {
         let azureMAITranscriber: AzureMAITranscriber
         let metaVoiceTranscriber: MetaVoiceTranscribeService
         let grokTranscriber: GrokRealtimeTranscriber
+        let sonioxService: SonioxRealtimeTranslationService
+        let mistralTranscriber: MistralRealtimeTranscriber
         let nariTranscriber: NariRealtimeTranscriber
         let qwenTranslator: QwenRealtimeTranslationService
         let cohereTranscriber: CohereLiveTranscriber
@@ -449,6 +483,8 @@ private final class AudioSamplePipelineRegistry: @unchecked Sendable {
         metaVoiceTranscriber: MetaVoiceTranscribeService,
         azureMAITranscriber: AzureMAITranscriber,
         grokTranscriber: GrokRealtimeTranscriber,
+        sonioxService: SonioxRealtimeTranslationService,
+        mistralTranscriber: MistralRealtimeTranscriber,
         nariTranscriber: NariRealtimeTranscriber,
         qwenTranslator: QwenRealtimeTranslationService,
         cohereTranscriber: CohereLiveTranscriber
@@ -462,6 +498,8 @@ private final class AudioSamplePipelineRegistry: @unchecked Sendable {
             azureMAITranscriber: azureMAITranscriber,
             metaVoiceTranscriber: metaVoiceTranscriber,
             grokTranscriber: grokTranscriber,
+            sonioxService: sonioxService,
+            mistralTranscriber: mistralTranscriber,
             nariTranscriber: nariTranscriber,
             qwenTranslator: qwenTranslator,
             cohereTranscriber: cohereTranscriber
@@ -488,6 +526,8 @@ private final class AudioSamplePipelineRegistry: @unchecked Sendable {
         pipeline.metaVoiceTranscriber.append(sampleBuffer)
         pipeline.azureMAITranscriber.append(sampleBuffer)
         pipeline.grokTranscriber.append(sampleBuffer)
+        pipeline.sonioxService.append(sampleBuffer)
+        pipeline.mistralTranscriber.append(sampleBuffer)
         pipeline.nariTranscriber.append(sampleBuffer)
         pipeline.qwenTranslator.append(sampleBuffer)
         pipeline.cohereTranscriber.append(sampleBuffer)
@@ -672,6 +712,8 @@ final class TranslationSessionStore {
                 cohereEnabled = false
                 Task { await CohereTranscribePipeline.shared.unload() }
                 qwenTranslationModel = .off
+                sonioxTranslationModel = .off
+                mistralTranscriptionModel = .off
                 grokTranscriptionModel = .off
                 nariTranscriptionModel = .off
                 isUsingAzureMAI = false
@@ -692,6 +734,11 @@ final class TranslationSessionStore {
             resetDubbingProgress()
             refreshModelAvailability()
         }
+    }
+    private var storedHyMTModel: HyMTLocalModel = .hyMT2_1_8B
+    var selectedHyMTModel: HyMTLocalModel {
+        get { storedHyMTModel }
+        set { selectHyMTModel(newValue) }
     }
     private(set) var isHyMTModelInstalled = false
     private(set) var isHyMTModelChecking = false
@@ -739,19 +786,42 @@ final class TranslationSessionStore {
         refreshHyMTModel()
     }
 
+    func selectHyMTModel(_ model: HyMTLocalModel) {
+        guard !isRunning, !isStarting, !isFinishingHyMT,
+              !isHyMTModelDownloading,
+              model != storedHyMTModel else { return }
+        hyMTModelTask?.cancel()
+        hyMTModelTask = nil
+        isHyMTModelChecking = false
+        storedHyMTModel = model
+        isHyMTModelInstalled = false
+        hyMTDownloadProgress = 0
+        hyMTModelMessage = nil
+        Task { await hyMTTranslator.unload() }
+        persistSelectedSettings()
+        resetTranslationCache()
+        refreshHyMTModel()
+    }
+
     func refreshHyMTModel() {
         guard !isHyMTModelDownloading, !isHyMTModelChecking else { return }
+        let model = storedHyMTModel
         isHyMTModelChecking = true
         hyMTModelTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            defer { isHyMTModelChecking = false; hyMTModelTask = nil }
+            defer {
+                if self.storedHyMTModel == model {
+                    isHyMTModelChecking = false
+                    hyMTModelTask = nil
+                }
+            }
             do {
-                let installed = try await HyMTModelStore.shared.installedModel()
-                guard !Task.isCancelled else { return }
+                let installed = try await HyMTModelStore.store(for: model).installedModel()
+                guard !Task.isCancelled, self.storedHyMTModel == model else { return }
                 isHyMTModelInstalled = installed != nil
                 if isHyMTModelInstalled { hyMTModelMessage = nil }
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, self.storedHyMTModel == model else { return }
                 isHyMTModelInstalled = false
                 hyMTModelMessage = error.localizedDescription
             }
@@ -760,23 +830,30 @@ final class TranslationSessionStore {
 
     func downloadHyMTModel() {
         guard !isRunning, !isStarting, !isHyMTModelDownloading, !isHyMTModelChecking else { return }
+        let model = storedHyMTModel
         isHyMTModelDownloading = true
         hyMTDownloadProgress = 0
         hyMTModelMessage = nil
         hyMTModelTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            defer { isHyMTModelDownloading = false; hyMTModelTask = nil }
+            defer {
+                if self.storedHyMTModel == model {
+                    isHyMTModelDownloading = false
+                    hyMTModelTask = nil
+                }
+            }
             do {
-                _ = try await HyMTModelStore.shared.install { [weak self] value in
+                _ = try await HyMTModelStore.store(for: model).install { [weak self] value in
                     Task { @MainActor in
-                        guard let self, self.isHyMTModelDownloading else { return }
+                        guard let self, self.isHyMTModelDownloading, self.storedHyMTModel == model else { return }
                         self.hyMTDownloadProgress = value
                     }
                 }
+                guard !Task.isCancelled, self.storedHyMTModel == model else { return }
                 isHyMTModelInstalled = true
                 hyMTDownloadProgress = 1
             } catch {
-                if !Task.isCancelled { hyMTModelMessage = error.localizedDescription }
+                if !Task.isCancelled, self.storedHyMTModel == model { hyMTModelMessage = error.localizedDescription }
             }
         }
     }
@@ -785,17 +862,26 @@ final class TranslationSessionStore {
 
     func removeHyMTModel() {
         guard !isRunning, !isStarting, !isHyMTModelDownloading, !isHyMTModelChecking else { return }
+        let model = storedHyMTModel
         isHyMTModelChecking = true
         hyMTModelTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            defer { isHyMTModelChecking = false; hyMTModelTask = nil }
+            defer {
+                if self.storedHyMTModel == model {
+                    isHyMTModelChecking = false
+                    hyMTModelTask = nil
+                }
+            }
             do {
                 await hyMTTranslator.unload()
-                try await HyMTModelStore.shared.remove()
+                try await HyMTModelStore.store(for: model).remove()
+                guard !Task.isCancelled, self.storedHyMTModel == model else { return }
                 isHyMTModelInstalled = false
                 hyMTModelMessage = nil
                 resetTranslationCache()
-            } catch { hyMTModelMessage = error.localizedDescription }
+            } catch {
+                if self.storedHyMTModel == model { hyMTModelMessage = error.localizedDescription }
+            }
         }
     }
 
@@ -809,6 +895,8 @@ final class TranslationSessionStore {
                 hyMTEnabled = false
                 Task { await hyMTTranslator.unload() }
                 qwenTranslationModel = .off
+                sonioxTranslationModel = .off
+                mistralTranscriptionModel = .off
                 grokTranscriptionModel = .off
                 nariTranscriptionModel = .off
                 isUsingAzureMAI = false
@@ -1023,6 +1111,8 @@ final class TranslationSessionStore {
                 isUsingHyMT = false
                 isUsingCohere = false
                 qwenTranslationModel = .off
+                sonioxTranslationModel = .off
+                mistralTranscriptionModel = .off
                 grokTranscriptionModel = .off
                 isUsingAzureMAI = false
                 openAITranscriptionModel = .off
@@ -1067,6 +1157,8 @@ final class TranslationSessionStore {
                 isUsingHyMT = false
                 isUsingCohere = false
                 preferredQwenModel = qwenTranslationModel
+                sonioxTranslationModel = .off
+                mistralTranscriptionModel = .off
                 grokTranscriptionModel = .off
                 nariTranscriptionModel = .off
                 isUsingAzureMAI = false
@@ -1109,9 +1201,98 @@ final class TranslationSessionStore {
     var isUsingQwenTranslation: Bool { qwenTranslationModel.isEnabled }
     var hasQwenConfiguration: Bool {
         let model = qwenTranslationModel.isEnabled ? qwenTranslationModel : preferredQwenModel
-        let hasRequiredWorkspace = model == .audio31RealtimePlus || QwenTranslationModel.isValidWorkspaceID(qwenWorkspaceID)
+        let hasRequiredWorkspace = model.usesRealtimeAudioProtocol || QwenTranslationModel.isValidWorkspaceID(qwenWorkspaceID)
         return hasQwenAPIKey && hasRequiredWorkspace
     }
+
+    var hasSonioxAPIKey = SonioxAPIKeyStore.hasAPIKey()
+    var sonioxTranslationModel = SonioxTranslationModel.off {
+        didSet {
+            if sonioxTranslationModel.isEnabled {
+                isUsingHyMT = false
+                isUsingCohere = false
+                qwenTranslationModel = .off
+                mistralTranscriptionModel = .off
+                grokTranscriptionModel = .off
+                nariTranscriptionModel = .off
+                isUsingAzureMAI = false
+                openAITranscriptionModel = .off
+                openAITranslationModel = .off
+                geminiTranslationModel = .off
+                metaTranscriptionModel = .off
+                isTranscriptLintEnabled = false
+            }
+            persistSelectedSettings()
+            resetTranslationCache()
+            resetDubbingProgress()
+            refreshModelAvailability()
+            if oldValue.isEnabled, !sonioxTranslationModel.isEnabled,
+               !isRunning, !isStarting,
+               let failure = captureStartFailureMessage,
+               failure == SonioxCopy.configurationRequired || failure == SonioxCopy.languageUnsupported {
+                dismissCaptureStartFailure()
+                if statusMessage == failure { statusMessage = AppText.ready }
+            }
+        }
+    }
+    var isSonioxSourceAutoDetectionEnabled = true {
+        didSet { persistSelectedSettings() }
+    }
+    var isFinishingSoniox = false
+    var isReconnectingSoniox = false
+    @ObservationIgnored private var sonioxService = SonioxRealtimeTranslationService()
+    @ObservationIgnored private var sonioxTransitionTask: Task<Void, Never>?
+    private var sonioxTurnLineIDs: [String: UUID] = [:]
+    private var sonioxFinalizedSourceItemIDs: Set<String> = []
+    private var sonioxFinalizedTranslationItemIDs: Set<String> = []
+    private var sonioxItemOrder: [String] = []
+    private var sonioxSavedSourceText = ""
+    private var sonioxSavedTranslationText = ""
+
+    var hasMistralAPIKey = MistralAPIKeyStore.hasAPIKey()
+    var mistralTranscriptionModel = MistralTranscriptionModel.off {
+        didSet {
+            if mistralTranscriptionModel.isEnabled {
+                isUsingHyMT = false
+                isUsingCohere = false
+                qwenTranslationModel = .off
+                sonioxTranslationModel = .off
+                grokTranscriptionModel = .off
+                nariTranscriptionModel = .off
+                isUsingAzureMAI = false
+                openAITranscriptionModel = .off
+                openAITranslationModel = .off
+                geminiTranslationModel = .off
+                metaTranscriptionModel = .off
+                isTranscriptLintEnabled = false
+            }
+            persistSelectedSettings()
+            resetTranslationCache()
+            resetDubbingProgress()
+            refreshModelAvailability()
+            if oldValue.isEnabled, !mistralTranscriptionModel.isEnabled,
+               !isRunning, !isStarting,
+               let failure = captureStartFailureMessage,
+               failure == MistralCopy.configurationRequired || failure == MistralCopy.languageUnsupported {
+                dismissCaptureStartFailure()
+                if statusMessage == failure { statusMessage = AppText.ready }
+            }
+        }
+    }
+    var isMistralSourceAutoDetectionEnabled = true {
+        didSet { persistSelectedSettings() }
+    }
+    var isFinishingMistralSTT = false
+    var isReconnectingMistralSTT = false
+    @ObservationIgnored private var mistralTranscriber = MistralRealtimeTranscriber()
+    @ObservationIgnored private var mistralTransitionTask: Task<Void, Never>?
+#if DEBUG
+    var mistralTranslationForTesting: (@MainActor (String) async throws -> String)?
+#endif
+    private var mistralTurnLineIDs: [String: UUID] = [:]
+    private var mistralFinalizedItemIDs: Set<String> = []
+    private var mistralItemOrder: [String] = []
+    private var mistralSavedTranscriptText = ""
 
     var hasGrokAPIKey = GrokAPIKeyStore.hasAPIKey()
     var grokTranscriptionModel = GrokTranscriptionModel.off {
@@ -1120,6 +1301,8 @@ final class TranslationSessionStore {
                 isUsingHyMT = false
                 isUsingCohere = false
                 qwenTranslationModel = .off
+                sonioxTranslationModel = .off
+                mistralTranscriptionModel = .off
                 nariTranscriptionModel = .off
                 isUsingAzureMAI = false
                 openAITranscriptionModel = .off
@@ -1204,6 +1387,8 @@ final class TranslationSessionStore {
                 isUsingHyMT = false
                 isUsingCohere = false
                 qwenTranslationModel = .off
+                sonioxTranslationModel = .off
+                mistralTranscriptionModel = .off
                 grokTranscriptionModel = .off
                 nariTranscriptionModel = .off
                 selectedModel = .appleSystem
@@ -1242,6 +1427,8 @@ final class TranslationSessionStore {
                 isUsingHyMT = false
                 isUsingCohere = false
                 qwenTranslationModel = .off
+                sonioxTranslationModel = .off
+                mistralTranscriptionModel = .off
                 grokTranscriptionModel = .off
                 nariTranscriptionModel = .off
                 isUsingAzureMAI = false
@@ -1260,6 +1447,8 @@ final class TranslationSessionStore {
                 isUsingHyMT = false
                 isUsingCohere = false
                 qwenTranslationModel = .off
+                sonioxTranslationModel = .off
+                mistralTranscriptionModel = .off
                 grokTranscriptionModel = .off
                 nariTranscriptionModel = .off
                 isUsingAzureMAI = false
@@ -1283,6 +1472,8 @@ final class TranslationSessionStore {
                 isUsingHyMT = false
                 isUsingCohere = false
                 qwenTranslationModel = .off
+                sonioxTranslationModel = .off
+                mistralTranscriptionModel = .off
                 grokTranscriptionModel = .off
                 nariTranscriptionModel = .off
                 isUsingAzureMAI = false
@@ -1317,6 +1508,8 @@ final class TranslationSessionStore {
                 isUsingHyMT = false
                 isUsingCohere = false
                 qwenTranslationModel = .off
+                sonioxTranslationModel = .off
+                mistralTranscriptionModel = .off
                 grokTranscriptionModel = .off
                 nariTranscriptionModel = .off
                 isUsingAzureMAI = false
@@ -1423,7 +1616,7 @@ final class TranslationSessionStore {
     }
     var isUsingAppleTextTranslation: Bool {
         !isUsingHyMT && !isTranscribeOnlyMode && !openAITranslationModel.isEnabled
-            && !geminiTranslationModel.isEnabled && !isUsingQwenTranslation
+            && !geminiTranslationModel.isEnabled && !isUsingQwenTranslation && !isUsingSoniox
     }
     var isJevSelectionEnabled = false {
         didSet {
@@ -1807,7 +2000,7 @@ final class TranslationSessionStore {
     var canRestartForUpdate: Bool {
         !isPreparingApplicationTermination && !isRunning && !isStarting && !isPaused
             && !isFinishingHyMT && !isFinishingCohere && !isFinishingNariSTT
-            && !isFinishingQwenTranslation && !isFinishingGrokSTT && !isFinishingAzureMAI
+            && !isFinishingQwenTranslation && !isFinishingSoniox && !isFinishingMistralSTT && !isFinishingGrokSTT && !isFinishingAzureMAI
             && !isFoundationTranscriptCleanupRunning && !capturePermissionSetup.isRequesting
             && !isDownloadingModelAssets && !isHyMTModelDownloading && !isCohereModelDownloading
             && !isHyMTModelChecking && !isCohereModelChecking
@@ -1869,6 +2062,14 @@ final class TranslationSessionStore {
         nariTranscriptionModel.isEnabled
     }
 
+    var isUsingSoniox: Bool {
+        sonioxTranslationModel.isEnabled
+    }
+
+    var isUsingMistralSTT: Bool {
+        mistralTranscriptionModel.isEnabled
+    }
+
     var isUsingGrokSTT: Bool {
         grokTranscriptionModel.isEnabled
     }
@@ -1881,6 +2082,8 @@ final class TranslationSessionStore {
             && !isUsingAzureMAI
             && !isUsingNariSTT
             && !isUsingGrokSTT
+            && !isUsingSoniox
+            && !isUsingMistralSTT
             && !isUsingQwenTranslation
             && !isUsingCohere
     }
@@ -1890,7 +2093,7 @@ final class TranslationSessionStore {
     }
 
     var isUsingProviderRealtimeTranslation: Bool {
-        isUsingQwenTranslation || isUsingOpenAIRealtimeTranslation || isUsingGeminiTranslation
+        isUsingQwenTranslation || (isUsingSoniox && !isTranscribeOnlyMode) || isUsingOpenAIRealtimeTranslation || isUsingGeminiTranslation
     }
 
     var isTranscribeOnlyMode: Bool {
@@ -2072,6 +2275,10 @@ final class TranslationSessionStore {
                     statusMessage = AppText.connectingMetaScribe
                 } else if configuration.qwenTranslationModel.isEnabled {
                     statusMessage = QwenCopy.connecting
+                } else if configuration.sonioxTranslationModel.isEnabled {
+                    statusMessage = SonioxCopy.connecting
+                } else if configuration.mistralTranscriptionModel.isEnabled {
+                    statusMessage = MistralCopy.connecting
                 } else if configuration.grokTranscriptionModel.isEnabled {
                     statusMessage = GrokCopy.connecting
                 } else if configuration.nariTranscriptionModel.isEnabled {
@@ -2121,6 +2328,8 @@ final class TranslationSessionStore {
                                 metaVoiceTranscriber: metaVoiceTranscriber,
                                 azureMAITranscriber: azureMAITranscriber,
                                 grokTranscriber: grokTranscriber,
+                                sonioxService: sonioxService,
+                                mistralTranscriber: mistralTranscriber,
                                 nariTranscriber: nariTranscriber,
                                 qwenTranslator: qwenTranslator,
                                 cohereTranscriber: cohereTranscriber
@@ -2201,6 +2410,14 @@ final class TranslationSessionStore {
         }
         if isUsingQwenTranslation, isRunning {
             finishQwenCapture()
+            return
+        }
+        if isUsingSoniox, isRunning {
+            finishSonioxCapture()
+            return
+        }
+        if isUsingMistralSTT, isRunning {
+            finishMistralCapture()
             return
         }
         if isUsingGrokSTT, isRunning {
@@ -2391,6 +2608,10 @@ final class TranslationSessionStore {
         isFinishingCohere = false
         isFinishingQwenTranslation = false
         isReconnectingQwenTranslation = false
+        isFinishingSoniox = false
+        isReconnectingSoniox = false
+        isFinishingMistralSTT = false
+        isReconnectingMistralSTT = false
         isFinishingGrokSTT = false
         isReconnectingGrokSTT = false
         isFinishingNariSTT = false
@@ -2527,6 +2748,10 @@ final class TranslationSessionStore {
             qwenAudioOutputEnabled: isUsingQwenTranslation && isDubbingEnabled,
             grokTranscriptionModel: grokTranscriptionModel,
             usesGrokSourceAutoDetection: isGrokSourceAutoDetectionEnabled,
+            sonioxTranslationModel: sonioxTranslationModel,
+            usesSonioxSourceAutoDetection: isSonioxSourceAutoDetectionEnabled,
+            mistralTranscriptionModel: mistralTranscriptionModel,
+            usesMistralSourceAutoDetection: isMistralSourceAutoDetectionEnabled,
             nariTranscriptionModel: nariTranscriptionModel,
             usesNariSourceAutoDetection: isNariSourceAutoDetectionEnabled,
             azureMAIEnabled: isUsingAzureMAI,
@@ -2540,6 +2765,7 @@ final class TranslationSessionStore {
             usesAppleFastCaptions: isUsingAppleFastCaptions,
             appleTranslationOptions: appleTranslationOptions,
             hyMTEnabled: isUsingHyMT,
+            hyMTModel: selectedHyMTModel,
             hyMTTerminologyText: hyMTTerminologyText,
             cohereEnabled: isUsingCohere,
             cohereTranscribeModel: cohereTranscribeModel,
@@ -2595,6 +2821,14 @@ final class TranslationSessionStore {
         }
         if isUsingQwenTranslation, isRunning, pipelineLifecycle.acceptsSample(generation: generation) {
             finishQwenCapture()
+            return
+        }
+        if isUsingSoniox, isRunning, pipelineLifecycle.acceptsSample(generation: generation) {
+            finishSonioxCapture()
+            return
+        }
+        if isUsingMistralSTT, isRunning, pipelineLifecycle.acceptsSample(generation: generation) {
+            finishMistralCapture()
             return
         }
         if isUsingGrokSTT, isRunning, pipelineLifecycle.acceptsSample(generation: generation) {
@@ -2665,6 +2899,21 @@ final class TranslationSessionStore {
         if engine == .qwen, !hasQwenConfiguration {
             return .init(issue: .qwenConfigurationMissing)
         }
+        if engine == .soniox {
+            if !hasSonioxAPIKey { return .init(issue: .sonioxAPIKeyMissing) }
+            if !isSonioxSourceAutoDetectionEnabled, SonioxTranslationModel.languageCode(for: standardSourceLanguage) == nil {
+                return .init(issue: .sonioxLanguageUnsupported)
+            }
+            if !isTranscribeOnlyMode, SonioxTranslationModel.languageCode(for: targetLanguage) == nil {
+                return .init(issue: .sonioxLanguageUnsupported)
+            }
+        }
+        if engine == .mistral {
+            if !hasMistralAPIKey { return .init(issue: .mistralAPIKeyMissing) }
+            if !isMistralSourceAutoDetectionEnabled, MistralTranscriptionModel.languageCode(for: standardSourceLanguage) == nil {
+                return .init(issue: .mistralLanguageUnsupported)
+            }
+        }
         if engine == .grok {
             if !hasGrokAPIKey { return .init(issue: .grokAPIKeyMissing) }
             if !isGrokSourceAutoDetectionEnabled, GrokTranscriptionModel.languageCode(for: standardSourceLanguage) == nil {
@@ -2693,8 +2942,8 @@ final class TranslationSessionStore {
             localModel = switch engine {
             case .apple: .appleSystem
             case .hyMT: .appleSpeechOnly
-            case .cohere, .azure, .meta: .appleOnDevice
-            case .openAI, .gemini, .qwen, .grok, .nari: nil
+            case .cohere, .azure, .meta, .mistral: .appleOnDevice
+            case .openAI, .gemini, .qwen, .soniox, .grok, .nari: nil
             }
         }
         return StartReadinessPolicy.assess(
@@ -2758,8 +3007,8 @@ final class TranslationSessionStore {
     private var requiredLocalModelForStart: IntelligenceModel? {
         if isUsingHyMT { return .appleSpeechOnly }
         if isUsingCohere { return isTranscribeOnlyMode ? nil : .appleOnDevice }
-        if isUsingQwenTranslation { return nil }
-        if isUsingNariSTT || isUsingGrokSTT {
+        if isUsingQwenTranslation || isUsingSoniox { return nil }
+        if isUsingNariSTT || isUsingGrokSTT || isUsingMistralSTT {
             return isTranscribeOnlyMode ? nil : .appleOnDevice
         }
         if openAITranslationModel.usesRealtimeAudioTranslation {
@@ -2791,6 +3040,14 @@ final class TranslationSessionStore {
             return AppText.metaAPIKeyMissing
         case .qwenConfigurationMissing:
             return QwenCopy.configurationRequired(for: isUsingQwenTranslation ? qwenTranslationModel : preferredQwenModel)
+        case .sonioxAPIKeyMissing:
+            return SonioxCopy.configurationRequired
+        case .sonioxLanguageUnsupported:
+            return SonioxCopy.languageUnsupported
+        case .mistralAPIKeyMissing:
+            return MistralCopy.configurationRequired
+        case .mistralLanguageUnsupported:
+            return MistralCopy.languageUnsupported
         case .grokAPIKeyMissing:
             return GrokCopy.configurationRequired
         case .grokLanguageUnsupported:
@@ -2802,7 +3059,7 @@ final class TranslationSessionStore {
         case .hyMTModelMissing:
             if isHyMTModelChecking { return HyMTCopy.checking }
             if isHyMTModelDownloading { return AppText.modelStatusDownloading }
-            return HyMTCopy.required
+            return HyMTCopy.required(for: selectedHyMTModel)
         case .cohereModelMissing:
             if isCohereModelChecking { return CohereCopy.checking }
             if isCohereModelDownloading { return CohereCopy.downloading }
@@ -2845,6 +3102,14 @@ final class TranslationSessionStore {
             pauseQwenCapture()
             return
         }
+        if isUsingSoniox {
+            pauseSonioxCapture()
+            return
+        }
+        if isUsingMistralSTT {
+            pauseMistralCapture()
+            return
+        }
         if isUsingGrokSTT {
             pauseGrokCapture()
             return
@@ -2871,6 +3136,14 @@ final class TranslationSessionStore {
         guard captureControlState.canResume else { return }
         if isUsingQwenTranslation {
             resumeQwenCapture()
+            return
+        }
+        if isUsingSoniox {
+            resumeSonioxCapture()
+            return
+        }
+        if isUsingMistralSTT {
+            resumeMistralCapture()
             return
         }
         if isUsingGrokSTT {
@@ -3157,8 +3430,14 @@ final class TranslationSessionStore {
     }
 
     var languageSummary: String {
-        if isUsingQwenTranslation { return AppText.openAILanguageSummary(target: targetLanguage.localizedTitle) }
-        if isUsingGeminiTranscriptionMode || (isUsingNariSTT && isNariSourceAutoDetectionEnabled) || (isUsingGrokSTT && isGrokSourceAutoDetectionEnabled) {
+        if isUsingQwenTranslation || (isUsingSoniox && isSonioxSourceAutoDetectionEnabled && !isTranscribeOnlyMode) {
+            return AppText.openAILanguageSummary(target: targetLanguage.localizedTitle)
+        }
+        if isUsingGeminiTranscriptionMode
+            || (isUsingNariSTT && isNariSourceAutoDetectionEnabled)
+            || (isUsingGrokSTT && isGrokSourceAutoDetectionEnabled)
+            || (isUsingMistralSTT && isMistralSourceAutoDetectionEnabled)
+            || (isUsingSoniox && isSonioxSourceAutoDetectionEnabled && isTranscribeOnlyMode) {
             return AppText.localized(
                 english: "Automatic language detection",
                 korean: "입력 언어 자동 감지",
@@ -3185,6 +3464,8 @@ final class TranslationSessionStore {
             && !openAITranslationModel.isEnabled
             && !isUsingGeminiTranslation
             && !isUsingQwenTranslation
+            && !isUsingSoniox
+            && !isUsingMistralSTT
             && !isUsingCohere
     }
 
@@ -3222,7 +3503,8 @@ final class TranslationSessionStore {
     func useQuickTargetLanguage(_ language: LanguageOption) {
         guard !isRunning else { return }
         guard !isTranscribeOnlyMode else { return }
-        guard isUsingQwenTranslation || (isUsingCohere && isCohereSourceAutoDetectionEnabled)
+        guard isUsingQwenTranslation || (isUsingSoniox && isSonioxSourceAutoDetectionEnabled)
+                || (isUsingCohere && isCohereSourceAutoDetectionEnabled)
                 || language != sourceLanguage else {
             showToast(AppText.sameLanguageTranslationUnavailable)
             return
@@ -3263,6 +3545,8 @@ final class TranslationSessionStore {
         isUsingHyMT = false
         isUsingCohere = false
         qwenTranslationModel = .off
+        sonioxTranslationModel = .off
+        mistralTranscriptionModel = .off
         grokTranscriptionModel = .off
         nariTranscriptionModel = .off
         isUsingAzureMAI = false
@@ -3418,6 +3702,52 @@ final class TranslationSessionStore {
         hasQwenAPIKey = false
     }
 
+    func useSonioxMode() {
+        guard !isRunning, !isStarting else { return }
+        if !sonioxTranslationModel.isEnabled {
+            sonioxTranslationModel = .sttRTV6
+        }
+        clearTranscribeOnlyNotice(resetActivation: true)
+        if !isTranscribeOnlyMode {
+            restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+            applyAppleVoiceOutputDefault()
+        }
+    }
+
+    func saveSonioxAPIKey(_ key: String) throws {
+        guard !isRunning, !isStarting else { return }
+        try SonioxAPIKeyStore.saveAPIKey(key)
+        hasSonioxAPIKey = true
+    }
+
+    func removeSonioxAPIKey() throws {
+        guard !isRunning, !isStarting else { return }
+        try SonioxAPIKeyStore.deleteAPIKey()
+        hasSonioxAPIKey = false
+    }
+
+    func useMistralMode() {
+        guard !isRunning, !isStarting else { return }
+        selectedModel = .appleSpeechOnly
+        if !isUsingMistralSTT {
+            mistralTranscriptionModel = .voxtralMiniRealtime31
+        }
+        prepareTranscribeOnlyPresentation()
+        clearTranscribeOnlyNotice(resetActivation: true)
+    }
+
+    func saveMistralAPIKey(_ key: String) throws {
+        guard !isRunning, !isStarting else { return }
+        try MistralAPIKeyStore.saveAPIKey(key)
+        hasMistralAPIKey = true
+    }
+
+    func removeMistralAPIKey() throws {
+        guard !isRunning, !isStarting else { return }
+        try MistralAPIKeyStore.deleteAPIKey()
+        hasMistralAPIKey = false
+    }
+
     func useGrokSTTMode() {
         guard !isRunning, !isStarting else { return }
         selectedModel = .appleSpeechOnly
@@ -3510,7 +3840,7 @@ final class TranslationSessionStore {
         if isTranscribeOnlyMode {
             selectedModel = .appleSystem
         }
-        if (isUsingNariSTT || isUsingGrokSTT || (isUsingCohere && !isCohereSourceAutoDetectionEnabled)), sourceLanguage == targetLanguage {
+        if (isUsingNariSTT || isUsingGrokSTT || isUsingMistralSTT || (isUsingSoniox && !isSonioxSourceAutoDetectionEnabled) || (isUsingCohere && !isCohereSourceAutoDetectionEnabled)), sourceLanguage == targetLanguage {
             updateLanguagePair(source: sourceLanguage, target: fallbackTargetLanguage(excluding: sourceLanguage, preferred: .korean))
         }
         if openAITranscriptionModel.isEnabled || openAITranslationModel.isEnabled {
@@ -4346,6 +4676,23 @@ final class TranslationSessionStore {
             try await qwenTranslator.start(workspaceID: configuration.qwenWorkspaceID,
                 targetLanguage: configuration.targetLanguage, audioOutputEnabled: configuration.qwenAudioOutputEnabled,
                 model: configuration.qwenTranslationModel)
+        } else if configuration.sonioxTranslationModel.isEnabled {
+            sonioxService = SonioxRealtimeTranslationService()
+            configureSonioxCallbacks(service: sonioxService, generation: generation)
+            try await sonioxService.start(
+                model: configuration.sonioxTranslationModel,
+                sourceLanguage: configuration.usesSonioxSourceAutoDetection ? nil : configuration.sourceLanguage,
+                targetLanguage: configuration.isTranscribeOnlyMode ? nil : configuration.targetLanguage,
+                autoDetectLanguage: configuration.usesSonioxSourceAutoDetection
+            )
+        } else if configuration.mistralTranscriptionModel.isEnabled {
+            mistralTranscriber = MistralRealtimeTranscriber()
+            configureMistralCallbacks(service: mistralTranscriber, generation: generation)
+            try await mistralTranscriber.start(
+                model: configuration.mistralTranscriptionModel,
+                sourceLanguage: configuration.sourceLanguage,
+                autoDetectLanguage: configuration.usesMistralSourceAutoDetection
+            )
         } else if configuration.nariTranscriptionModel.isEnabled {
             nariTranscriber = NariRealtimeTranscriber()
             configureNariCallbacks(service: nariTranscriber, generation: generation)
@@ -4380,7 +4727,7 @@ final class TranslationSessionStore {
                 }
             } else {
                 try service.start(endpoint: configuration.azureSpeechEndpoint, key: key,
-                                  language: language, handler: handler)
+                                  language: language, model: configuration.azureTranscriptionModel, handler: handler)
             }
         } else if configuration.cohereEnabled {
             statusMessage = CohereCopy.loadingModel
@@ -4461,6 +4808,8 @@ final class TranslationSessionStore {
             && !configuration.metaTranscriptionModel.isEnabled
             && !configuration.nariTranscriptionModel.isEnabled
             && !configuration.qwenTranslationModel.isEnabled
+            && !configuration.sonioxTranslationModel.isEnabled
+            && !configuration.mistralTranscriptionModel.isEnabled
             && !configuration.grokTranscriptionModel.isEnabled
             && !configuration.azureMAIEnabled
             && !configuration.cohereEnabled
@@ -4539,6 +4888,10 @@ final class TranslationSessionStore {
         qwenTranslator.stop()
         grokTransitionTask?.cancel()
         grokTransitionTask = nil
+        sonioxTransitionTask?.cancel()
+        sonioxTransitionTask = nil
+        mistralTransitionTask?.cancel()
+        mistralTransitionTask = nil
         nariTransitionTask?.cancel()
         nariTransitionTask = nil
         geminiSessionRefreshTask?.cancel()
@@ -4566,6 +4919,13 @@ final class TranslationSessionStore {
         grokTranscriber.onTranscript = nil
         grokTranscriber.onError = nil
         grokTranscriber.stop()
+        sonioxService.onSourceTranscript = nil
+        sonioxService.onTranslation = nil
+        sonioxService.onError = nil
+        sonioxService.stop()
+        mistralTranscriber.onTranscript = nil
+        mistralTranscriber.onError = nil
+        mistralTranscriber.stop()
         nariTranscriber.onTranscript = nil
         nariTranscriber.onError = nil
         nariTranscriber.stop()
@@ -4774,6 +5134,8 @@ final class TranslationSessionStore {
         metaVoiceTranscriber.setPaused(isPaused)
         azureMAITranscriber.setPaused(isPaused)
         grokTranscriber.setPaused(isPaused)
+        sonioxService.setPaused(isPaused)
+        mistralTranscriber.setPaused(isPaused)
         nariTranscriber.setPaused(isPaused)
         qwenTranslator.setPaused(isPaused)
         cohereTranscriber.setPaused(isPaused)
@@ -4844,6 +5206,8 @@ final class TranslationSessionStore {
                     openAITranscriber: openAITranscriber, geminiLiveTranslator: geminiLiveTranslator,
                     metaVoiceTranscriber: metaVoiceTranscriber, azureMAITranscriber: azureMAITranscriber,
                     grokTranscriber: grokTranscriber,
+                    sonioxService: sonioxService,
+                    mistralTranscriber: mistralTranscriber,
                     nariTranscriber: service,
                     qwenTranslator: qwenTranslator,
                     cohereTranscriber: cohereTranscriber
@@ -5048,6 +5412,8 @@ final class TranslationSessionStore {
                     openAITranscriber: openAITranscriber, geminiLiveTranslator: geminiLiveTranslator,
                     metaVoiceTranscriber: metaVoiceTranscriber, azureMAITranscriber: azureMAITranscriber,
                     grokTranscriber: grokTranscriber,
+                    sonioxService: sonioxService,
+                    mistralTranscriber: mistralTranscriber,
                     nariTranscriber: nariTranscriber,
                     qwenTranslator: service,
                     cohereTranscriber: cohereTranscriber
@@ -5152,6 +5518,8 @@ final class TranslationSessionStore {
                     openAITranscriber: openAITranscriber, geminiLiveTranslator: geminiLiveTranslator,
                     metaVoiceTranscriber: metaVoiceTranscriber, azureMAITranscriber: azureMAITranscriber,
                     grokTranscriber: service,
+                    sonioxService: sonioxService,
+                    mistralTranscriber: mistralTranscriber,
                     nariTranscriber: nariTranscriber,
                     qwenTranslator: qwenTranslator,
                     cohereTranscriber: cohereTranscriber
@@ -5201,6 +5569,249 @@ final class TranslationSessionStore {
         }
     }
 
+    private func configureSonioxCallbacks(service: SonioxRealtimeTranslationService, generation: UInt64) {
+        service.onSourceTranscript = { [weak self, weak service] update in
+            await self?.receiveSonioxTranscript(update, service: service, generation: generation)
+        }
+        service.onTranslation = { [weak self, weak service] update in
+            await self?.receiveSonioxTranscript(update, service: service, generation: generation)
+        }
+        service.onError = { [weak self, weak service] error in
+            await self?.receiveSonioxError(error, service: service, generation: generation)
+        }
+    }
+
+    private func receiveSonioxError(_ error: Error, service: SonioxRealtimeTranslationService?, generation: UInt64) {
+        guard let service, service === sonioxService else { return }
+        guard !isStarting else { return }
+        handleFatalPipelineError(error, generation: generation)
+    }
+
+    private func pauseSonioxCapture() {
+        audioSamplePipelineRegistry.clear()
+        sonioxService.setPaused(true)
+        isPaused = true
+        stopSpeaking()
+        statusMessage = AppText.paused
+        let service = sonioxService
+        let generation = pipelineLifecycle.generation
+        sonioxTransitionTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await service.finish()
+                guard !Task.isCancelled, service === sonioxService,
+                      pipelineLifecycle.acceptsSample(generation: generation) else { return }
+                _ = checkpointPendingTranscriptSave()
+            } catch is CancellationError {
+            } catch {
+                receiveSonioxError(error, service: service, generation: generation)
+            }
+        }
+    }
+
+    private func resumeSonioxCapture() {
+        isReconnectingSoniox = true
+        statusMessage = SonioxCopy.connecting
+        let previousTransition = sonioxTransitionTask
+        let service = sonioxService
+        let configuration = currentStartConfiguration()
+        let generation = pipelineLifecycle.generation
+        sonioxTransitionTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            if let previousTransition { await previousTransition.value }
+            guard !Task.isCancelled, service === sonioxService, isPaused,
+                  pipelineLifecycle.acceptsSample(generation: generation),
+                  configuration == currentStartConfiguration() else { return }
+            do {
+                try await service.start(
+                    model: configuration.sonioxTranslationModel,
+                    sourceLanguage: configuration.usesSonioxSourceAutoDetection ? nil : configuration.sourceLanguage,
+                    targetLanguage: configuration.isTranscribeOnlyMode ? nil : configuration.targetLanguage,
+                    autoDetectLanguage: configuration.usesSonioxSourceAutoDetection
+                )
+                guard !Task.isCancelled, service === sonioxService,
+                      pipelineLifecycle.acceptsSample(generation: generation),
+                      configuration == currentStartConfiguration() else { return }
+                audioSamplePipelineRegistry.publish(
+                    generation: generation, transcriber: transcriber,
+                    openAITranscriber: openAITranscriber, geminiLiveTranslator: geminiLiveTranslator,
+                    metaVoiceTranscriber: metaVoiceTranscriber, azureMAITranscriber: azureMAITranscriber,
+                    grokTranscriber: grokTranscriber,
+                    sonioxService: service,
+                    mistralTranscriber: mistralTranscriber,
+                    nariTranscriber: nariTranscriber,
+                    qwenTranslator: qwenTranslator,
+                    cohereTranscriber: cohereTranscriber
+                )
+                isReconnectingSoniox = false
+                isPaused = false
+                statusMessage = AppText.listeningForSpeech(from: audioInputSource)
+            } catch is CancellationError {
+            } catch {
+                receiveSonioxError(error, service: service, generation: generation)
+            }
+        }
+    }
+
+    private func finishSonioxCapture() {
+        guard !isFinishingSoniox else { return }
+        if isReconnectingSoniox {
+            sonioxTransitionTask?.cancel()
+            pipelineLifecycle.stop()
+            finishPipeline(statusOverride: nil)
+            return
+        }
+        isFinishingSoniox = true
+        statusMessage = SonioxCopy.finishing
+        audioSamplePipelineRegistry.clear()
+        sonioxService.setPaused(true)
+        let previousTransition = sonioxTransitionTask
+        let service = sonioxService
+        let generation = pipelineLifecycle.generation
+        sonioxTransitionTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await stopCapture()
+            if let previousTransition { await previousTransition.value }
+            guard !Task.isCancelled, service === sonioxService,
+                  pipelineLifecycle.acceptsSample(generation: generation) else { return }
+            do {
+                try await service.finish()
+                guard !Task.isCancelled, service === sonioxService,
+                      pipelineLifecycle.acceptsSample(generation: generation) else { return }
+                pipelineLifecycle.stop()
+                finishPipeline(statusOverride: nil)
+            } catch is CancellationError {
+            } catch {
+                receiveSonioxError(error, service: service, generation: generation)
+            }
+        }
+    }
+
+    private func configureMistralCallbacks(service: MistralRealtimeTranscriber, generation: UInt64) {
+        service.onTranscript = { [weak self, weak service] update in
+            await self?.receiveMistralTranscript(update, service: service, generation: generation)
+        }
+        service.onError = { [weak self, weak service] error in
+            await self?.receiveMistralError(error, service: service, generation: generation)
+        }
+    }
+
+    private func receiveMistralError(_ error: Error, service: MistralRealtimeTranscriber?, generation: UInt64) {
+        guard let service, service === mistralTranscriber else { return }
+        guard !isStarting else { return }
+        handleFatalPipelineError(error, generation: generation)
+    }
+
+    private func pauseMistralCapture() {
+        audioSamplePipelineRegistry.clear()
+        mistralTranscriber.setPaused(true)
+        isPaused = true
+        stopSpeaking()
+        statusMessage = AppText.paused
+        let service = mistralTranscriber
+        let generation = pipelineLifecycle.generation
+        mistralTransitionTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await service.finish()
+                guard !Task.isCancelled, service === mistralTranscriber,
+                      pipelineLifecycle.acceptsSample(generation: generation) else { return }
+                _ = checkpointPendingTranscriptSave()
+            } catch is CancellationError {
+            } catch {
+                receiveMistralError(error, service: service, generation: generation)
+            }
+        }
+    }
+
+    private func resumeMistralCapture() {
+        isReconnectingMistralSTT = true
+        statusMessage = MistralCopy.reconnecting
+        let previousTransition = mistralTransitionTask
+        let service = mistralTranscriber
+        let configuration = currentStartConfiguration()
+        let generation = pipelineLifecycle.generation
+        mistralTransitionTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            if let previousTransition { await previousTransition.value }
+            guard !Task.isCancelled, service === mistralTranscriber, isPaused,
+                  pipelineLifecycle.acceptsSample(generation: generation),
+                  configuration == currentStartConfiguration() else { return }
+            do {
+                try await service.start(
+                    model: configuration.mistralTranscriptionModel,
+                    sourceLanguage: configuration.sourceLanguage,
+                    autoDetectLanguage: configuration.usesMistralSourceAutoDetection
+                )
+                guard !Task.isCancelled, service === mistralTranscriber,
+                      pipelineLifecycle.acceptsSample(generation: generation),
+                      configuration == currentStartConfiguration() else { return }
+                audioSamplePipelineRegistry.publish(
+                    generation: generation, transcriber: transcriber,
+                    openAITranscriber: openAITranscriber, geminiLiveTranslator: geminiLiveTranslator,
+                    metaVoiceTranscriber: metaVoiceTranscriber, azureMAITranscriber: azureMAITranscriber,
+                    grokTranscriber: grokTranscriber,
+                    sonioxService: sonioxService,
+                    mistralTranscriber: service,
+                    nariTranscriber: nariTranscriber,
+                    qwenTranslator: qwenTranslator,
+                    cohereTranscriber: cohereTranscriber
+                )
+                isReconnectingMistralSTT = false
+                isPaused = false
+                statusMessage = AppText.listeningForSpeech(from: audioInputSource)
+            } catch is CancellationError {
+            } catch {
+                receiveMistralError(error, service: service, generation: generation)
+            }
+        }
+    }
+
+    private func finishMistralCapture() {
+        guard !isFinishingMistralSTT else { return }
+        if isReconnectingMistralSTT {
+            mistralTransitionTask?.cancel()
+            pipelineLifecycle.stop()
+            finishPipeline(statusOverride: nil)
+            return
+        }
+        isFinishingMistralSTT = true
+        statusMessage = MistralCopy.finishing
+        audioSamplePipelineRegistry.clear()
+        mistralTranscriber.setPaused(true)
+        let previousTransition = mistralTransitionTask
+        let service = mistralTranscriber
+        let generation = pipelineLifecycle.generation
+        mistralTransitionTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await stopCapture()
+            if let previousTransition { await previousTransition.value }
+            guard !Task.isCancelled, service === mistralTranscriber,
+                  pipelineLifecycle.acceptsSample(generation: generation) else { return }
+            do {
+                try await service.finish()
+                try await drainMistralTranslations()
+                guard !Task.isCancelled, service === mistralTranscriber,
+                      pipelineLifecycle.acceptsSample(generation: generation) else { return }
+                pipelineLifecycle.stop()
+                finishPipeline(statusOverride: nil)
+            } catch is CancellationError {
+            } catch {
+                receiveMistralError(error, service: service, generation: generation)
+            }
+        }
+    }
+
+    private func drainMistralTranslations() async throws {
+        guard !isTranscribeOnlyMode else { return }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(15))
+        while translationTask != nil, ContinuousClock.now < deadline {
+            try Task.checkCancellation()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        if translationTask != nil { throw MistralTranscriptionError.finishTimeout }
+    }
+
     private func drainGrokTranslations() async throws {
         guard !isTranscribeOnlyMode else { return }
         let deadline = ContinuousClock.now.advanced(by: .seconds(15))
@@ -5225,6 +5836,18 @@ final class TranslationSessionStore {
         grokFinalizedItemIDs.removeAll()
         grokItemOrder.removeAll()
         if clearsVisibleLines { grokSavedTranscriptText = "" }
+        sonioxTurnLineIDs.removeAll()
+        sonioxFinalizedSourceItemIDs.removeAll()
+        sonioxFinalizedTranslationItemIDs.removeAll()
+        sonioxItemOrder.removeAll()
+        if clearsVisibleLines {
+            sonioxSavedSourceText = ""
+            sonioxSavedTranslationText = ""
+        }
+        mistralTurnLineIDs.removeAll()
+        mistralFinalizedItemIDs.removeAll()
+        mistralItemOrder.removeAll()
+        if clearsVisibleLines { mistralSavedTranscriptText = "" }
         nariTurnLineIDs.removeAll()
         nariFinalizedItemIDs.removeAll()
         nariItemOrder.removeAll()
@@ -5354,7 +5977,7 @@ final class TranslationSessionStore {
 
     private func warmTranslationSession() {
         cancelTranslationSessionWarmup()
-        guard !isUsingQwenTranslation, !openAITranslationModel.isEnabled, !geminiTranslationModel.isEnabled else { return }
+        guard !isUsingQwenTranslation, !isUsingSoniox, !openAITranslationModel.isEnabled, !geminiTranslationModel.isEnabled else { return }
         if isUsingHyMT {
             guard !isTranscribeOnlyMode, sourceLanguage != targetLanguage else { return }
 #if DEBUG
@@ -5373,7 +5996,7 @@ final class TranslationSessionStore {
             guard let self else { return }
             do {
                 if warmConfiguration.hyMTEnabled {
-                    try await hyMTTranslator.prepare()
+                    try await hyMTTranslator.prepare(model: warmConfiguration.hyMTModel)
                 } else if let translationSessionPreparer {
                     try await translationSessionPreparer(
                         warmSourceLanguage,
@@ -5620,6 +6243,12 @@ final class TranslationSessionStore {
         maiStreamingDeployment = defaults.string(forKey: "maiStreamingDeployment") ?? ""
         maiVoiceName = defaults.string(forKey: "maiVoiceName") ?? ""
         let restoredHyMTMode = defaults.bool(forKey: "hyMTEnabled")
+        if let rawHyMTModelID = defaults.string(forKey: SettingsKey.hyMTModelID),
+           let model = HyMTLocalModel(rawValue: rawHyMTModelID) {
+            storedHyMTModel = model
+        } else {
+            storedHyMTModel = .hyMT2_1_8B
+        }
         let restoredCohereMode = defaults.bool(forKey: SettingsKey.cohereEnabled)
         cohereTranscribeModel = defaults.string(forKey: SettingsKey.cohereTranscribeModel)
             .flatMap(CohereTranscribeModel.init(rawValue:)) ?? .transcribe2Nano
@@ -5644,6 +6273,12 @@ final class TranslationSessionStore {
         let restoredGrokModel = defaults.string(forKey: SettingsKey.grokTranscriptionModelID)
             .flatMap(GrokTranscriptionModel.init(rawValue:)) ?? .off
         isGrokSourceAutoDetectionEnabled = defaults.object(forKey: SettingsKey.grokSourceAutoDetectionEnabled) as? Bool ?? true
+        let restoredSonioxModel = defaults.string(forKey: SettingsKey.sonioxTranslationModelID)
+            .flatMap(SonioxTranslationModel.init(rawValue:)) ?? .off
+        isSonioxSourceAutoDetectionEnabled = defaults.object(forKey: SettingsKey.sonioxSourceAutoDetectionEnabled) as? Bool ?? true
+        let restoredMistralModel = defaults.string(forKey: SettingsKey.mistralTranscriptionModelID)
+            .flatMap(MistralTranscriptionModel.init(rawValue:)) ?? .off
+        isMistralSourceAutoDetectionEnabled = defaults.object(forKey: SettingsKey.mistralSourceAutoDetectionEnabled) as? Bool ?? true
         qwenWorkspaceID = defaults.string(forKey: "qwenWorkspaceID") ?? ""
         qwenVoiceOutputEnabled = defaults.bool(forKey: "qwenVoiceOutputEnabled")
         let restoredQwenModel = defaults.string(forKey: "qwenTranslationModelID")
@@ -5662,6 +6297,12 @@ final class TranslationSessionStore {
             if selectedModel == .appleSpeechOnly { prepareTranscribeOnlyPresentation() }
         } else if restoredQwenModel.isEnabled {
             qwenTranslationModel = restoredQwenModel
+        } else if restoredSonioxModel.isEnabled {
+            sonioxTranslationModel = restoredSonioxModel
+            if selectedModel == .appleSpeechOnly { prepareTranscribeOnlyPresentation() }
+        } else if restoredMistralModel.isEnabled {
+            mistralTranscriptionModel = restoredMistralModel
+            if selectedModel == .appleSpeechOnly { prepareTranscribeOnlyPresentation() }
         } else if restoredGrokModel.isEnabled {
             grokTranscriptionModel = restoredGrokModel
             if selectedModel == .appleSpeechOnly { prepareTranscribeOnlyPresentation() }
@@ -5710,7 +6351,7 @@ final class TranslationSessionStore {
         }
         if isUsingQwenTranslation {
             applyVoiceOutputDefault(qwenVoiceOutputEnabled)
-        } else if ((restoredNariModel.isEnabled || restoredGrokModel.isEnabled || restoredCohereMode) && isTranscribeOnlyMode) || restoredGPTTranscriptionMode || restoredGeminiTranscriptionMode {
+        } else if ((restoredNariModel.isEnabled || restoredGrokModel.isEnabled || restoredMistralModel.isEnabled || restoredSonioxModel.isEnabled || restoredCohereMode) && isTranscribeOnlyMode) || restoredGPTTranscriptionMode || restoredGeminiTranscriptionMode {
             applyVoiceOutputDefault(false)
         } else {
             applyRestoredVoiceOutputPreference()
@@ -5739,6 +6380,7 @@ final class TranslationSessionStore {
         defaults.set(preferredGeminiModel.id, forKey: SettingsKey.preferredGeminiModelID)
         defaults.set(geminiLiveVoiceName, forKey: SettingsKey.geminiLiveVoiceName)
         defaults.set(isUsingHyMT, forKey: "hyMTEnabled")
+        defaults.set(storedHyMTModel.rawValue, forKey: SettingsKey.hyMTModelID)
         defaults.set(hyMTTerminologyText, forKey: "hyMTTerminologyText")
         defaults.set(isUsingCohere, forKey: SettingsKey.cohereEnabled)
         defaults.set(cohereTranscribeModel.rawValue, forKey: SettingsKey.cohereTranscribeModel)
@@ -5761,6 +6403,10 @@ final class TranslationSessionStore {
         defaults.set(qwenVoiceOutputEnabled, forKey: "qwenVoiceOutputEnabled")
         defaults.set(grokTranscriptionModel.rawValue, forKey: SettingsKey.grokTranscriptionModelID)
         defaults.set(isGrokSourceAutoDetectionEnabled, forKey: SettingsKey.grokSourceAutoDetectionEnabled)
+        defaults.set(sonioxTranslationModel.rawValue, forKey: SettingsKey.sonioxTranslationModelID)
+        defaults.set(isSonioxSourceAutoDetectionEnabled, forKey: SettingsKey.sonioxSourceAutoDetectionEnabled)
+        defaults.set(mistralTranscriptionModel.rawValue, forKey: SettingsKey.mistralTranscriptionModelID)
+        defaults.set(isMistralSourceAutoDetectionEnabled, forKey: SettingsKey.mistralSourceAutoDetectionEnabled)
         defaults.set(nariTranscriptionModel.rawValue, forKey: SettingsKey.nariTranscriptionModelID)
         defaults.set(isNariSourceAutoDetectionEnabled, forKey: SettingsKey.nariSourceAutoDetectionEnabled)
         defaults.set(isMetaSpeakerLabelsEnabled, forKey: SettingsKey.metaSpeakerLabelsEnabled)
@@ -6043,14 +6689,20 @@ final class TranslationSessionStore {
                 activeAutosaveTranslatedText = translatedText
             }
         }
-        if isUsingGrokSTT || isUsingNariSTT || isUsingAzureMAI || isUsingCohere {
+        if isUsingGrokSTT || isUsingMistralSTT || isUsingNariSTT || isUsingAzureMAI || isUsingCohere {
             activeAutosaveSourceText = isUsingGrokSTT ? grokSavedTranscriptText
-                : (isUsingNariSTT ? nariSavedTranscriptText : (isUsingAzureMAI ? azureSavedTranscriptText : cohereSavedTranscriptText))
+                : (isUsingMistralSTT ? mistralSavedTranscriptText
+                : (isUsingNariSTT ? nariSavedTranscriptText : (isUsingAzureMAI ? azureSavedTranscriptText : cohereSavedTranscriptText)))
             activeAutosaveTranslatedText = lines.filter {
                 $0.isFinal && $0.translatedSourceText == $0.sourceText
                     && !$0.translatedText.isEmpty && $0.translatedText != AppText.translating
                     && $0.translatedText != AppText.translationCancelled
             }.map(\.translatedText).joined(separator: "\n")
+        }
+
+        if isUsingSoniox {
+            activeAutosaveSourceText = sonioxSavedSourceText
+            activeAutosaveTranslatedText = isTranscribeOnlyMode ? "" : sonioxSavedTranslationText
         }
 
         if isUsingHyMT {
@@ -7592,7 +8244,7 @@ final class TranslationSessionStore {
     }
 
     private func organizeCurrentTranscript(sourceTextOverride: String? = nil) {
-        guard !isUsingQwenTranslation, !isUsingOpenAIRealtime else { return }
+        guard !isUsingQwenTranslation, !isUsingSoniox, !isUsingOpenAIRealtime else { return }
 
         if sourceTextOverride == nil {
             flushPendingCaptionPresentation()
@@ -7865,6 +8517,9 @@ final class TranslationSessionStore {
         if isUsingGrokSTT, let grokTranslationForTesting {
             return try await grokTranslationForTesting(text)
         }
+        if isUsingMistralSTT, let mistralTranslationForTesting {
+            return try await mistralTranslationForTesting(text)
+        }
         if isUsingNariSTT, let nariTranslationForTesting {
             return try await nariTranslationForTesting(text)
         }
@@ -7928,10 +8583,10 @@ final class TranslationSessionStore {
                     if let hyMTTranslationForTesting {
                         translatedSegment = try await hyMTTranslationForTesting(segment)
                     } else {
-                        translatedSegment = try await hyMTTranslator.translate(segment, source: source, target: target, options: hyMTOptions, progress: publishPartial)
+                        translatedSegment = try await hyMTTranslator.translate(segment, source: source, target: target, options: hyMTOptions, model: selectedHyMTModel, progress: publishPartial)
                     }
 #else
-                    translatedSegment = try await hyMTTranslator.translate(segment, source: source, target: target, options: hyMTOptions, progress: publishPartial)
+                    translatedSegment = try await hyMTTranslator.translate(segment, source: source, target: target, options: hyMTOptions, model: selectedHyMTModel, progress: publishPartial)
 #endif
                 } else if openAITranslationModel.isEnabled && !openAITranslationModel.usesRealtimeAudioTranslation {
                     let completedParagraphs = translatedParagraphs
@@ -8373,6 +9028,152 @@ final class TranslationSessionStore {
         if update.isFinal {
             nariSavedTranscriptText = nariSavedTranscriptText.isEmpty ? text : nariSavedTranscriptText + "\n" + text
             stageTranscriptForSave(nariSavedTranscriptText)
+            if !isTranscribeOnlyMode, !unknownDetectedLanguage {
+                requestTranslation(for: line, source: language, target: targetLanguage, preservesOrdering: true)
+            }
+        }
+    }
+
+    private func receiveSonioxTranscript(_ update: SonioxTranscriptUpdate, service: SonioxRealtimeTranslationService?, generation: UInt64) {
+        guard let service, service === sonioxService,
+              pipelineLifecycle.acceptsSample(generation: generation), isRunning, isUsingSoniox else { return }
+        switch update.stream {
+        case .source:
+            guard !sonioxFinalizedSourceItemIDs.contains(update.itemID) else { return }
+            let text = update.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let detectedLanguage = update.languageCode.flatMap { code in
+                LanguageOption.supported.first { SonioxTranslationModel.languageCode(for: $0) == code }
+            }
+            let existingIndex = sonioxTurnLineIDs[update.itemID].flatMap { lineIndex(for: $0) }
+            if sonioxTurnLineIDs[update.itemID] == nil && !sonioxItemOrder.contains(update.itemID) {
+                sonioxItemOrder.append(update.itemID)
+            }
+            if update.isFinal { sonioxFinalizedSourceItemIDs.insert(update.itemID) }
+            while sonioxItemOrder.count > 256,
+                  let oldest = sonioxItemOrder.first,
+                  sonioxFinalizedSourceItemIDs.contains(oldest),
+                  isTranscribeOnlyMode || sonioxFinalizedTranslationItemIDs.contains(oldest) {
+                sonioxItemOrder.removeFirst()
+                sonioxFinalizedSourceItemIDs.remove(oldest)
+                sonioxFinalizedTranslationItemIDs.remove(oldest)
+                sonioxTurnLineIDs.removeValue(forKey: oldest)
+            }
+            guard !text.isEmpty else { return }
+            let previous = existingIndex.map { lines[$0] }
+            let translatedText = previous?.translatedText ?? (isTranscribeOnlyMode ? "" : AppText.translating)
+            let line = CaptionLine(
+                id: previous?.id ?? UUID(),
+                sourceText: text,
+                translatedText: translatedText,
+                translatedSourceText: previous?.translatedSourceText ?? "",
+                createdAt: previous?.createdAt ?? Date(),
+                isFinal: update.isFinal && (isTranscribeOnlyMode || sonioxFinalizedTranslationItemIDs.contains(update.itemID)),
+                revision: (previous?.revision ?? 0) + 1,
+                usesLongSessionDisplay: usesLongSessionMode
+            )
+            if let index = existingIndex { lines[index] = line } else { appendLine(line) }
+            sonioxTurnLineIDs[update.itemID] = line.id
+            sourceLanguageByLineID[line.id] = isSonioxSourceAutoDetectionEnabled ? detectedLanguage : sourceLanguage
+            lastRecognizedText = text
+            lastRecognizedWasFinal = update.isFinal
+            lastRecognitionAt = Date()
+            captionTiming.markSource()
+            presentFloatingSourceText(text, identity: floatingIdentity(for: line.id), lineID: line.id)
+            if update.isFinal {
+                sonioxSavedSourceText = sonioxSavedSourceText.isEmpty ? text : sonioxSavedSourceText + "\n" + text
+                stageTranscriptForSave(sonioxSavedSourceText, translatedText: isTranscribeOnlyMode ? nil : sonioxSavedTranslationText)
+            }
+        case .translation:
+            guard !isTranscribeOnlyMode, !sonioxFinalizedTranslationItemIDs.contains(update.itemID) else { return }
+            let text = update.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let existingIndex = sonioxTurnLineIDs[update.itemID].flatMap { lineIndex(for: $0) }
+            if sonioxTurnLineIDs[update.itemID] == nil && !sonioxItemOrder.contains(update.itemID) {
+                sonioxItemOrder.append(update.itemID)
+            }
+            if update.isFinal { sonioxFinalizedTranslationItemIDs.insert(update.itemID) }
+            while sonioxItemOrder.count > 256,
+                  let oldest = sonioxItemOrder.first,
+                  sonioxFinalizedSourceItemIDs.contains(oldest),
+                  sonioxFinalizedTranslationItemIDs.contains(oldest) {
+                sonioxItemOrder.removeFirst()
+                sonioxFinalizedSourceItemIDs.remove(oldest)
+                sonioxFinalizedTranslationItemIDs.remove(oldest)
+                sonioxTurnLineIDs.removeValue(forKey: oldest)
+            }
+            guard !text.isEmpty else { return }
+            let previous = existingIndex.map { lines[$0] }
+            let sourceText = previous?.sourceText ?? ""
+            let line = CaptionLine(
+                id: previous?.id ?? UUID(),
+                sourceText: sourceText,
+                translatedText: text,
+                translatedSourceText: sourceText,
+                createdAt: previous?.createdAt ?? Date(),
+                isFinal: update.isFinal && sonioxFinalizedSourceItemIDs.contains(update.itemID),
+                revision: (previous?.revision ?? 0) + 1,
+                usesLongSessionDisplay: usesLongSessionMode
+            )
+            if let index = existingIndex { lines[index] = line } else { appendLine(line) }
+            sonioxTurnLineIDs[update.itemID] = line.id
+            lastRecognitionAt = Date()
+            captionTiming.markTranslation()
+            updateFloatingTranslationPresentation(text, sourceText: sourceText, identity: floatingIdentity(for: line.id))
+            if update.isFinal {
+                sonioxSavedTranslationText = sonioxSavedTranslationText.isEmpty ? text : sonioxSavedTranslationText + "\n" + text
+                stageTranscriptForSave(sonioxSavedSourceText, translatedText: sonioxSavedTranslationText)
+            }
+        }
+    }
+
+    private func receiveMistralTranscript(_ update: MistralTranscriptUpdate, service: MistralRealtimeTranscriber?, generation: UInt64) {
+        guard let service, service === mistralTranscriber,
+              pipelineLifecycle.acceptsSample(generation: generation), isRunning, isUsingMistralSTT,
+              !mistralFinalizedItemIDs.contains(update.itemID) else { return }
+        let text = update.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let detectedLanguage = update.languageCode.flatMap { code in
+            LanguageOption.supported.first { MistralTranscriptionModel.languageCode(for: $0) == code }
+        }
+        let language = detectedLanguage ?? sourceLanguage
+        let unknownDetectedLanguage = isMistralSourceAutoDetectionEnabled && update.isFinal && detectedLanguage == nil
+        let existingIndex = mistralTurnLineIDs[update.itemID].flatMap { lineIndex(for: $0) }
+        if mistralTurnLineIDs[update.itemID] == nil && !mistralItemOrder.contains(update.itemID) {
+            mistralItemOrder.append(update.itemID)
+        }
+        if update.isFinal { mistralFinalizedItemIDs.insert(update.itemID) }
+
+        while mistralItemOrder.count > 256,
+              let oldest = mistralItemOrder.first, mistralFinalizedItemIDs.contains(oldest) {
+            mistralItemOrder.removeFirst()
+            mistralFinalizedItemIDs.remove(oldest)
+            mistralTurnLineIDs.removeValue(forKey: oldest)
+        }
+        if text.isEmpty {
+            if let index = existingIndex {
+                let removed = lines[index]
+                removeLine(withID: removed.id)
+                sourceLanguageByLineID.removeValue(forKey: removed.id)
+                mistralTurnLineIDs.removeValue(forKey: update.itemID)
+                rehydrateFloatingCaptionDisplayFromCurrentLine()
+            }
+            return
+        }
+        let previous = existingIndex.map { lines[$0] }
+        let line = CaptionLine(
+            id: previous?.id ?? UUID(), sourceText: text,
+            translatedText: isTranscribeOnlyMode ? "" : (unknownDetectedLanguage ? MistralCopy.translationLanguageUnavailable : AppText.translating),
+            createdAt: previous?.createdAt ?? Date(), isFinal: update.isFinal,
+            revision: (previous?.revision ?? 0) + 1, usesLongSessionDisplay: usesLongSessionMode
+        )
+        if let index = existingIndex { lines[index] = line } else { appendLine(line) }
+        mistralTurnLineIDs[update.itemID] = line.id
+        sourceLanguageByLineID[line.id] = isMistralSourceAutoDetectionEnabled ? detectedLanguage : language
+        lastRecognizedText = text
+        lastRecognizedWasFinal = update.isFinal
+        lastRecognitionAt = Date()
+        presentFloatingSourceText(text, identity: floatingIdentity(for: line.id), lineID: line.id)
+        if update.isFinal {
+            mistralSavedTranscriptText = mistralSavedTranscriptText.isEmpty ? text : mistralSavedTranscriptText + "\n" + text
+            stageTranscriptForSave(mistralSavedTranscriptText)
             if !isTranscribeOnlyMode, !unknownDetectedLanguage {
                 requestTranslation(for: line, source: language, target: targetLanguage, preservesOrdering: true)
             }
@@ -8991,7 +9792,7 @@ final class TranslationSessionStore {
         jevInput: JevTranscriptSelectionInput? = nil
     ) {
         guard !openAITranslationModel.usesRealtimeAudioTranslation else { return }
-        guard !isUsingQwenTranslation, !isUsingGeminiTranslation else { return }
+        guard !isUsingQwenTranslation, !isUsingSoniox, !isUsingGeminiTranslation else { return }
         guard AppleRecognitionTranslationPolicy.hasTranslatableContent(line.sourceText) else { return }
 
         guard !isTranscribeOnlyMode else {
@@ -9016,7 +9817,7 @@ final class TranslationSessionStore {
         let replacesActiveFallback = appleIdentity != nil && active?.isAppleSilenceFallback == true && active?.line.id == line.id
         let replacementIndex = replacesActiveFallback ? 0 : queuedFallbackIndex
         let preservesOrdering = replacementIndex != nil
-            || (preservesOrdering ?? (isUsingMetaScribe || isUsingAzureMAI || isUsingNariSTT || isUsingGrokSTT || isUsingCohere))
+            || (preservesOrdering ?? (isUsingMetaScribe || isUsingAzureMAI || isUsingNariSTT || isUsingGrokSTT || isUsingMistralSTT || isUsingCohere))
         if let index = queuedFallbackIndex {
             let previous = orderedTranslationRequests.remove(at: index)
             recordTranslationEvent("translation.superseded", request: previous)
@@ -9530,6 +10331,7 @@ final class TranslationSessionStore {
         let hasTestingOverride = translationForTesting != nil
             || (isUsingAzureMAI && azureTranslationForTesting != nil)
             || (isUsingGrokSTT && grokTranslationForTesting != nil)
+            || (isUsingMistralSTT && mistralTranslationForTesting != nil)
             || (isUsingNariSTT && nariTranslationForTesting != nil)
             || (isUsingCohere && cohereTranslationForTesting != nil)
         if hasTestingOverride {
@@ -9657,7 +10459,7 @@ final class TranslationSessionStore {
             return
         }
         stageTranscriptForSave(
-            isUsingGrokSTT ? grokSavedTranscriptText : isUsingNariSTT ? nariSavedTranscriptText : (isUsingAzureMAI ? azureSavedTranscriptText : (isUsingCohere ? cohereSavedTranscriptText : (isUsingMetaScribe ? metaSavedTranscriptText : currentSourceText))),
+            isUsingGrokSTT ? grokSavedTranscriptText : (isUsingMistralSTT ? mistralSavedTranscriptText : (isUsingNariSTT ? nariSavedTranscriptText : (isUsingAzureMAI ? azureSavedTranscriptText : (isUsingCohere ? cohereSavedTranscriptText : (isUsingMetaScribe ? metaSavedTranscriptText : currentSourceText))))),
             translatedText: organizedTranslatedText
         )
 
@@ -10534,6 +11336,28 @@ final class TranslationSessionStore {
 
     func stopGrokFromSystemMenuForTesting(generation: UInt64) {
         handleSystemAudioCaptureStoppedByUser(generation: generation)
+    }
+
+    func deliverSonioxTranscriptForTesting(_ update: SonioxTranscriptUpdate, generation: UInt64) {
+        receiveSonioxTranscript(update, service: sonioxService, generation: generation)
+    }
+
+    func finishSonioxPipelineForTesting() {
+        pipelineLifecycle.stop()
+        finishPipeline(statusOverride: nil)
+    }
+
+    func deliverMistralTranscriptForTesting(_ update: MistralTranscriptUpdate, generation: UInt64) {
+        receiveMistralTranscript(update, service: mistralTranscriber, generation: generation)
+    }
+
+    func finishMistralPipelineForTesting() {
+        pipelineLifecycle.stop()
+        finishPipeline(statusOverride: nil)
+    }
+
+    func drainMistralTranslationsForTesting() async throws {
+        try await drainMistralTranslations()
     }
 
 #endif

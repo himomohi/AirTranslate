@@ -285,13 +285,23 @@ struct SettingsView: View {
                 nariGeneralSettings
             }
             if processingModeSelection.wrappedValue == .hyMT {
-                HyMTSettingsView(session: session)
+                HyMTSettingsView(
+                    session: session,
+                    selectedModel: session.selectedHyMTModel,
+                    onSelectModel: { session.selectHyMTModel($0) }
+                )
             }
             if processingModeSelection.wrappedValue == .cohere {
                 CohereSettingsView(session: session)
             }
             if processingModeSelection.wrappedValue == .qwen {
                 qwenGeneralSettings
+            }
+            if processingModeSelection.wrappedValue == .soniox {
+                sonioxGeneralSettings
+            }
+            if processingModeSelection.wrappedValue == .mistral {
+                mistralGeneralSettings
             }
 
             if processingModeSelection.wrappedValue == .grok {
@@ -950,6 +960,92 @@ struct SettingsView: View {
     }
 
     @ViewBuilder
+    private var sonioxGeneralSettings: some View {
+        SettingsControlRow(
+            title: SonioxCopy.modelLabel,
+            detail: SonioxCopy.detail,
+            systemImage: "waveform.and.mic"
+        ) {
+            Picker(SonioxCopy.modelLabel, selection: lockedSessionConfigurationBinding($session.sonioxTranslationModel)) {
+                ForEach(SonioxTranslationModel.selectableCases) { model in
+                    Text(model.title).tag(model)
+                }
+            }
+            .labelsHidden()
+            .frame(minWidth: 210, idealWidth: 250, maxWidth: 300)
+            .disabled(isSessionConfigurationLocked)
+            .accessibilityLabel(SonioxCopy.modelLabel)
+            .accessibilityValue(session.sonioxTranslationModel.title)
+        }
+
+        SettingsControlRow(
+            title: AppText.autoDetectInput,
+            detail: SonioxCopy.detail,
+            systemImage: "globe"
+        ) {
+            Toggle("", isOn: lockedSessionConfigurationBinding($session.isSonioxSourceAutoDetectionEnabled))
+                .labelsHidden()
+                .disabled(isSessionConfigurationLocked)
+                .accessibilityLabel(AppText.autoDetectInput)
+        }
+
+        SettingsNoticeRow(text: SonioxCopy.detail, systemImage: "waveform")
+        if !session.hasSonioxAPIKey {
+            SettingsNoticeActionRow(
+                text: SonioxCopy.configurationRequired,
+                systemImage: "key",
+                actionTitle: SonioxCopy.configureService
+            ) {
+                session.requestAPIKeySettings(provider: .soniox)
+                selectedCategory.wrappedValue = .apiKeys
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var mistralGeneralSettings: some View {
+        SettingsControlRow(
+            title: MistralCopy.modelLabel,
+            detail: MistralCopy.detail,
+            systemImage: "waveform.badge.mic"
+        ) {
+            Picker(MistralCopy.modelLabel, selection: lockedSessionConfigurationBinding($session.mistralTranscriptionModel)) {
+                ForEach(MistralTranscriptionModel.selectableCases) { model in
+                    Text(model.title).tag(model)
+                }
+            }
+            .labelsHidden()
+            .frame(minWidth: 210, idealWidth: 250, maxWidth: 300)
+            .disabled(isSessionConfigurationLocked)
+            .accessibilityLabel(MistralCopy.modelLabel)
+            .accessibilityValue(session.mistralTranscriptionModel.title)
+        }
+
+        SettingsControlRow(
+            title: AppText.autoDetectInput,
+            detail: MistralCopy.autoDetectDetail,
+            systemImage: "globe"
+        ) {
+            Toggle("", isOn: lockedSessionConfigurationBinding($session.isMistralSourceAutoDetectionEnabled))
+                .labelsHidden()
+                .disabled(isSessionConfigurationLocked)
+                .accessibilityLabel(AppText.autoDetectInput)
+        }
+
+        SettingsNoticeRow(text: MistralCopy.detail, systemImage: "waveform")
+        if !session.hasMistralAPIKey {
+            SettingsNoticeActionRow(
+                text: MistralCopy.configurationRequired,
+                systemImage: "key",
+                actionTitle: MistralCopy.configureSpeech
+            ) {
+                session.requestAPIKeySettings(provider: .mistral)
+                selectedCategory.wrappedValue = .apiKeys
+            }
+        }
+    }
+
+    @ViewBuilder
     private var grokGeneralSettings: some View {
         SettingsControlRow(
             title: GrokCopy.modelLabel,
@@ -995,6 +1091,8 @@ struct SettingsView: View {
         if session.isUsingHyMT { return .hyMT }
         if session.isUsingCohere { return .cohere }
         if session.isUsingQwenTranslation { return .qwen }
+        if session.isUsingSoniox { return .soniox }
+        if session.isUsingMistralSTT { return .mistral }
         if session.isUsingGrokSTT { return .grok }
         if session.isUsingNariSTT { return .nari }
         if session.isUsingAzureMAI { return .azure }
@@ -1027,6 +1125,8 @@ struct SettingsView: View {
     private var autoDetectionDetail: String {
         if session.isUsingCohere { return CohereCopy.autoDetectDetail }
         if session.isUsingQwenTranslation { return QwenCopy.detail(for: session.qwenTranslationModel) }
+        if session.isUsingSoniox { return SonioxCopy.detail }
+        if session.isUsingMistralSTT { return MistralCopy.autoDetectDetail }
         if session.isUsingGrokSTT { return GrokCopy.autoDetectDetail }
         if session.isUsingNariSTT { return NariCopy.autoDetectDetail }
         if session.isUsingMetaScribe { return SettingsCopy.metaAutoDetectDetail }
@@ -1039,6 +1139,8 @@ struct SettingsView: View {
             return session.isCohereSourceAutoDetectionEnabled ? SettingsCopy.enabled : SettingsCopy.disabled
         }
         if session.isUsingQwenTranslation { return SettingsCopy.enabled }
+        if session.isUsingSoniox { return session.isSonioxSourceAutoDetectionEnabled ? SettingsCopy.enabled : SettingsCopy.disabled }
+        if session.isUsingMistralSTT { return session.isMistralSourceAutoDetectionEnabled ? SettingsCopy.enabled : SettingsCopy.disabled }
         if session.isUsingGrokSTT { return session.isGrokSourceAutoDetectionEnabled ? SettingsCopy.enabled : SettingsCopy.disabled }
         if session.isUsingNariSTT {
             return session.isNariSourceAutoDetectionEnabled ? SettingsCopy.enabled : SettingsCopy.disabled
@@ -1091,6 +1193,10 @@ struct SettingsView: View {
                 session.useAzureMAIMode()
             case .qwen:
                 session.useQwenTranslationMode()
+            case .soniox:
+                session.useSonioxMode()
+            case .mistral:
+                session.useMistralMode()
             case .grok:
                 session.useGrokSTTMode()
             case .nari:
@@ -1190,6 +1296,8 @@ struct SettingsView: View {
             session.hasNariAPIKey,
             session.hasGrokAPIKey,
             session.hasQwenAPIKey,
+            session.hasSonioxAPIKey,
+            session.hasMistralAPIKey,
             session.hasOpenRouterAPIKey,
             session.hasJevAPIKey
         ]
@@ -1217,6 +1325,8 @@ private enum SettingsProcessingMode: String, CaseIterable, Identifiable {
     case nari
     case grok
     case qwen
+    case soniox
+    case mistral
 
     var id: String { rawValue }
 
@@ -1236,6 +1346,10 @@ private enum SettingsProcessingMode: String, CaseIterable, Identifiable {
             "Azure MAI"
         case .qwen:
             QwenCopy.title
+        case .soniox:
+            SonioxCopy.title
+        case .mistral:
+            MistralCopy.title
         case .grok:
             GrokCopy.title
         case .nari:

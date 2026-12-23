@@ -38,6 +38,8 @@ enum ProcessingEngine: String, CaseIterable, Identifiable {
     case nari
     case grok
     case qwen
+    case soniox
+    case mistral
 
     var id: String { rawValue }
 
@@ -50,6 +52,8 @@ enum ProcessingEngine: String, CaseIterable, Identifiable {
         case .gemini: AppText.geminiModels
         case .azure: AzureMAICopy.title
         case .qwen: QwenCopy.title
+        case .soniox: SonioxCopy.title
+        case .mistral: MistralCopy.title
         case .grok: GrokCopy.title
         case .nari: NariCopy.title
         case .meta: AppText.metaScribe
@@ -61,6 +65,8 @@ enum ProcessingEngine: String, CaseIterable, Identifiable {
         if session.isUsingHyMT { return .hyMT }
         if session.isUsingCohere { return .cohere }
         if session.isUsingQwenTranslation { return .qwen }
+        if session.isUsingSoniox { return .soniox }
+        if session.isUsingMistralSTT { return .mistral }
         if session.isUsingGrokSTT { return .grok }
         if session.isUsingNariSTT { return .nari }
         if session.isUsingAzureMAI { return .azure }
@@ -203,6 +209,8 @@ struct StageHeaderView: View {
         let isOpenAIAuto = ProcessingEngine.current(for: session) == .openAI && session.isUsingOpenAIRealtimeTranslation
         if session.isUsingCohere { return session.isCohereSourceAutoDetectionEnabled }
         if session.isUsingQwenTranslation { return true }
+        if session.isUsingSoniox { return session.isSonioxSourceAutoDetectionEnabled }
+        if session.isUsingMistralSTT { return session.isMistralSourceAutoDetectionEnabled }
         if session.isUsingGrokSTT { return session.isGrokSourceAutoDetectionEnabled }
         if session.isUsingNariSTT { return session.isNariSourceAutoDetectionEnabled }
         return session.isAppleSourceAutoDetectionEnabled
@@ -314,6 +322,8 @@ struct StageHeaderView: View {
         case .gemini: !session.hasGeminiAPIKey
         case .azure: !session.hasAzureSpeechAPIKey || !session.hasAzureConfiguration
         case .qwen: !session.hasQwenConfiguration
+        case .soniox: !session.hasSonioxAPIKey
+        case .mistral: !session.hasMistralAPIKey
         case .grok: !session.hasGrokAPIKey
         case .nari: !session.hasNariAPIKey
         case .meta: !session.hasMetaAPIKey
@@ -323,12 +333,14 @@ struct StageHeaderView: View {
 
     private var missingAPIKeyTitle: String {
         switch ProcessingEngine.current(for: session) {
-        case .hyMT: HyMTCopy.required
+        case .hyMT: HyMTCopy.required(for: session.selectedHyMTModel)
         case .cohere: CohereCopy.required
         case .openAI: AppText.openAIAPIKeyNotConfigured
         case .gemini: AppText.geminiAPIKeyNotConfigured
         case .azure: AzureMAICopy.configurationRequired
         case .qwen: QwenCopy.configurationRequired(for: session.qwenTranslationModel.isEnabled ? session.qwenTranslationModel : session.preferredQwenModel)
+        case .soniox: SonioxCopy.configurationRequired
+        case .mistral: MistralCopy.configurationRequired
         case .grok: GrokCopy.configurationRequired
         case .nari: NariCopy.configurationRequired
         case .meta: AppText.metaAPIKeyNotConfigured
@@ -508,7 +520,7 @@ struct ConsoleBarView: View {
     private var outputControl: some View {
         if session.isUsingOpenAIRealtime {
             OpenAIOutputPicker(session: session)
-        } else if (session.isUsingNariSTT || session.isUsingGrokSTT) && segmentedControlPresentation != .lockedSummary {
+        } else if (session.isUsingNariSTT || session.isUsingGrokSTT || session.isUsingMistralSTT || session.isUsingSoniox) && segmentedControlPresentation != .lockedSummary {
             Menu {
                 Picker(AppText.model, selection: nariWorkflowBinding) {
                     ForEach(IntelligenceModel.allCases) { model in
@@ -653,7 +665,7 @@ struct ConsoleBarView: View {
                         }
                     }
                     .disabled(!isConfigurationAvailable)
-                } else if (session.isUsingNariSTT || session.isUsingGrokSTT) && segmentedControlPresentation != .lockedSummary {
+                } else if (session.isUsingNariSTT || session.isUsingGrokSTT || session.isUsingMistralSTT || session.isUsingSoniox) && segmentedControlPresentation != .lockedSummary {
                     Picker(AppText.model, selection: nariWorkflowBinding) {
                         ForEach(IntelligenceModel.allCases) { model in
                             Text(model.title).tag(model)
@@ -828,6 +840,8 @@ struct ConsoleBarView: View {
     private var usesAutomaticSource: Bool {
         if session.isUsingCohere { return session.isCohereSourceAutoDetectionEnabled }
         if session.isUsingQwenTranslation { return true }
+        if session.isUsingSoniox { return session.isSonioxSourceAutoDetectionEnabled }
+        if session.isUsingMistralSTT { return session.isMistralSourceAutoDetectionEnabled }
         if session.isUsingGrokSTT { return session.isGrokSourceAutoDetectionEnabled }
         if session.isUsingNariSTT { return session.isNariSourceAutoDetectionEnabled }
         return session.isAppleSourceAutoDetectionEnabled
@@ -841,7 +855,7 @@ struct ConsoleBarView: View {
     }
 
     private var sourceOnlyOutputTitle: String {
-        session.isUsingGeminiTranscriptionMode || session.isUsingNariSTT || session.isUsingGrokSTT || session.isUsingCohere ? AppText.originalOnly : AppText.gptTranscriptionSourceOnly
+        session.isUsingGeminiTranscriptionMode || session.isUsingNariSTT || session.isUsingGrokSTT || session.isUsingMistralSTT || session.isUsingSoniox || session.isUsingCohere ? AppText.originalOnly : AppText.gptTranscriptionSourceOnly
     }
 
     private var selectedMicrophoneName: String {

@@ -108,6 +108,16 @@ struct APIKeyStorePresenceTests {
     }
 
     @Test
+    func sonioxPresenceCheckDoesNotReadSecretDataOrAllowAuthenticationUI() {
+        verifyPresenceQuery(SonioxAPIKeyStore.presenceQuery(), service: "AirTranslate.Soniox", account: "SONIOX_API_KEY")
+    }
+
+    @Test
+    func mistralPresenceCheckDoesNotReadSecretDataOrAllowAuthenticationUI() {
+        verifyPresenceQuery(MistralAPIKeyStore.presenceQuery(), service: "AirTranslate.Mistral", account: "MISTRAL_API_KEY")
+    }
+
+    @Test
     func nariKeyValidationRejectsBlankAndEmbeddedControlCharactersWithoutAccessingKeychain() throws {
         #expect(try NariAPIKeyStore.normalizedAPIKey("  test-placeholder  ") == "test-placeholder")
         for value in ["", " \n ", "test\r\nheader", "test\u{00}value", "test value"] {

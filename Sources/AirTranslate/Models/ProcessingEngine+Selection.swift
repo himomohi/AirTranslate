@@ -10,6 +10,8 @@ extension ProcessingEngine {
         case .azure: .azure
         case .nari: .nari
         case .qwen: .qwen
+        case .soniox: .soniox
+        case .mistral: .mistral
         case .grok: .grok
         }
     }
@@ -24,6 +26,8 @@ extension ProcessingEngine {
         case .azure: session.hasAzureSpeechAPIKey
         case .nari: session.hasNariAPIKey
         case .qwen: session.hasQwenAPIKey
+        case .soniox: session.hasSonioxAPIKey
+        case .mistral: session.hasMistralAPIKey
         case .grok: session.hasGrokAPIKey
         }
     }
@@ -50,6 +54,8 @@ extension ProcessingEngine {
         case .azure: session.useAzureMAIMode()
         case .nari: session.useNariSTTMode()
         case .qwen: session.useQwenTranslationMode()
+        case .soniox: session.useSonioxMode()
+        case .mistral: session.useMistralMode()
         case .grok: session.useGrokSTTMode()
         }
         return true

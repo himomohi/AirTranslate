@@ -5,6 +5,8 @@ struct CaptureControlState: Equatable {
     let isPaused: Bool
     var isFinishing = false
     var isReconnectingQwen = false
+    var isReconnectingSoniox = false
+    var isReconnectingMistral = false
     var isReconnectingNari = false
     var isReconnectingGrok = false
     var isSettingUpPermissions = false
@@ -15,17 +17,17 @@ struct CaptureControlState: Equatable {
             isStarting: isStarting,
             isPaused: isPaused,
             isFinishing: isFinishing,
-            isReconnecting: isReconnectingQwen || isReconnectingNari || isReconnectingGrok
+            isReconnecting: isReconnectingQwen || isReconnectingSoniox || isReconnectingMistral || isReconnectingNari || isReconnectingGrok
         )
     }
 
     var canPause: Bool {
-        isRunning && !isPaused && !isFinishing && !isReconnectingQwen
+        isRunning && !isPaused && !isFinishing && !isReconnectingQwen && !isReconnectingSoniox && !isReconnectingMistral
     }
 
     var canResume: Bool {
         isRunning && isPaused && !isFinishing
-            && !isReconnectingQwen && !isReconnectingNari && !isReconnectingGrok
+            && !isReconnectingQwen && !isReconnectingSoniox && !isReconnectingMistral && !isReconnectingNari && !isReconnectingGrok
     }
 
     var canTogglePause: Bool { isPaused ? canResume : canPause }
@@ -48,8 +50,11 @@ extension TranslationSessionStore {
             isStarting: isStarting,
             isPaused: isPaused,
             isFinishing: isFinishingAzureMAI || isFinishingCohere || isFinishingNariSTT
-                || isFinishingGrokSTT || isFinishingQwenTranslation || isFinishingHyMT,
+                || isFinishingGrokSTT || isFinishingMistralSTT || isFinishingSoniox
+                || isFinishingQwenTranslation || isFinishingHyMT,
             isReconnectingQwen: isReconnectingQwenTranslation,
+            isReconnectingSoniox: isReconnectingSoniox,
+            isReconnectingMistral: isReconnectingMistralSTT,
             isReconnectingNari: isReconnectingNariSTT,
             isReconnectingGrok: isReconnectingGrokSTT,
             isSettingUpPermissions: capturePermissionSetup.isRequesting

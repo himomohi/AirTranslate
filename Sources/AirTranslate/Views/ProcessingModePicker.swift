@@ -33,8 +33,8 @@ struct ProcessingModePicker: View {
 
     nonisolated private static let maximumListHeight: CGFloat = 375
     private static let onDeviceEngines: [ProcessingEngine] = [.apple, .hyMT, .cohere]
-    private static let cloudRealtimeEngines: [ProcessingEngine] = [.openAI, .gemini, .qwen]
-    private static let cloudTranscribeEngines: [ProcessingEngine] = [.azure, .grok, .nari, .meta]
+    private static let cloudRealtimeEngines: [ProcessingEngine] = [.openAI, .gemini, .qwen, .soniox]
+    private static let cloudTranscribeEngines: [ProcessingEngine] = [.azure, .grok, .nari, .meta, .mistral]
 
     var body: some View {
         Button {
@@ -262,7 +262,7 @@ struct ProcessingModePicker: View {
 
     private var currentModelTitle: String {
         switch currentEngine {
-        case .hyMT: HyMTCopy.model
+        case .hyMT: session.selectedHyMTModel.displayModelLabel
         case .cohere: session.cohereTranscribeModel.shortTitle
         case .apple:
             session.isTranscribeOnlyMode ? IntelligenceModel.appleSpeechOnly.title : AppText.appleProcessingMode
@@ -280,6 +280,10 @@ struct ProcessingModePicker: View {
             GrokTranscriptionModel.voiceTranscribe2.title
         case .qwen:
             (session.qwenTranslationModel.isEnabled ? session.qwenTranslationModel : session.preferredQwenModel).title
+        case .soniox:
+            SonioxTranslationModel.sttRTV6.title
+        case .mistral:
+            MistralTranscriptionModel.voxtralMiniRealtime31.title
         }
     }
 
@@ -288,8 +292,19 @@ struct ProcessingModePicker: View {
         Group {
             switch currentEngine {
             case .hyMT:
-                Text(HyMTCopy.model).font(.caption)
-                    .accessibilityIdentifier("mainProviderModelPicker.hyMT")
+                Picker(ModePickerCopy.model, selection: Binding(
+                    get: { session.selectedHyMTModel },
+                    set: { if !session.isRunning && !session.isStarting { session.selectHyMTModel($0) } }
+                )) {
+                    ForEach(HyMTLocalModel.allCases) { model in
+                        Text(model.shortTitle).tag(model)
+                    }
+                }
+                .pickerStyle(.menu)
+                .labelsHidden()
+                .accessibilityLabel(ModePickerCopy.model)
+                .accessibilityValue(session.selectedHyMTModel.shortTitle)
+                .accessibilityIdentifier("mainProviderModelPicker.hyMT")
             case .cohere:
                 Picker(ModePickerCopy.model, selection: Binding(
                     get: { session.cohereTranscribeModel },
@@ -387,6 +402,16 @@ struct ProcessingModePicker: View {
                             )
                         }
                         .disabled(session.isRunning || session.isStarting)
+
+                        Button {
+                            qwenModelSelection.wrappedValue = .audio31RealtimeFlash
+                        } label: {
+                            modelMenuLabel(
+                                QwenTranslationModel.audio31RealtimeFlash.title,
+                                isSelected: selectedQwenRealtimeModel == .audio31RealtimeFlash
+                            )
+                        }
+                        .disabled(session.isRunning || session.isStarting)
                     }
                 }
                 label: {
@@ -416,6 +441,16 @@ struct ProcessingModePicker: View {
                 .pickerStyle(.menu)
                 .labelsHidden()
                 .accessibilityIdentifier("mainProviderModelPicker.nari")
+            case .soniox:
+                Text(SonioxTranslationModel.sttRTV6.title)
+                    .accessibilityLabel(ModePickerCopy.model)
+                    .accessibilityValue(SonioxTranslationModel.sttRTV6.title)
+                    .accessibilityIdentifier("mainProviderModelPicker.soniox")
+            case .mistral:
+                Text(MistralTranscriptionModel.voxtralMiniRealtime31.title)
+                    .accessibilityLabel(ModePickerCopy.model)
+                    .accessibilityValue(MistralTranscriptionModel.voxtralMiniRealtime31.title)
+                    .accessibilityIdentifier("mainProviderModelPicker.mistral")
             case .grok:
                 Text(GrokTranscriptionModel.voiceTranscribe2.title)
                     .accessibilityLabel(ModePickerCopy.model)

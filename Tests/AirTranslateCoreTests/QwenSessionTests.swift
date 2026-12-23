@@ -37,6 +37,8 @@ struct QwenSessionTests {
                 session.hasAzureSpeechAPIKey = true
                 session.hasNariAPIKey = true
                 session.hasGrokAPIKey = true
+                session.hasSonioxAPIKey = true
+                session.hasMistralAPIKey = true
                 #expect(engine.select(in: session))
                 #expect(!session.isUsingQwenTranslation)
                 #expect(ProcessingEngine.current(for: session) == engine)

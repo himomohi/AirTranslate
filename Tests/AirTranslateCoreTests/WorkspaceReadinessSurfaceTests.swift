@@ -21,6 +21,8 @@ struct WorkspaceReadinessSurfaceTests {
         session.hasAzureSpeechAPIKey = false
         session.hasNariAPIKey = false
         session.hasGrokAPIKey = false
+        session.hasSonioxAPIKey = false
+        session.hasMistralAPIKey = false
         session.hasQwenAPIKey = false
         defer {
             session.isRunning = false

@@ -78,6 +78,23 @@ struct AzureMAISessionTests {
         #expect(try String(contentsOf: translated, encoding: .utf8) == "첫 문장.\n마지막 문장.")
     }
 
+    @Test
+    func azureTranscribe25SelectionPersistsAndBuildsModeInfo() throws {
+        let fixture = try makeFixture()
+        defer { fixture.cleanup() }
+        fixture.session.azureTranscriptionModel = .transcribe2_5
+        #expect(fixture.defaults.string(forKey: "azureTranscriptionModel") == AzureTranscriptionModel.transcribe2_5.rawValue)
+        let info = ProcessingEngine.azure.information(in: fixture.session)
+        #expect(info.modelID == "MAI-Transcribe-2.5")
+        let restored = TranslationSessionStore(
+            modelAvailabilityProvider: { _, _ in [:] },
+            settingsDefaults: fixture.defaults,
+            transcriptsDirectoryURL: fixture.directory
+        )
+        defer { restored.prepareForTermination() }
+        #expect(restored.azureTranscriptionModel == .transcribe2_5)
+    }
+
     private struct Fixture {
         let session: TranslationSessionStore
         let defaults: UserDefaults

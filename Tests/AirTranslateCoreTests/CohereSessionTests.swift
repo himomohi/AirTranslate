@@ -471,6 +471,8 @@ private final class CohereSessionFixture {
         session.hasAzureSpeechAPIKey = enabled
         session.hasNariAPIKey = enabled
         session.hasGrokAPIKey = enabled
+        session.hasSonioxAPIKey = enabled
+        session.hasMistralAPIKey = enabled
         session.hasQwenAPIKey = enabled
     }
 

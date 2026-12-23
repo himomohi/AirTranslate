@@ -168,6 +168,8 @@ struct APIKeySettingsView: View {
     private var activeProvider: CredentialProvider? {
         if session.isUsingJevSelection { return .jev }
         if session.isUsingQwenTranslation { return .qwen }
+        if session.isUsingSoniox { return .soniox }
+        if session.isUsingMistralSTT { return .mistral }
         if session.isUsingGrokSTT { return .grok }
         if session.isUsingNariSTT { return .nari }
         if session.isUsingAzureMAI { return .azure }
@@ -188,6 +190,8 @@ struct APIKeySettingsView: View {
         case .openRouter: session.hasOpenRouterAPIKey
         case .nari: session.hasNariAPIKey
         case .qwen: session.hasQwenAPIKey
+        case .soniox: session.hasSonioxAPIKey
+        case .mistral: session.hasMistralAPIKey
         case .grok: session.hasGrokAPIKey
         }
     }
@@ -203,6 +207,8 @@ struct APIKeySettingsView: View {
         case .openRouter: "MAI-Voice-2.1 · Flash"
         case .nari: "Qwen3-ASR"
         case .qwen: selectedQwenModel.rawValue
+        case .soniox: SonioxTranslationModel.sttRTV6.rawValue
+        case .mistral: MistralTranscriptionModel.voxtralMiniRealtime31.rawValue
         case .grok: GrokTranscriptionModel.voiceTranscribe2.title
         }
     }
@@ -217,6 +223,8 @@ struct APIKeySettingsView: View {
         case .openRouter: MAIVoiceCopy.detail
         case .nari: NariCopy.detail + "\n\n" + NariCopy.modelDetail
         case .qwen: QwenCopy.detail(for: selectedQwenModel) + "\n\n" + QwenCopy.price(for: selectedQwenModel)
+        case .soniox: SonioxCopy.detail
+        case .mistral: MistralCopy.keyDescription + "\n\n" + MistralCopy.billingSummary
         case .grok: GrokCopy.detail
         }
     }
@@ -236,6 +244,8 @@ struct APIKeySettingsView: View {
         case .openRouter: try session.saveOpenRouterAPIKey(key)
         case .nari: try session.saveNariAPIKey(key)
         case .qwen: try session.saveQwenAPIKey(key)
+        case .soniox: try session.saveSonioxAPIKey(key)
+        case .mistral: try session.saveMistralAPIKey(key)
         case .grok: try session.saveGrokAPIKey(key)
         }
     }
@@ -251,13 +261,15 @@ struct APIKeySettingsView: View {
         case .openRouter: try session.removeOpenRouterAPIKey()
         case .nari: try session.removeNariAPIKey()
         case .qwen: try session.removeQwenAPIKey()
+        case .soniox: try session.removeSonioxAPIKey()
+        case .mistral: try session.removeMistralAPIKey()
         case .grok: try session.removeGrokAPIKey()
         }
     }
 }
 
 enum CredentialProvider: String, CaseIterable, Identifiable {
-    case openAI, gemini, meta, azure, nari, grok, qwen, openRouter, jev
+    case openAI, gemini, meta, azure, nari, grok, qwen, soniox, mistral, openRouter, jev
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -269,6 +281,8 @@ enum CredentialProvider: String, CaseIterable, Identifiable {
         case .openRouter: "OpenRouter"
         case .nari: "Nari"
         case .qwen: QwenCopy.provider
+        case .soniox: SonioxCopy.provider
+        case .mistral: MistralCopy.provider
         case .grok: GrokCopy.provider
         }
     }
@@ -282,6 +296,8 @@ enum CredentialProvider: String, CaseIterable, Identifiable {
         case .openRouter: "speaker.wave.2"
         case .nari: "waveform.badge.mic"
         case .qwen: "globe"
+        case .soniox: "waveform.and.mic"
+        case .mistral: "waveform"
         case .grok: "waveform"
         }
     }
@@ -295,6 +311,8 @@ enum CredentialProvider: String, CaseIterable, Identifiable {
         case .openRouter: "https://openrouter.ai/settings/keys"
         case .nari: "https://app.narilabs.com/keys"
         case .qwen: "https://modelstudio.console.alibabacloud.com"
+        case .soniox: "https://console.soniox.com/"
+        case .mistral: "https://console.mistral.ai/"
         case .grok: "https://console.x.ai"
         }
         return URL(string: address)!

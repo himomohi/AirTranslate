@@ -7,6 +7,10 @@ enum StartReadinessIssue: Equatable {
     case geminiAPIKeyMissing
     case azureConfigurationMissing
     case qwenConfigurationMissing
+    case sonioxAPIKeyMissing
+    case sonioxLanguageUnsupported
+    case mistralAPIKeyMissing
+    case mistralLanguageUnsupported
     case grokAPIKeyMissing
     case grokLanguageUnsupported
     case nariAPIKeyMissing

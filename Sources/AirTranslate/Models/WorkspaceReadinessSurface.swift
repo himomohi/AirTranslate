@@ -176,7 +176,8 @@ enum WorkspaceReadinessSurfaceBuilder {
 
         switch issue {
         case .openAIAPIKeyMissing, .geminiAPIKeyMissing, .azureConfigurationMissing,
-             .qwenConfigurationMissing, .grokAPIKeyMissing, .nariAPIKeyMissing, .metaAPIKeyMissing:
+             .qwenConfigurationMissing, .sonioxAPIKeyMissing, .mistralAPIKeyMissing,
+             .grokAPIKeyMissing, .nariAPIKeyMissing, .metaAPIKeyMissing:
             return ReadinessChecklistItem(
                 id: "engine",
                 title: title,
@@ -188,6 +189,7 @@ enum WorkspaceReadinessSurfaceBuilder {
                 action: .openAPIKeySettings(engine.credentialProvider)
             )
         case .hyMTModelMissing, .cohereModelMissing, .nariLegacyFreeModelSelected,
+             .sonioxLanguageUnsupported, .mistralLanguageUnsupported,
              .grokLanguageUnsupported, .nariLanguageUnsupported:
             return ReadinessChecklistItem(
                 id: "engine",
@@ -276,7 +278,8 @@ enum WorkspaceReadinessSurfaceBuilder {
         if let issue = assessment.issue {
             switch issue {
             case .openAIAPIKeyMissing, .geminiAPIKeyMissing, .azureConfigurationMissing,
-                 .qwenConfigurationMissing, .grokAPIKeyMissing, .nariAPIKeyMissing, .metaAPIKeyMissing:
+                 .qwenConfigurationMissing, .sonioxAPIKeyMissing, .mistralAPIKeyMissing,
+                 .grokAPIKeyMissing, .nariAPIKeyMissing, .metaAPIKeyMissing:
                 let provider = ProcessingEngine.current(for: session).credentialProvider
                 return (
                     title: AppText.openAPIKeySettings,
@@ -285,6 +288,7 @@ enum WorkspaceReadinessSurfaceBuilder {
                     isEnabled: true
                 )
             case .hyMTModelMissing, .cohereModelMissing, .nariLegacyFreeModelSelected,
+                 .sonioxLanguageUnsupported, .mistralLanguageUnsupported,
                  .grokLanguageUnsupported, .nariLanguageUnsupported, .localAssetsUnavailable:
                 return (
                     title: copy("Open Setup", "설정에서 준비하기", "設定を開く", "打开设置"),

@@ -63,8 +63,32 @@ struct HyMTSessionTests {
         #expect(!restored.metaTranscriptionModel.isEnabled)
         #expect(!restored.nariTranscriptionModel.isEnabled)
         #expect(!restored.grokTranscriptionModel.isEnabled)
+        #expect(!restored.sonioxTranslationModel.isEnabled)
+        #expect(!restored.mistralTranscriptionModel.isEnabled)
         #expect(!restored.qwenTranslationModel.isEnabled)
         #expect(!restored.isUsingAzureMAI)
+    }
+
+    @Test func hyMTModelSelectionPersistsAndLegacyRestoreDefaultsToHyMT2() throws {
+        let fixture = try HyMTSessionFixture()
+        defer { fixture.cleanup() }
+        fixture.session.useHyMTMode()
+        #expect(fixture.session.selectedHyMTModel == .hyMT2_1_8B)
+        fixture.session.selectHyMTModel(.hyMT3_7B)
+        #expect(fixture.session.selectedHyMTModel == .hyMT3_7B)
+        #expect(fixture.defaults.string(forKey: "hyMTModelID") == HyMTLocalModel.hyMT3_7B.rawValue)
+
+        let restored = fixture.makeSession()
+        defer { restored.prepareForTermination() }
+        #expect(restored.isUsingHyMT)
+        #expect(restored.selectedHyMTModel == .hyMT3_7B)
+
+        fixture.defaults.removeObject(forKey: "hyMTModelID")
+        fixture.defaults.set(true, forKey: "hyMTEnabled")
+        let legacy = fixture.makeSession()
+        defer { legacy.prepareForTermination() }
+        #expect(legacy.isUsingHyMT)
+        #expect(legacy.selectedHyMTModel == .hyMT2_1_8B)
     }
 
     @Test func switchingEveryProviderTurnsHyMTOffAndReenablingClearsOtherProviders() throws {
@@ -89,6 +113,8 @@ struct HyMTSessionTests {
             #expect(!session.metaTranscriptionModel.isEnabled)
             #expect(!session.nariTranscriptionModel.isEnabled)
             #expect(!session.grokTranscriptionModel.isEnabled)
+            #expect(!session.sonioxTranslationModel.isEnabled)
+            #expect(!session.mistralTranscriptionModel.isEnabled)
             #expect(!session.qwenTranslationModel.isEnabled)
             #expect(!session.isUsingAzureMAI)
         }
@@ -268,6 +294,8 @@ private final class HyMTSessionFixture {
         session.hasAzureSpeechAPIKey = enabled
         session.hasNariAPIKey = enabled
         session.hasGrokAPIKey = enabled
+        session.hasSonioxAPIKey = enabled
+        session.hasMistralAPIKey = enabled
         session.hasQwenAPIKey = enabled
     }
 

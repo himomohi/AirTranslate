@@ -2,7 +2,7 @@ import Foundation
 
 // 공식 요금 확인 근거와 과금 조건은 docs/processing-mode-pricing.md에 기록한다.
 struct ProcessingModeInfo {
-    static let pricingCheckedOn = "2026-12-11"
+    static let pricingCheckedOn = "2026-12-24"
 
     let modelID: String
     let summary: String
@@ -21,20 +21,53 @@ struct ProcessingModeInfo {
 
     static func information(
         for engine: ProcessingEngine,
+        hyMTModel: HyMTLocalModel = .hyMT2_1_8B,
         cohereModel: CohereTranscribeModel = .transcribe2Nano,
         openAIOutputMode: LiveOutputMode = .translation,
         geminiModel: GeminiTranslationModel = .gemini4LiveTranslate,
         nariModel: NariTranscriptionModel = .qwen3ASRFast,
         qwenModel: QwenTranslationModel = .liveTranslateFlashRealtime,
+        sonioxModel: SonioxTranslationModel = .sttRTV6,
+        mistralModel: MistralTranscriptionModel = .voxtralMiniRealtime31,
         azureModel: AzureTranscriptionModel = .transcribe2
     ) -> Self {
         switch engine {
         case .hyMT:
-            return Self(modelID: "Hy-MT2-1.8B-Q4_K_M", summary: HyMTCopy.detail, price: HyMTCopy.price)
+            let modelID = hyMTModel.modelFileName.replacingOccurrences(of: ".gguf", with: "")
+            return Self(modelID: modelID, summary: HyMTCopy.detail(for: hyMTModel), price: HyMTCopy.price)
         case .cohere:
             return Self(modelID: cohereModel.rawValue, summary: CohereCopy.modeSummary(for: cohereModel), price: CohereCopy.price)
         case .qwen:
             return Self(modelID: qwenModel.rawValue, summary: QwenCopy.detail(for: qwenModel), price: QwenCopy.price(for: qwenModel))
+        case .soniox:
+            let active = sonioxModel.isEnabled ? sonioxModel : .sttRTV6
+            return Self(
+                modelID: active.rawValue,
+                summary: copy(
+                    "Soniox stt-rt-v6 · live transcription & one-way translation",
+                    "Soniox stt-rt-v6 · 실시간 전사 및 단방향 번역",
+                    "Soniox stt-rt-v6 · リアルタイム文字起こし・一方向翻訳",
+                    "Soniox stt-rt-v6 · 实时转写与单向翻译"
+                ),
+                price: copy(
+                    "Token-based · ~US$0.12/hr STT",
+                    "토큰 기준 · 전사 약 US$0.12/시간",
+                    "トークン基準 · 文字起こし約US$0.12/時間",
+                    "按令牌计费 · 转写约 US$0.12/小时"
+                )
+            )
+        case .mistral:
+            let active = mistralModel.isEnabled ? mistralModel : .voxtralMiniRealtime31
+            return Self(
+                modelID: active.rawValue,
+                summary: copy(
+                    "Voxtral Mini 3.1 Preview · 46 languages streaming STT",
+                    "Voxtral Mini 3.1 미리 보기 · 46개 언어 실시간 전사",
+                    "Voxtral Mini 3.1 プレビュー · 46言語ストリーミング文字起こし",
+                    "Voxtral Mini 3.1 预览 · 46 种语言流式转写"
+                ),
+                price: perMinute("0.008")
+            )
         case .apple:
             return Self(modelID: "apple-system",
                  summary: copy("On-device transcription & translation", "기기 내 음성 전사·번역", "デバイス内で文字起こし・翻訳", "设备端语音转写与翻译"),
@@ -69,7 +102,12 @@ struct ProcessingModeInfo {
                      summary: copy("MAI streaming transcription · partial captions", "MAI 스트리밍 전사 · 중간 자막", "MAI ストリーミング文字起こし · 中間字幕", "MAI 流式转写 · 中间字幕"),
                      price: perHour("0.54"))
             }
-            return Self(modelID: "MAI-Transcribe-2",
+            if azureModel == .transcribe2_5 {
+                return Self(modelID: azureModel.rawValue,
+                     summary: copy("MAI-Transcribe-2.5 Preview · 65 languages · 5s chunks", "MAI-Transcribe-2.5 미리 보기 · 65개 언어 · 5초 구간", "MAI-Transcribe-2.5 プレビュー · 65言語 · 5秒単位", "MAI-Transcribe-2.5 预览 · 65 种语言 · 每5秒分段"),
+                     price: copy("Usage-based · check Azure Speech pricing", "사용량 기준 · Azure Speech 요금 확인", "従量課金 · Azure Speech 料金を確認", "按量计费 · 请查看 Azure Speech 定价"))
+            }
+            return Self(modelID: azureModel.rawValue,
                  summary: copy("MAI-Transcribe-2 · 5-second audio chunks", "MAI-Transcribe-2 · 5초 구간 전사", "MAI-Transcribe-2 · 5秒単位の文字起こし", "MAI-Transcribe-2 · 每5秒分段转写"),
                  price: perHour("0.10") + copy(" · promo to 2026-12-31", " · 할인 ~2026-12-31", " · 割引は2026-12-31まで", " · 优惠至2026-12-31"))
         case .nari:
@@ -115,11 +153,14 @@ extension ProcessingEngine {
     func information(in session: TranslationSessionStore) -> ProcessingModeInfo {
         ProcessingModeInfo.information(
             for: self,
+            hyMTModel: session.selectedHyMTModel,
             cohereModel: session.cohereTranscribeModel,
             openAIOutputMode: session.openAIOutputMode,
             geminiModel: session.geminiTranslationModel.isEnabled ? session.geminiTranslationModel : session.preferredGeminiModel,
             nariModel: session.nariTranscriptionModel.isEnabled ? session.nariTranscriptionModel : .qwen3ASRFast,
             qwenModel: session.qwenTranslationModel,
+            sonioxModel: session.sonioxTranslationModel,
+            mistralModel: session.mistralTranscriptionModel,
             azureModel: session.azureTranscriptionModel
         )
     }
