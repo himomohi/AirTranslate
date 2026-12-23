@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.28.1 - 2026-12-23
+
+Build **1281** hardens audio tap lifecycle cleanup (`deinit` teardown and `OSStatus`-guarded route listeners), speaker disconnect fallback via `outputDeviceUID` re-resolution on audio engine configuration changes, atomic visible transcript saving with partial-failure rollback and cancelled-placeholder filtering, and generation-guarded replay cancellation when clearing captions.
+
 ## 1.28.0 - 2026-12-23
 
 Build **1280** adds opt-in **System-Wide Audio Tap (Includes Calls)** for FaceTime and iPhone calls on Mac (#30/#31), **Speaker** output device selection across speech outputs (#25/#32), minimalist **Save**, **Clear**, and **Replay** caption board actions (positioned above the scroll viewport with zero overlap), Gemini TTS `steps[].content[]` WAV extraction, Apple untranslated-line recovery, and bounded Gemini Live long-session caption rollover.

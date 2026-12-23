@@ -25,12 +25,12 @@ AirTranslate는 Mac에서 재생되는 소리를 캡처해 실시간으로 전�
 
 ## 다운로드
 
-최신 릴리스 **v1.28.0** · [64초 소개 영상 보기 · 영어와 한국어 자막](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+최신 릴리스 **v1.28.1** · [64초 소개 영상 보기 · 영어와 한국어 자막](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [AirTranslate.dmg 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.28.0.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.28.0/AirTranslate-1.28.0.zip)
+- [AirTranslate-1.28.1.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.28.1/AirTranslate-1.28.1.zip)
 - [AirTranslate.dmg.sha256 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.28.0 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.28.0)
+- [AirTranslate 1.28.1 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.28.1)
 - [버전 이력 보기](Release/VERSION-HISTORY.md)
 
 오픈소스 DMG와 ZIP은 ad-hoc 서명 빌드이며 Apple 공증을 받지 않았습니다. 첫 실행이 차단되면 [설치 안내](docs/GETTING-STARTED.md)를 확인하세요. DMG 해시는 다음처럼 확인합니다.

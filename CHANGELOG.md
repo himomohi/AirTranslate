@@ -4,6 +4,16 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.28.1 - 2026-12-23
+
+### Fixed
+
+- Added safe `deinit` resource teardown to `ProcessTapAudioCapture` and verified `OSStatus == noErr` before storing/removing Core Audio route-change listeners so partial registration failures never unregister invalid handles or leak resources.
+- Kept `outputDeviceUID` as the single source of truth in `OpenAIRealtimeAudioOutput` and `TranslatedSpeechOutput` (`SpeechDevicePlayer`), re-resolving it on `.AVAudioEngineConfigurationChange` so disconnecting an external speaker cleanly falls back to System Default instead of throwing `wrongDevice`.
+- Ensured `clearVisibleTranscript()` cancels active or queued caption replay immediately via `resetLiveSessionState(clearsVisibleLines: true)`.
+- Excluded `AppText.translationCancelled` placeholders from non-Gemini saved translation files and rolled back previously written files in `saveVisibleTranscript()` if a subsequent write fails.
+- Added a `replayGeneration` guard, post-wait line existence check, and 120-second defensive ceiling on replay wait loops so stale or stalled replay tasks can never clear newer replays or permanently mute live dubbing.
+
 ## 1.28.0 - 2026-12-23
 
 ### Added
