@@ -1622,6 +1622,8 @@ final class TranslationSessionStore {
     private let foundationTranscriptPolisher = FoundationTranscriptPolisher()
     private let speechOutput = TranslatedSpeechOutput()
     private(set) var replayLineID: UUID?
+    @ObservationIgnored private var isReplayQueued = false
+    @ObservationIgnored private var replayTask: Task<Void, Never>?
     private let geminiSpeechOutput = GeminiSpeechOutput()
     private let maiSpeechOutput = MAIVoiceSpeechOutput()
     private let openAIRealtimeAudioOutput = OpenAIRealtimeAudioOutput()
@@ -10008,18 +10010,45 @@ final class TranslationSessionStore {
 
     // Keep transcription running during manual playback. Incoming live audio is
     // skipped so playback can resume at the current point instead of falling behind.
+    private var hasPendingSpeech: Bool {
+        speechOutput.hasPendingAudio
+            || geminiSpeechOutput.hasPendingAudio
+            || maiSpeechOutput.hasPendingAudio
+            || openAIRealtimeAudioOutput.hasPendingAudio
+    }
+
     func toggleReplay(_ line: CaptionLine) {
         let cancelling = replayLineID == line.id
         cancelReplay()
         guard !cancelling, let text = line.replayText(isRunning: isRunning) else { return }
+        let language = targetLanguage
         replayLineID = line.id
-        speechOutput.speak(text, language: targetLanguage)
+        isReplayQueued = hasPendingSpeech
+        replayTask = Task { @MainActor [weak self] in
+            while self?.hasPendingSpeech == true {
+                do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            }
+            guard !Task.isCancelled, let self else { return }
+            isReplayQueued = false
+            speechOutput.speak(text, language: language)
+            while speechOutput.hasPendingAudio {
+                do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            replayLineID = nil
+            replayTask = nil
+        }
     }
 
     private func cancelReplay() {
         guard replayLineID != nil else { return }
-        speechOutput.stop()
+        replayTask?.cancel()
+        replayTask = nil
+        if !isReplayQueued {
+            speechOutput.stop()
+        }
         replayLineID = nil
+        isReplayQueued = false
     }
 
     private func speak(_ text: String) {
