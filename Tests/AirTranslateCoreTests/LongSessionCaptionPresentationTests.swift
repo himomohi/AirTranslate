@@ -6,6 +6,50 @@ import Testing
 struct LongSessionCaptionPresentationTests {
     @Test
     @MainActor
+    func geminiLiveKeepsProcessingAndSavesBothTranscriptsAcrossLongStreams() async throws {
+        let (session, directory, cleanup) = try makeTranscriptionSession()
+        defer { cleanup() }
+        session.isRunning = false
+        session.useGeminiMode(.gemini4LiveTranslate)
+        session.savedTranscriptContentMode = .originalAndTranslation
+        session.setFloatingCaptionPresentationActive(true)
+        session.isRunning = true
+        let service = GeminiLiveTranslationService()
+        service.delegate = session
+        let source = (1...400).map { "source\($0) " + String(repeating: "source words ", count: 18) }
+        let translation = (1...400).map { "translation\($0) " + String(repeating: "translated words ", count: 18) }
+
+        for (input, output) in zip(source, translation) {
+            service.handleEventText("""
+                {"serverContent":{"inputTranscription":{"text":"\(input)"},"outputTranscription":{"text":"\(output)"}}}
+                """)
+            await Task.yield()
+        }
+
+        try #require(await waitUntil(timeout: 4) {
+            session.lines.last?.translatedText.contains("translation400 ") == true
+        })
+        #expect(session.isRunning)
+        #expect(session.lines.allSatisfy { $0.sourceText.utf8.count < 5_000 && $0.translatedText.utf8.count < 5_000 })
+
+        session.stop()
+        let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        let originalFile = try #require(files.first { $0.lastPathComponent.contains("original") })
+        let translationFile = try #require(files.first { $0.lastPathComponent.contains("translation") })
+        let expectedOriginal = source.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+        let expectedTranslation = translation.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+        #expect(try String(contentsOf: originalFile, encoding: .utf8) == expectedOriginal)
+        #expect(try String(contentsOf: translationFile, encoding: .utf8) == expectedTranslation)
+
+        session.useAppleDefaultMode()
+        try #require(session.saveVisibleTranscript())
+        let allFiles = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        let exports = try Set(allFiles).subtracting(files).map { try String(contentsOf: $0, encoding: .utf8) }
+        #expect(Set(exports) == [expectedOriginal, expectedTranslation])
+    }
+
+    @Test
+    @MainActor
     func standardSessionCoalescesLargeTranscriptUpdatesAndKeepsLatestText() async throws {
         let (session, _, cleanup) = try makeTranscriptionSession()
         defer { cleanup() }

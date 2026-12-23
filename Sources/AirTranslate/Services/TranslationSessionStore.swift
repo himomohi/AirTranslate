@@ -569,6 +569,7 @@ final class TranslationSessionStore {
     private static let defaultTranscriptCheckpointInterval: TimeInterval = 30
     private static let transcribeOnlyNoticeDisplayDuration: TimeInterval = 10
     static let geminiSessionRefreshInterval: TimeInterval = 570
+    private static let geminiLiveCaptionRolloverByteCount = 4_000
     static let metaSessionRefreshInterval: TimeInterval = 3_300
     private static let appleAutoDetectionMinimumConfidence = 0.35
     private static let appleAutoDetectionLanguageSwitchMinimumConfidence = 0.72
@@ -1583,6 +1584,7 @@ final class TranslationSessionStore {
         }
     }
     var lines: [CaptionLine] = []
+    @ObservationIgnored private var hasGeminiLiveCaptionStream = false
     var savedTranscripts: [SavedTranscript] = []
     @ObservationIgnored private var isTranscriptLibraryPresented = false
     @ObservationIgnored private var openedTranscriptDigests: [String: SHA256.Digest] = [:]
@@ -1619,6 +1621,7 @@ final class TranslationSessionStore {
     private let openAITranslator = OpenAITranslationService()
     private let foundationTranscriptPolisher = FoundationTranscriptPolisher()
     private let speechOutput = TranslatedSpeechOutput()
+    private(set) var replayLineID: UUID?
     private let geminiSpeechOutput = GeminiSpeechOutput()
     private let maiSpeechOutput = MAIVoiceSpeechOutput()
     private let openAIRealtimeAudioOutput = OpenAIRealtimeAudioOutput()
@@ -1748,6 +1751,8 @@ final class TranslationSessionStore {
     private var appleRecognitionTranslationState = AppleRecognitionTranslationPolicy.State()
     private var appleSpeechSegmentIDByLineID: [UUID: String] = [:]
     @ObservationIgnored private var unfinishedAppleLineBySegment: [String: UUID] = [:]
+    /// 번역이 누락된 Apple 줄을 원문마다 한 번만 다시 요청해 무한 재시도를 막는다.
+    @ObservationIgnored private var recoveredAppleTranslationKeys: Set<String> = []
     private var appleSpeechRevisionByLineID: [UUID: Int] = [:]
     private var appleSmallPartialFlushTasksBySegmentID: [String: Task<Void, Never>] = [:]
     private var realtimeTranslationSourceText = ""
@@ -4930,7 +4935,8 @@ final class TranslationSessionStore {
 
     private func receiveQwenAudio(_ audio: Data, service: QwenRealtimeTranslationService?, generation: UInt64) {
         guard let service, service === qwenTranslator, isUsingQwenTranslation,
-              pipelineLifecycle.acceptsSample(generation: generation), isRunning, !isPaused, isDubbingEnabled else { return }
+              pipelineLifecycle.acceptsSample(generation: generation), isRunning, !isPaused, isDubbingEnabled,
+              replayLineID == nil else { return }
         openAIRealtimeAudioOutput.playPCM16Base64(audio.base64EncodedString(), sampleRate: 24_000)
     }
 
@@ -5252,6 +5258,7 @@ final class TranslationSessionStore {
         unfinishedAppleLineBySegment.removeAll()
         appleSpeechRevisionByLineID.removeAll()
         appleDubbingProgressByLineID.removeAll()
+        recoveredAppleTranslationKeys.removeAll()
         appleDubbingLineOrder.removeAll()
         cancelAppleSmallPartialFlushTasks()
         committedSourceText = ""
@@ -6019,15 +6026,16 @@ final class TranslationSessionStore {
     ) -> Bool {
         guard isTranscriptPersistenceEnabled else { return false }
 
-        let currentSourceText = usesAppleCaptionRollover && lines.count > 1
-            ? appleSavedSourceTranscriptText
+        let savesFromCaptionLines = hasGeminiLiveCaptionStream || (usesAppleCaptionRollover && lines.count > 1)
+        let currentSourceText = savesFromCaptionLines
+            ? savedSourceTranscriptFromLines
             : visibleTranscript().trimmingCharacters(in: .whitespacesAndNewlines)
-        if !currentSourceText.isEmpty {
+        if !currentSourceText.isEmpty || hasGeminiLiveCaptionStream {
             activeAutosaveSourceText = currentSourceText
         }
-        if usesAppleCaptionRollover && lines.count > 1 {
-            let translatedText = appleSavedTranslatedTranscriptText
-            if !translatedText.isEmpty {
+        if savesFromCaptionLines {
+            let translatedText = savedTranslationTranscriptFromLines
+            if !translatedText.isEmpty || hasGeminiLiveCaptionStream {
                 activeAutosaveTranslatedText = translatedText
             }
         }
@@ -6092,18 +6100,68 @@ final class TranslationSessionStore {
         return true
     }
 
-    private var appleSavedSourceTranscriptText: String {
-        lines
+    private var savedSourceTranscriptFromLines: String {
+        if hasGeminiLiveCaptionStream {
+            return lines.lazy.map(\.sourceText)
+                .filter { $0 != AppText.geminiLiveTranslationSource }
+                .joined()
+        }
+        return lines
             .map { $0.sourceText.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .joined(separator: "\n\n")
     }
 
-    private var appleSavedTranslatedTranscriptText: String {
-        lines
+    private var savedTranslationTranscriptFromLines: String {
+        if hasGeminiLiveCaptionStream {
+            return lines.lazy.map(\.translatedText)
+                .filter { $0 != AppText.translating && $0 != AppText.translationCancelled }
+                .joined()
+        }
+        return lines
             .map { $0.translatedText.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && $0 != AppText.translating }
             .joined(separator: "\n\n")
+    }
+
+    /// Whether the captions on screen can be saved now (not while capture is running, which
+    /// saves through its own autosave).
+    var canSaveVisibleTranscript: Bool {
+        !lines.isEmpty && !isRunning && !isStarting
+    }
+
+    /// Whether the captions on screen can be cleared now (not during capture).
+    var canClearVisibleTranscript: Bool {
+        canSaveVisibleTranscript
+    }
+
+    /// Clears the captions on screen so the next session starts empty. Saved transcripts stay.
+    func clearVisibleTranscript() {
+        guard canClearVisibleTranscript else { return }
+        resetLiveSessionState(clearsVisibleLines: true)
+    }
+
+    /// Saves the captions on screen to the transcript library: the original and, when there
+    /// is one, the translation as a second file, whatever the saved-content setting is.
+    @discardableResult
+    func saveVisibleTranscript() -> Bool {
+        let sourceText = savedSourceTranscriptFromLines.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !sourceText.isEmpty else { return false }
+        let translatedText = savedTranslationTranscriptFromLines.trimmingCharacters(in: .whitespacesAndNewlines)
+        let baseFileName = makeTranscriptFileName(for: sourceText, date: Date())
+        var files = [(fileName: String, text: String)]()
+        if translatedText.isEmpty {
+            files.append((baseFileName, sourceText))
+        } else {
+            files.append((transcriptVariantFileName(baseFileName, suffix: "original"), sourceText))
+            files.append((transcriptVariantFileName(baseFileName, suffix: "translation"), translatedText))
+        }
+        for file in files where !writeTranscriptText(file.text, fileName: file.fileName) {
+            return false
+        }
+        loadSavedTranscripts()
+        showToast(AppText.transcriptSavedToast)
+        return true
     }
 
     private func savedTranscriptFiles(
@@ -8105,7 +8163,7 @@ final class TranslationSessionStore {
 
     private func updateGeminiLiveInputTranscript(_ text: String) {
         guard isRunning, !isPaused else { return }
-        guard isUsingGeminiTranslation else { return }
+        guard isUsingGeminiTranslation, !text.isEmpty else { return }
         guard !geminiLiveInputTranscriptText.isEmpty
             || text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted) != nil else { return }
 
@@ -8118,7 +8176,7 @@ final class TranslationSessionStore {
 
     private func updateGeminiLiveOutputTranscript(_ text: String) {
         guard isRunning, !isPaused else { return }
-        guard isUsingGeminiTranslation else { return }
+        guard isUsingGeminiTranslation, !text.isEmpty else { return }
         guard !geminiLiveOutputTranscriptText.isEmpty
             || text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted) != nil else { return }
 
@@ -8635,12 +8693,19 @@ final class TranslationSessionStore {
         if !inputText.isEmpty { captionTiming.markSource() }
         if !outputText.isEmpty { captionTiming.markTranslation() }
 
+        hasGeminiLiveCaptionStream = true
         lastRecognizedText = inputText.isEmpty ? outputText : inputText
         lastRecognitionAt = Date()
         transcriptCleanupTask?.cancel()
 
-        let sourceText = inputText.isEmpty ? AppText.geminiLiveTranslationSource : inputText
-        let translatedText = outputText.isEmpty ? AppText.translating : outputText
+        let isFinal = max(inputText.utf8.count, outputText.utf8.count) >= Self.geminiLiveCaptionRolloverByteCount
+        let presentationSource = inputText.isEmpty ? AppText.geminiLiveTranslationSource : inputText
+        let sourceText = inputText.isEmpty
+            ? (isFinal ? "" : presentationSource)
+            : geminiLiveInputTranscriptText
+        let translatedText = outputText.isEmpty
+            ? (isFinal ? "" : AppText.translating)
+            : geminiLiveOutputTranscriptText
 
         if let currentLineID,
            let index = lineIndex(for: currentLineID) {
@@ -8651,7 +8716,7 @@ final class TranslationSessionStore {
                 translatedText: translatedText,
                 translatedSourceText: sourceText,
                 createdAt: existingLine.createdAt,
-                isFinal: false,
+                isFinal: isFinal,
                 revision: existingLine.revision + 1,
                 usesLongSessionDisplay: usesLongSessionMode,
                 reusingDisplayFrom: existingLine
@@ -8663,7 +8728,7 @@ final class TranslationSessionStore {
                 translatedText: translatedText,
                 translatedSourceText: sourceText,
                 createdAt: Date(),
-                isFinal: false,
+                isFinal: isFinal,
                 revision: 1,
                 usesLongSessionDisplay: usesLongSessionMode
             )
@@ -8677,8 +8742,12 @@ final class TranslationSessionStore {
             presentFloatingSourceText(inputText, identity: floatingIdentity(for: currentLineID))
         }
         if !outputText.isEmpty {
-            updateFloatingTranslationPresentation(outputText, sourceText: sourceText, identity: floatingIdentity(for: currentLineID))
-            speakTranslatedDeltaIfNeeded(outputText)
+            updateFloatingTranslationPresentation(outputText, sourceText: presentationSource, identity: floatingIdentity(for: currentLineID))
+        }
+        if isFinal {
+            currentLineID = nil
+            if !inputText.isEmpty { geminiLiveInputTranscriptText = "" }
+            if !outputText.isEmpty { geminiLiveOutputTranscriptText = "" }
         }
     }
 
@@ -9068,6 +9137,7 @@ final class TranslationSessionStore {
                 activeTranslationRequest = nil
                 translationTask = nil
                 translationDriverID = nil
+                requeueMissedAppleTranslationsIfIdle()
                 startTranslationDriverIfNeeded()
             }
         }
@@ -9161,6 +9231,36 @@ final class TranslationSessionStore {
             }
             translationOperationTask = nil
             activeTranslationRequest = nil
+        }
+    }
+
+    /// 다음 구간의 요청에 밀려 취소·폐기된 이전 Apple 줄은 다시 번역 요청이 오지 않아
+    /// "번역 중" 상태로 남고 읽어주기도 건너뛴다. 대기열이 비면 최근 줄을 한 번씩 다시 요청한다.
+    private func requeueMissedAppleTranslationsIfIdle() {
+        guard isRunning, !isPaused, !isTranscribeOnlyMode,
+              activeTranslationRequest == nil, latestTranslationRequest == nil,
+              orderedTranslationRequests.isEmpty else { return }
+        for line in lines.suffix(8) {
+            guard line.id != currentLineID,
+                  let segmentID = appleSpeechSegmentIDByLineID[line.id],
+                  line.translatedSourceText != line.sourceText,
+                  !unavailableTranslationLineIDs.contains(line.id)
+            else { continue }
+            let key = "\(line.id.uuidString)|\(line.sourceText)"
+            guard recoveredAppleTranslationKeys.insert(key).inserted else { continue }
+            let identity = AppleTranslationRequestIdentity(
+                lineID: line.id, sourceText: line.sourceText, segmentID: segmentID,
+                revision: appleSpeechRevisionByLineID[line.id] ?? 0, isFinal: true
+            )
+            requestTranslation(
+                for: line, source: sourceLanguageByLineID[line.id] ?? sourceLanguage,
+                target: targetLanguage, preservesOrdering: true, bypassesDebounce: true,
+                force: true, appleIdentity: identity
+            )
+        }
+        if recoveredAppleTranslationKeys.count > 64 {
+            let recent = Set(lines.suffix(8).map { "\($0.id.uuidString)|\($0.sourceText)" })
+            recoveredAppleTranslationKeys.formIntersection(recent)
         }
     }
 
@@ -9906,7 +10006,24 @@ final class TranslationSessionStore {
         (isUsingAppleSourceAutoDetection ? recognizedLanguage : sourceLanguage, targetLanguage)
     }
 
+    // Keep transcription running during manual playback. Incoming live audio is
+    // skipped so playback can resume at the current point instead of falling behind.
+    func toggleReplay(_ line: CaptionLine) {
+        let cancelling = replayLineID == line.id
+        cancelReplay()
+        guard !cancelling, let text = line.replayText(isRunning: isRunning) else { return }
+        replayLineID = line.id
+        speechOutput.speak(text, language: targetLanguage)
+    }
+
+    private func cancelReplay() {
+        guard replayLineID != nil else { return }
+        speechOutput.stop()
+        replayLineID = nil
+    }
+
     private func speak(_ text: String) {
+        guard replayLineID == nil else { return }
         guard !text.isEmpty else { return }
         switch speechSynthesisModel {
         case .appleSystem:
@@ -9973,6 +10090,7 @@ final class TranslationSessionStore {
     }
 
     private func stopSpeaking() {
+        cancelReplay()
         speechOutput.stop()
         geminiSpeechOutput.stop()
         maiSpeechOutput.stop()
@@ -10099,8 +10217,10 @@ final class TranslationSessionStore {
     }
 
     private func removeAllLines() {
+        cancelReplay()
         unfinishedAppleLineBySegment.removeAll()
         lines.removeAll()
+        hasGeminiLiveCaptionStream = false
         lineIndexByID.removeAll()
     }
 
@@ -10583,6 +10703,7 @@ extension TranslationSessionStore: LiveSpeechTranscriberDelegate {
                   isRunning,
                   !isPaused,
                   isDubbingEnabled,
+                  replayLineID == nil,
                   openAITranslationModel.usesRealtimeAudioTranslation
             else {
                 return
@@ -10647,6 +10768,7 @@ extension TranslationSessionStore: GeminiLiveTranslationServiceDelegate {
                   isRunning,
                   !isPaused,
                   isDubbingEnabled,
+                  replayLineID == nil,
                   isUsingGeminiTranslation
             else {
                 return
