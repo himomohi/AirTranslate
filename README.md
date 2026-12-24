@@ -46,11 +46,16 @@ cat AirTranslate.dmg.sha256
 
 ## Accessibility and maintenance roadmap
 
-When a lecturer pauses, viewers still need time to finish reading the translation. I maintain AirTranslate, an Apache-2.0 macOS app that captions and translates system audio in a floating overlay, even when the source app does not provide captions in the viewer’s language. The default Apple workflow does not require a third-party API key.
+When a lecturer pauses, viewers still need time to finish reading the translation. I am the primary maintainer of AirTranslate, an Apache-2.0 macOS app that captions and translates system audio in a floating overlay, even when the source app has no captions in the viewer's language. The default Apple workflow needs no third-party API key.
 
-Public reports already guide the work. When a user reported that floating captions flickered during pauses, I changed the overlay to retain the previous translation briefly while the next one was pending. In a separate report, a user confirmed that v1.24.0 fixed a shutdown crash. These are the kinds of failures that ordinary build checks miss but that make an accessibility tool hard to rely on.
+Public reports guide the work. A user reported that FaceTime and iPhone calls answered on the Mac produced no captions (#30), and v1.28.0 added an opt-in system-wide audio tap, off by default. Another user found that OpenAI rejected AirTranslate's realtime session settings (#29, #33). Both were fixed, and #33 was closed about 9 hours after it was filed, in v1.30.0 on 2026-12-24. As of 2026-12-25, the repository has 508 stars and 60 forks, 229 commits on master (215 by me), 54 changelog versions since May 2026, and 15 versions in the last 30 days. All 13 issues are closed, and 14 people outside the project have opened issues or pull requests.
 
-With six months of Codex support, I would turn public bug reports into 12 reproducible regression tests for caption pauses, overlapping corrections, and audio startup. I would also replay 40 synthetic clips across English-to-Korean and Korean-to-English, then publish how often translations are missing and how long the first translation takes, compared with v1.27.4 on the same Mac. The goal is to make each release easier to verify, not simply to ship more features.
+With Codex for Open Source support, I would focus on reliability and security rather than more features:
+
+1. Turn public bug reports into at least 12 reproducible regression tests for caption pauses, overlapping corrections, audio startup, call capture, and OpenAI realtime session setup.
+2. Replay 40 synthetic clips in English-to-Korean and Korean-to-English, and publish how often translations are missing and how long the first translation takes, compared with the current release on the same Mac.
+3. Use Codex Security to review the parts that touch sensitive data: Keychain storage for 11 provider credentials, the direct WebSocket and HTTPS connections to each provider, the opt-in call-audio tap, transcript files, and the self-update path that downloads and replaces the app. I would publish a SECURITY.md with a private reporting route and fix confirmed findings with regression tests.
+4. Use API credits to run real OpenAI Realtime sessions (gpt-realtime-translate, gpt-live-transcribe, gpt-transcribe) in an automated compatibility suite, so protocol changes like #29 and #33 are caught before users report them, and to run Codex-based review of incoming issues and pull requests.
 
 ## App updates
 
