@@ -25,12 +25,12 @@ AirTranslate 会捕获 Mac 正在播放的音频，实时转写；当你选择�
 
 ## 下载
 
-最新版本 **v1.29.0** · [观看 64 秒介绍视频（英韩双语字幕）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+最新版本 **v1.30.0** · [观看 64 秒介绍视频（英韩双语字幕）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [下载 AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [下载 AirTranslate-1.29.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.29.0/AirTranslate-1.29.0.zip)
+- [下载 AirTranslate-1.30.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.30.0/AirTranslate-1.30.0.zip)
 - [下载 AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.29.0 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.29.0)
+- [AirTranslate 1.30.0 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.30.0)
 - [查看版本历史](Release/VERSION-HISTORY.md)
 
 开源 DMG 和 ZIP 使用 ad-hoc 签名，尚未经过 Apple 公证。若首次启动被阻止，请参阅[安装指南](docs/GETTING-STARTED.md)。可用以下命令检查 DMG 哈希：
@@ -103,7 +103,7 @@ API 驱动的引擎在 **Settings > API Keys** 中配置密钥后即可使用。
 | Apple Mode | 在设备上转写和翻译。默认为实时模式，请手动指定输入语言。 | 无 |
 | Cohere Transcribe 2.0（本地） | 支持 14 种语言的实时音频和本地文件转写。实时输入语言可自动检测或手动选择。可选择快速字幕或仅显示最终字幕，文件转写可单独设置 Clean 或 Verbatim。实时字幕支持 Apple 设备端翻译。 使用固定输入语言和快速字幕时，可开启 **翻译预览** 提前翻译稳定的片段。此功能默认关闭，仅保存和朗读已确认的译文。 | 在设置 > 通用中下载模型（无需 API 密钥）。[模型与文件转写指南](docs/cohere-transcribe-2.md) |
 | Hy-MT（本地） | 通过内置 `llama.cpp` 运行时在本地翻译 Apple Speech 字幕（**Hy-MT3 1.8B / 7B** 与 **Hy-MT2 1.8B**）。 | 在设置 > 通用中下载模型（无需 API 密钥）。[本地翻译指南](docs/hymt-local-translation.md) |
-| OpenAI 语音 | 在同一提供方内选择翻译或原文转写。通过输出图标切换 `gpt-realtime-translate` 与 `gpt-live-transcribe`，并在提示中查看模型和费用。 遇到已知配置错误时，应用会指出相应的设置项，并隐藏服务器消息原文。 | OpenAI |
+| OpenAI 语音 | 可选择实时翻译（`gpt-realtime-translate`）、流式转写（`gpt-live-transcribe`）或提交轮次转写（`gpt-transcribe`，支持 Semantic/Server VAD）。支持按输入源自动调整降噪、流式延迟、多语言自动检测、主题提示词与关键词标签，并仅显示白名单内的错误代码和参数名，隐藏服务器原始消息。 | OpenAI。[OpenAI 实时指南](docs/openai-realtime.md) |
 | Gemini Live | 使用 Gemini 4 Live Translate 进行实时语音翻译（默认实时说话人声音复刻，可在设置中选择预设语音），或选择支持自动语音语言检测的原文转写模型。 源语音转写使用 `gemini-transcribe-live-1`，需要用户自备 Gemini API 密钥。 | Gemini |
 | Meta Scribe | 在 AirTranslate 翻译前生成带说话人标签的多语言转写。 | Meta |
 | Azure MAI | 5 秒 REST 分段 MAI-Transcribe-2 或 **MAI-Transcribe-2.5**（Public Preview，65 种语言），或提供中间字幕的 MAI-Transcribe-2-Streaming，并使用 Apple 翻译。 | 资源密钥和终结点；流式转写还需要 Foundry 部署名称 |
@@ -168,6 +168,7 @@ Gemini 密钥由 Gemini Live 和可选的 Gemini 译文语音输出共用。选�
 
 - [Getting Started](docs/GETTING-STARTED.md)
 - [Development](docs/DEVELOPMENT.md)
+- [OpenAI 实时指南](docs/openai-realtime.md)
 - [Hy-MT 本地翻译 (Hy-MT3 1.8B / 7B, Hy-MT2 1.8B)](docs/hymt-local-translation.md)
 - [Soniox 实时转写与翻译](docs/soniox-stt-translation.md)
 - [Mistral Voxtral 实时转写](docs/mistral-voxtral-stt.md)

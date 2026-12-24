@@ -25,12 +25,12 @@ AirTranslateはMacで再生中の音声を取り込み、ライブで文字起�
 
 ## ダウンロード
 
-最新リリース **v1.29.0** · [64秒の紹介動画を見る（英語・韓国語字幕付き）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+最新リリース **v1.30.0** · [64秒の紹介動画を見る（英語・韓国語字幕付き）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [AirTranslate.dmgをダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.29.0.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.29.0/AirTranslate-1.29.0.zip)
+- [AirTranslate-1.30.0.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.30.0/AirTranslate-1.30.0.zip)
 - [AirTranslate.dmg.sha256をダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.29.0 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.29.0)
+- [AirTranslate 1.30.0 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.30.0)
 - [バージョン履歴を見る](Release/VERSION-HISTORY.md)
 
 オープンソースのDMGとZIPはad-hoc署名で、Appleの公証を受けていません。初回起動がブロックされた場合は[インストールガイド](docs/GETTING-STARTED.md)を確認してください。DMGのハッシュは次のように確認できます。
@@ -103,7 +103,7 @@ API連携エンジンは、**Settings > API Keys**でキーを設定すると利
 | Apple Mode | デバイス上で文字起こしと翻訳を行います。標準はリアルタイムです。入力言語は手動で指定します。 | なし |
 | Cohere Transcribe 2.0 (ローカル) | ライブ音声とローカルファイルを14言語で文字起こしします。ライブ入力言語は自動検出または手動で指定できます。高速字幕と確定字幕のみを選べ、ファイルのClean・Verbatimは個別に設定できます。ライブ字幕はAppleのオンデバイス翻訳に対応します。 入力言語を固定して高速字幕を使う場合、**仮訳** で安定した部分を先に訳せます。既定ではオフです。保存と読み上げには確定した訳文だけを使います。 | 設定 > 一般でモデルをダウンロード（APIキー不要）。[モデルとファイルのガイド](docs/cohere-transcribe-2.md) |
 | Hy-MT (ローカル) | 同梱の`llama.cpp`ランタイムでApple Speech字幕を端末内で翻訳します（**Hy-MT3 1.8B / 7B**・**Hy-MT2 1.8B**）。 | 設定 > 一般でのモデルダウンロード（APIキー不要）。[ローカル翻訳ガイド](docs/hymt-local-translation.md) |
-| OpenAI 音声 | 1つのプロバイダー内で翻訳または原文文字起こしを選びます。出力アイコンで `gpt-realtime-translate`・`gpt-live-transcribe` を切り替え、ツールチップでモデルと料金を確認できます。 既知の設定エラーでは、サーバーのメッセージ全文を表示せずに該当する設定項目を示します。 | OpenAI |
+| OpenAI 音声 | リアルタイム翻訳（`gpt-realtime-translate`）、ストリーミング文字起こし（`gpt-live-transcribe`）、コミットターン文字起こし（`gpt-transcribe`、Semantic/Server VAD）を選べます。入力元別のノイズ低減、遅延設定、多言語自動検出、トピックプロンプト、キーワードチップに対応し、許可済みの診断コード・項目のみを表示してサーバー原文は隠します。 | OpenAI。[OpenAI Realtime ガイド](docs/openai-realtime.md) |
 | Gemini Live | Gemini 4 Live Translate によるリアルタイム音声翻訳（標準でリアルタイム話者音声複製、設定でプリセット音声を選択可能）、または音声言語を自動検出する原文文字起こしモデルを選択できます。 原文の文字起こしには `gemini-transcribe-live-1` と利用者自身の Gemini API キーが必要です。 | Gemini |
 | Meta Scribe | AirTranslate翻訳の前段にある、話者ラベル付き多言語文字起こしです。 | Meta |
 | Azure MAI | 5 秒 REST チャンクの MAI-Transcribe-2 / **MAI-Transcribe-2.5**（Public Preview、65言語）、または中間字幕付き MAI-Transcribe-2-Streaming と Apple 翻訳。 | リソースキーとエンドポイント。ストリーミングには Foundry デプロイ名も必要 |
@@ -168,6 +168,7 @@ GeminiキーはGemini Liveと任意のGemini翻訳音声出力で共有します
 
 - [Getting Started](docs/GETTING-STARTED.md)
 - [Development](docs/DEVELOPMENT.md)
+- [OpenAI Realtime ガイド](docs/openai-realtime.md)
 - [Hy-MT ローカル翻訳 (Hy-MT3 1.8B / 7B, Hy-MT2 1.8B)](docs/hymt-local-translation.md)
 - [Soniox リアルタイム文字起こし・翻訳](docs/soniox-stt-translation.md)
 - [Mistral Voxtral リアルタイム文字起こし](docs/mistral-voxtral-stt.md)

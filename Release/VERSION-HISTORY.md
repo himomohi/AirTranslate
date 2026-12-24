@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.30.0 - 2026-12-24
+
+Build **1300** fixes [#33](https://github.com/himomohi/AirTranslate/issues/33) (`gpt-live-transcribe` now encodes `"turn_detection": null` with `delay: "low"` and surfaces allowlisted safe server diagnostics while redacting raw `error.message`), adds the **OpenAI Studio** settings panel with **`gpt-transcribe`** (`$0.0045/min`, `Semantic VAD` / `Server VAD`), streaming delay, source-aware noise reduction, prompt & sanitized keyword chips, graceful `session.close` draining, bounded auto-reconnect, `gpt-6-luna` `/v1/responses` defaults, and `tanhf` audio soft limiting.
+
 ## 1.29.0 - 2026-12-24
 
 Build **1290** adds local **Hy-MT3 1.8B** and **Hy-MT3 7B** GGUF translation models alongside **Hy-MT2 1.8B**, Azure **MAI-Transcribe-2.5**, Alibaba Cloud **Qwen Audio 3.1 Realtime Flash**, and two new realtime cloud providers: **Soniox (`stt-rt-v6`)** (realtime STT + mid-sentence translation) and **Mistral Voxtral (`voxtral-mini-transcribe-realtime-3-1`)** (sub-500 ms realtime STT). Includes Soniox cross-stream turn-ID pairing, transcribe-only-to-Soniox mode reset, and model-specific Hy-MT missing-model error copy.

@@ -4,6 +4,23 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.30.0 - 2026-12-24
+
+### Added
+
+- New **OpenAI Studio** settings panel (`OpenAISettingsView`) designed in Google Stitch Canvas with `AirTranslateDesign` tokens, rate pills (`$0.034/min`, `$0.017/min`, `$0.0045/min`), session-lock banner, and progressive disclosure per active mode.
+- **`gpt-transcribe`** (`$0.0045/min`) committed-turn realtime transcription model with selectable **`Semantic VAD`** (`eagerness`) or **`Server VAD`**, multi-language auto-detect, `Topic Prompt`, and sanitized `Keywords / Glossary` chips.
+- Configurable OpenAI-exclusive controls: `Streaming Delay` (`minimal`–`xhigh`) for `gpt-live-transcribe`, input-source-aware `Noise Reduction` (`Auto`: Mic Near-field / Mac Audio Off, `Near-field`, `Far-field`, `Off`, plus strength slider), `Include Source Transcript` toggle with flat `$0.034/min` billing notice for `gpt-realtime-translate`, and 4,000-byte paragraph rollover.
+- Graceful `session.close` → `session.closed` draining on `gpt-realtime-translate`, `input_audio_buffer.commit` draining on transcription sessions, pause/resume throttle flushing, bounded auto-reconnect (max 2, guarded against graceful stop), non-fatal audio backpressure drops, and `gpt-realtime-whisper` → `gpt-live-transcribe` migration on restore.
+- Updated `OpenAITranslationService` (`/v1/responses`) defaults to **`gpt-6-luna`** (`reasoning.effort: "none"`), removed non-retryable 4xx double-sends, added HTTP-date `Retry-After` parsing, multi-part text joining, and error redaction.
+- Added smooth `tanhf` soft limiting (`0.85`) and optional `onFailure` route-failure callback on `OpenAIRealtimeAudioOutput` (keeping Gemini and Qwen callers compatible).
+
+### Fixed
+
+- **Issue [#33](https://github.com/himomohi/AirTranslate/issues/33):** `gpt-live-transcribe` now encodes `"turn_detection": null` (preserving `delay: "low"`), fixing OpenAI's rejection of `server_vad` on `gpt-live-transcribe`.
+- Transcription-mode `"error"` events now preserve allowlisted `safeDiagnostic` fields (`unsupported_parameter`, `invalid_request_error`, `invalid_api_key`, `insufficient_quota`, `rate_limit_exceeded`, `model_not_found`, and safe `session.audio.input.*` parameter paths) instead of collapsing every error to a generic connection failure, while keeping raw `error.message` strictly redacted.
+- Moved `OpenAISettingsView` to the top level of `Settings > General` so OpenAI cards no longer render double-nested inside the Mode Settings card.
+
 ## 1.29.0 - 2026-12-24
 
 ### Added

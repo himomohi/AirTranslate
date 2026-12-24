@@ -29,12 +29,12 @@ AirTranslate captures audio playing on your Mac, transcribes it live, translates
 
 ## Download
 
-Latest release **v1.29.0** · [Watch the 64-second walkthrough with English and Korean captions](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+Latest release **v1.30.0** · [Watch the 64-second walkthrough with English and Korean captions](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [Download AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [Download AirTranslate-1.29.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.29.0/AirTranslate-1.29.0.zip)
+- [Download AirTranslate-1.30.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.30.0/AirTranslate-1.30.0.zip)
 - [Download AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.29.0 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.29.0)
+- [AirTranslate 1.30.0 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.30.0)
 - [View release history](Release/VERSION-HISTORY.md)
 
 The open-source DMG and ZIP are ad-hoc signed and not Apple-notarized. If macOS blocks the first launch, follow the [installation guide](docs/GETTING-STARTED.md). Check the DMG hash with:
@@ -115,7 +115,7 @@ API-backed engines become available after you configure their keys in **Settings
 | Apple Mode | Local transcription and translation with Realtime selected by default. Choose your source language manually. Automatic source language detection is currently disabled in Apple Mode. | None |
 | Cohere Transcribe 2.0 (Local) | Transcribes live audio and local files in 14 languages. Choose automatic live input detection or set the language manually. Choose Fast Captions or Final Captions Only and set Clean or Verbatim separately for files. Live captions can use Apple on-device translation. With a fixed input language and fast captions, **Translation preview** can translate stable words early. It starts off. Only confirmed translations are saved or spoken. | Download a model in Settings > General (no API key). [Model and file guide](docs/cohere-transcribe-2.md) |
 | Hy-MT (Local) | Local on-device translation for Apple Speech captions via the bundled `llama.cpp` runtime (**Hy-MT3 1.8B / 7B** and **Hy-MT2 1.8B**). | Opt-in model download in Settings > General (no API key). [Local translation guide](docs/hymt-local-translation.md) |
-| OpenAI Audio | Choose translation or source transcription within one provider. The output icons select `gpt-realtime-translate` or `gpt-live-transcribe`; tooltips show the active model and rate. For recognized setup errors, the app can display the affected field without exposing the raw server message. | OpenAI |
+| OpenAI Audio | Choose realtime translation (`gpt-realtime-translate`), streaming transcription (`gpt-live-transcribe`), or committed-turn transcription (`gpt-transcribe` with Semantic/Server VAD). Supports source-aware noise reduction, streaming delay, multi-language auto-detect, topic prompt, sanitized keywords, and allowlisted setup diagnostics without exposing raw server messages. | OpenAI. [OpenAI Realtime guide](docs/openai-realtime.md) |
 | Gemini Live | Realtime speech translation with Gemini 4 Live Translate (instant voice replication by default or optional preset voice in Settings) or source-only transcription with automatic spoken-language detection. Source-only transcription uses `gemini-transcribe-live-1` and requires a user-provided Gemini API key. | Gemini |
 | Meta Scribe | Speaker-labeled multilingual transcription before AirTranslate translation. | Meta |
 | Azure MAI | MAI-Transcribe-2 or **MAI-Transcribe-2.5** (Public Preview, 65 languages) via five-second REST chunks, or MAI-Transcribe-2-Streaming with partial captions and Apple translation. | Resource key and endpoint; Foundry deployment name for streaming |
@@ -180,6 +180,7 @@ The Gemini key is shared by Gemini Live and optional Gemini translated speech ou
 
 - [Getting Started](docs/GETTING-STARTED.md)
 - [Development](docs/DEVELOPMENT.md)
+- [OpenAI Realtime guide](docs/openai-realtime.md)
 - [Hy-MT local translation (Hy-MT3 1.8B / 7B, Hy-MT2 1.8B)](docs/hymt-local-translation.md)
 - [Soniox realtime STT and translation](docs/soniox-stt-translation.md)
 - [Mistral Voxtral realtime STT](docs/mistral-voxtral-stt.md)

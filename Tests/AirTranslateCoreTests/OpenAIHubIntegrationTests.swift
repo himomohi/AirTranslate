@@ -214,4 +214,57 @@ struct OpenAIHubIntegrationTests {
         #expect(!session.isReconnectingOpenAI)
         #expect(!session.statusMessage.contains("Reconnecting"))
     }
+
+    @Test
+    func issue33GPTLiveTranscribeSendsNullTurnDetectionWithDelayAndSurfacesSafeDiagnostic() throws {
+        let data = try OpenAIRealtimeTranscriber.transcriptionSessionUpdateData(
+            language: .english,
+            modelID: OpenAIRealtimeTranscriptionModel.gptLiveTranscribe.rawValue
+        )
+        let root = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let sessionObj = try #require(root["session"] as? [String: Any])
+        let audio = try #require(sessionObj["audio"] as? [String: Any])
+        let input = try #require(audio["input"] as? [String: Any])
+        let transcription = try #require(input["transcription"] as? [String: Any])
+
+        #expect(input.keys.contains("turn_detection"))
+        #expect(input["turn_detection"] is NSNull)
+        #expect(transcription["model"] as? String == "gpt-live-transcribe")
+        #expect(transcription["delay"] as? String == "low")
+
+        let errorJSON = """
+        {
+          "type": "error",
+          "error": {
+            "code": "unsupported_parameter",
+            "param": "session.audio.input.turn_detection",
+            "message": "Turn detection is not supported for sk-secret-value."
+          }
+        }
+        """
+        let transcriber = OpenAIRealtimeTranscriber()
+        let captured = OpenAIErrorCapture()
+        let delegate = OpenAIErrorDelegate(capture: captured)
+        transcriber.delegate = delegate
+        transcriber.handleEventText(errorJSON)
+
+        let message = captured.lastError?.localizedDescription ?? ""
+        #expect(message.contains(AppText.openAIRealtimeServerRejected))
+        #expect(message.contains("unsupported_parameter"))
+        #expect(message.contains("session.audio.input.turn_detection"))
+        #expect(!message.contains("sk-secret-value"))
+    }
+}
+
+private final class OpenAIErrorCapture: @unchecked Sendable {
+    var lastError: Error?
+}
+
+private final class OpenAIErrorDelegate: LiveSpeechTranscriberDelegate, @unchecked Sendable {
+    let capture: OpenAIErrorCapture
+    init(capture: OpenAIErrorCapture) { self.capture = capture }
+    func liveSpeechTranscriber(_ transcriber: LiveSpeechTranscriber, didRecognize text: String, language: LanguageOption, confidence: Double) {}
+    func liveSpeechTranscriber(_ transcriber: LiveSpeechTranscriber, didFail error: Error) {
+        capture.lastError = error
+    }
 }

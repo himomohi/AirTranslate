@@ -72,6 +72,9 @@ struct SettingsView: View {
         switch selectedCategory.wrappedValue {
         case .general:
             generalSettings
+            if processingModeSelection.wrappedValue == .openAI {
+                OpenAISettingsView(session: session)
+            }
             if session.isUsingAppleTextTranslation {
                 AppleTranslationSettingsView(session: session)
             } else {
@@ -238,10 +241,6 @@ struct SettingsView: View {
                         .accessibilityIdentifier("geminiLiveVoicePicker")
                     }
                 }
-            }
-
-            if processingModeSelection.wrappedValue == .openAI {
-                OpenAISettingsView(session: session)
             }
 
             if processingModeSelection.wrappedValue == .gemini, !session.hasGeminiAPIKey {

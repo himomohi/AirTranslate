@@ -25,12 +25,12 @@ AirTranslate는 Mac에서 재생되는 소리를 캡처해 실시간으로 전�
 
 ## 다운로드
 
-최신 릴리스 **v1.29.0** · [64초 소개 영상 보기 · 영어와 한국어 자막](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+최신 릴리스 **v1.30.0** · [64초 소개 영상 보기 · 영어와 한국어 자막](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [AirTranslate.dmg 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.29.0.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.29.0/AirTranslate-1.29.0.zip)
+- [AirTranslate-1.30.0.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.30.0/AirTranslate-1.30.0.zip)
 - [AirTranslate.dmg.sha256 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.29.0 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.29.0)
+- [AirTranslate 1.30.0 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.30.0)
 - [버전 이력 보기](Release/VERSION-HISTORY.md)
 
 오픈소스 DMG와 ZIP은 ad-hoc 서명 빌드이며 Apple 공증을 받지 않았습니다. 첫 실행이 차단되면 [설치 안내](docs/GETTING-STARTED.md)를 확인하세요. DMG 해시는 다음처럼 확인합니다.
@@ -103,7 +103,7 @@ API 기반 엔진은 **설정 > API 키**에서 키를 설정한 뒤 사용할 �
 | Apple 기본 모드 | 기기에서 전사하고 번역합니다. 기본값은 실시간이며 입력 언어는 직접 지정합니다. | 없음 |
 | Cohere Transcribe 2.0 (로컬) | 실시간 오디오와 로컬 파일을 14개 언어로 전사합니다. 실시간 입력 언어는 자동 감지하거나 직접 지정할 수 있습니다. 빠른 자막 또는 확정 자막만 표시를 선택할 수 있고, 파일 전사의 Clean·Verbatim은 별도로 설정합니다. 실시간 자막은 Apple 온디바이스 번역을 지원합니다. 입력 언어를 지정하고 빠른 자막을 사용하면 **임시 번역**으로 일치한 구절을 먼저 볼 수 있습니다. 기본값은 꺼짐이며 저장과 음성 출력에는 확정 번역만 사용합니다. | 설정 > 일반에서 모델 다운로드 (API 키 불필요). [모델 및 파일 전사 안내](docs/cohere-transcribe-2.md) |
 | Hy-MT (로컬) | 번들된 `llama.cpp` 런타임으로 Apple Speech 자막을 기기에서 번역합니다(**Hy-MT3 1.8B / 7B** · **Hy-MT2 1.8B**). | 설정 > 일반에서 모델 다운로드 (API 키 불필요). [로컬 번역 안내](docs/hymt-local-translation.md) |
-| OpenAI 음성 | 하나의 제공자 안에서 번역 또는 원문 전사를 선택합니다. 출력 아이콘으로 `gpt-realtime-translate`·`gpt-live-transcribe`를 전환하고 툴팁에서 모델과 요금을 확인합니다. 알려진 설정 오류는 서버 메시지 원문을 노출하지 않고 해당 설정 항목을 표시합니다. | OpenAI |
+| OpenAI 음성 | 실시간 번역(`gpt-realtime-translate`), 스트리밍 전사(`gpt-live-transcribe`), 커밋 턴 전사(`gpt-transcribe`, Semantic/Server VAD)를 선택합니다. 입력원별 노이즈 제거, 스트리밍 지연, 다국어 자동 감지, 주제 프롬프트, 키워드 칩을 지원하며, 허용된 설정 오류 코드/항목만 표시하고 서버 메시지 원문은 노출하지 않습니다. | OpenAI. [OpenAI 실시간 안내](docs/openai-realtime.md) |
 | Gemini Live | Gemini 4 Live Translate 실시간 음성 번역(기본 실시간 화자 음성 복제, 설정에서 프리셋 음성 선택 가능) 또는 자동 음성 언어 감지를 지원하는 원문 전사 모델을 선택합니다. 원문 전사는 `gemini-transcribe-live-1`을 사용하며 사용자가 입력한 Gemini API 키가 필요합니다. | Gemini |
 | Meta Scribe | AirTranslate 번역 전 단계의 화자 라벨 포함 다국어 전사입니다. | Meta |
 | Azure MAI | 5초 REST 구간 MAI-Transcribe-2 / **MAI-Transcribe-2.5**(Public Preview, 65개 언어) 또는 중간 자막을 제공하는 MAI-Transcribe-2-Streaming과 Apple 번역. | 리소스 키와 엔드포인트; 스트리밍은 Foundry 배포 이름도 필요 |
@@ -168,6 +168,7 @@ Gemini 키는 Gemini Live와 선택형 Gemini 번역 음성 출력에서 함께 
 
 - [시작 안내](docs/GETTING-STARTED.md)
 - [개발 안내](docs/DEVELOPMENT.md)
+- [OpenAI 실시간 안내](docs/openai-realtime.md)
 - [Hy-MT 로컬 번역 (Hy-MT3 1.8B / 7B, Hy-MT2 1.8B)](docs/hymt-local-translation.md)
 - [Soniox 실시간 전사 및 번역](docs/soniox-stt-translation.md)
 - [Mistral Voxtral 실시간 전사](docs/mistral-voxtral-stt.md)
