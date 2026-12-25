@@ -4,6 +4,14 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.30.1 - 2026-12-26
+
+### Changed
+
+- **Translated speech output routing:** Reused the resolved Core Audio output device ID in `SpeechDevicePlayer.preparePlaybackRoute(uid:)` while the selected speaker UID stays unchanged, re-resolving on device-list changes, audio engine configuration changes, `stop()`, or playback errors. `SpeechOutputDeviceCatalog.deviceID(forUID:)` now resolves UIDs directly via `kAudioHardwarePropertyTranslateUIDToDevice` with output-channel validation and falls back to full device enumeration if the property lookup fails.
+- **Mistral Voxtral realtime partial captions:** Updated `MistralTranscriptLedger` to track whitespace boundaries incrementally per delta (preserving the 1 MiB raw byte cap including trimmed whitespace), decoupled partial hypothesis delivery from the WebSocket receive loop with immediate first-partial delivery and 50 ms coalescing for subsequent partials, awaited any in-flight partial before delivering `transcription.done`, and skipped redundant non-final UI redraws when normalized text and detected language are unchanged.
+- **Benchmarks & docs:** Added deterministic routing/coalescing regression tests, opt-in `SpeechStreamingBenchmarks` (`AIRTRANSLATE_STREAM_BENCH=1`), and performance notes in `docs/speech-streaming-performance.md`, `docs/mistral-voxtral-stt.md`, and `structure/README.md`.
+
 ## 1.30.0 - 2026-12-24
 
 ### Added

@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.30.1 - 2026-12-26
+
+Build **1301** reduces repeated Core Audio output device lookups during translated speech playback (direct `kAudioHardwarePropertyTranslateUIDToDevice` lookup with route reuse across unchanged speaker UIDs, refreshing on device changes, configuration changes, stop, or playback failure) and optimizes Mistral Voxtral realtime partial caption processing (incremental whitespace trimming, decoupled 50 ms partial coalescing with immediate first-partial and final-caption delivery, and duplicate non-final redraw skipping), backed by new regression tests and opt-in streaming benchmarks.
+
 ## 1.30.0 - 2026-12-24
 
 Build **1300** fixes [#33](https://github.com/himomohi/AirTranslate/issues/33) (`gpt-live-transcribe` now encodes `"turn_detection": null` with `delay: "low"` and surfaces allowlisted safe server diagnostics while redacting raw `error.message`), adds the **OpenAI Studio** settings panel with **`gpt-transcribe`** (`$0.0045/min`, `Semantic VAD` / `Server VAD`), streaming delay, source-aware noise reduction, prompt & sanitized keyword chips, graceful `session.close` draining, bounded auto-reconnect, `gpt-6-luna` `/v1/responses` defaults, and `tanhf` audio soft limiting.

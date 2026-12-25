@@ -25,12 +25,12 @@ AirTranslateはMacで再生中の音声を取り込み、ライブで文字起�
 
 ## ダウンロード
 
-最新リリース **v1.30.0** · [64秒の紹介動画を見る（英語・韓国語字幕付き）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+最新リリース **v1.30.1** · [64秒の紹介動画を見る（英語・韓国語字幕付き）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [AirTranslate.dmgをダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.30.0.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.30.0/AirTranslate-1.30.0.zip)
+- [AirTranslate-1.30.1.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.30.1/AirTranslate-1.30.1.zip)
 - [AirTranslate.dmg.sha256をダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.30.0 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.30.0)
+- [AirTranslate 1.30.1 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.30.1)
 - [バージョン履歴を見る](Release/VERSION-HISTORY.md)
 
 オープンソースのDMGとZIPはad-hoc署名で、Appleの公証を受けていません。初回起動がブロックされた場合は[インストールガイド](docs/GETTING-STARTED.md)を確認してください。DMGのハッシュは次のように確認できます。
