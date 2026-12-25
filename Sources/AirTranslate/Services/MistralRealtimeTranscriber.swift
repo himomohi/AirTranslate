@@ -75,6 +75,7 @@ final class MistralRealtimeTranscriber: @unchecked Sendable {
     private let connectionFactory: ConnectionFactory
     private let setupTimeout: Duration
     private let finishTimeout: Duration
+    private let publishInterval: Duration
     private var phase = Phase.stopped
     private var generation = UUID()
     private var connection: (any MistralWebSocketConnection)?
@@ -87,7 +88,9 @@ final class MistralRealtimeTranscriber: @unchecked Sendable {
     private var paused = false
     private var pendingSessionUpdate = ""
     private var finishAcknowledged = false
-    private var deliveriesInFlight = 0
+    private var partialDelivery: Task<Void, Never>?
+    private var trailingFlush: Task<Void, Never>?
+    private var nextPartialAt: ContinuousClock.Instant?
     private var terminalError: MistralTranscriptionError?
     private let stateWaiters = LockConditionWaiters()
     private var ledger = MistralTranscriptLedger()
@@ -108,12 +111,14 @@ final class MistralRealtimeTranscriber: @unchecked Sendable {
         keyProvider: @escaping @Sendable () throws -> String? = { try MistralAPIKeyStore.readAPIKey() },
         connectionFactory: @escaping ConnectionFactory = { MistralURLSessionConnection(request: $0) },
         setupTimeout: Duration = .seconds(8),
-        finishTimeout: Duration = .seconds(15)
+        finishTimeout: Duration = .seconds(15),
+        publishInterval: Duration = .milliseconds(50)
     ) {
         self.keyProvider = keyProvider
         self.connectionFactory = connectionFactory
         self.setupTimeout = setupTimeout
         self.finishTimeout = finishTimeout
+        self.publishInterval = publishInterval
     }
 
     func start(
@@ -232,7 +237,7 @@ final class MistralRealtimeTranscriber: @unchecked Sendable {
                 ) {
                     guard generation == token else { throw CancellationError() }
                     if let terminalError { throw terminalError }
-                    return finishAcknowledged && deliveriesInFlight == 0
+                    return finishAcknowledged
                 }
                 stop(generation: token)
             } catch {
@@ -265,9 +270,9 @@ final class MistralRealtimeTranscriber: @unchecked Sendable {
             outboundHead = 0
             pcmBuffer.removeAll()
             pcmBufferReadOffset = 0
+            cancelPartialsLocked()
             ledger = MistralTranscriptLedger()
             finishAcknowledged = false
-            deliveriesInFlight = 0
             terminalError = nil
             let socket = connection
             connection = nil
@@ -343,19 +348,22 @@ final class MistralRealtimeTranscriber: @unchecked Sendable {
             while !Task.isCancelled {
                 let data = try await socket.receive()
                 let event = try MistralServerEvent.parse(data)
-                let (delivery, waiters): ((TranscriptHandler?, [MistralTranscriptUpdate]), [CheckedContinuation<Void, Error>]) = try lock.withLock {
-                    guard generation == token, phase != .stopped, phase != .failed else { return ((nil, []), []) }
+                var waiters: [CheckedContinuation<Void, Error>] = []
+                var precedingPartial: Task<Void, Never>?
+                let updates = try lock.withLock { () -> [MistralTranscriptUpdate] in
+                    guard generation == token, phase != .stopped, phase != .failed else { return [] }
                     switch event {
                     case .sessionCreated:
                         guard phase == .awaitingCreated else { throw MistralTranscriptionError.invalidResponse }
                         phase = .awaitingUpdated
                         enqueueLocked(pendingSessionUpdate, generation: token)
                         pendingSessionUpdate = ""
-                        return ((nil, []), [])
+                        return []
                     case .sessionUpdated:
                         guard phase == .awaitingUpdated else { throw MistralTranscriptionError.invalidResponse }
                         phase = .streaming
-                        return ((nil, []), stateWaiters.takeAllLocked())
+                        waiters = stateWaiters.takeAllLocked()
+                        return []
                     case .failure(let error):
                         throw error
                     default:
@@ -364,38 +372,90 @@ final class MistralRealtimeTranscriber: @unchecked Sendable {
                     guard phase == .streaming || phase == .draining else {
                         throw MistralTranscriptionError.invalidResponse
                     }
-                    let updates = try ledger.apply(event)
-                    var shouldWake = false
-                    if case .done = event {
-                        finishAcknowledged = true
-                        shouldWake = updates.isEmpty
+                    if case .delta(let text) = event, publishInterval > .zero {
+                        try ledger.appendDelta(text)
+                        schedulePartialLocked(generation: token)
+                        return []
                     }
-                    deliveriesInFlight += updates.count
-                    return ((transcriptHandler, updates), shouldWake ? stateWaiters.takeAllLocked() : [])
+                    if case .done = event {
+                        // 예약된 가설은 최종문으로 대체한다. 이미 시작한 콜백만 먼저 끝낸다.
+                        trailingFlush?.cancel()
+                        trailingFlush = nil
+                        precedingPartial = partialDelivery
+                    }
+                    return try ledger.apply(event)
                 }
                 LockConditionWaiters.resume(waiters)
-                for update in delivery.1 {
-                    guard lock.withLock({ generation == token && phase != .stopped && phase != .failed }) else { return }
-                    let namespaced = MistralTranscriptUpdate(
-                        itemID: "\(token.uuidString):\(update.itemID)",
-                        text: update.text,
-                        isFinal: update.isFinal,
-                        languageCode: update.languageCode,
-                        revision: update.revision
-                    )
-                    await delivery.0?(namespaced)
+                await precedingPartial?.value
+                for update in updates {
+                    await deliver(update, generation: token)
+                }
+                if case .done = event {
+                    // finish()는 빈 최종문을 포함해 마지막 콜백이 반환된 뒤에만 성공한다.
                     let waiters = lock.withLock { () -> [CheckedContinuation<Void, Error>] in
-                        guard generation == token else { return [] }
-                        deliveriesInFlight -= 1
+                        guard generation == token, phase != .failed else { return [] }
+                        finishAcknowledged = true
                         return stateWaiters.takeAllLocked()
                     }
                     LockConditionWaiters.resume(waiters)
+                    return
                 }
-                if case .done = event { return }
             }
         } catch {
             fail(error as? MistralTranscriptionError ?? .connection, generation: token)
         }
+    }
+
+    private func deliver(_ update: MistralTranscriptUpdate, generation token: UUID) async {
+        let handler = lock.withLock { () -> TranscriptHandler? in
+            guard generation == token, phase == .streaming || phase == .draining else { return nil }
+            return transcriptHandler
+        }
+        guard !Task.isCancelled, let handler else { return }
+        await handler(MistralTranscriptUpdate(
+            itemID: "\(token.uuidString):\(update.itemID)",
+            text: update.text,
+            isFinal: update.isFinal,
+            languageCode: update.languageCode,
+            revision: update.revision
+        ))
+    }
+
+    // 한 세대에 콜백 하나와 최신 가설 하나만 유지한다. 화면 갱신이 늦어도 수신은 계속된다.
+    private func schedulePartialLocked(generation token: UUID) {
+        guard ledger.hasPendingPartial, partialDelivery == nil, trailingFlush == nil else { return }
+        let now = ContinuousClock.now
+        if let deadline = nextPartialAt, now < deadline {
+            trailingFlush = Task { [weak self] in
+                do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+                guard let self else { return }
+                lock.withLock {
+                    guard generation == token, !Task.isCancelled else { return }
+                    trailingFlush = nil
+                    schedulePartialLocked(generation: token)
+                }
+            }
+            return
+        }
+        guard let update = ledger.takePartial() else { return }
+        nextPartialAt = now.advanced(by: publishInterval)
+        partialDelivery = Task { [weak self] in
+            guard let self else { return }
+            await deliver(update, generation: token)
+            lock.withLock {
+                guard generation == token, !Task.isCancelled else { return }
+                partialDelivery = nil
+                schedulePartialLocked(generation: token)
+            }
+        }
+    }
+
+    private func cancelPartialsLocked() {
+        trailingFlush?.cancel()
+        trailingFlush = nil
+        partialDelivery?.cancel()
+        partialDelivery = nil
+        nextPartialAt = nil
     }
 
     private func fail(_ error: MistralTranscriptionError, generation token: UUID) {
@@ -405,6 +465,8 @@ final class MistralRealtimeTranscriber: @unchecked Sendable {
             paused = true
             pendingSessionUpdate = ""
             terminalError = error
+            cancelPartialsLocked()
+            ledger = MistralTranscriptLedger()
             outbound.removeAll()
             outboundHead = 0
             pcmBuffer.removeAll()
@@ -495,11 +557,58 @@ final class MistralRealtimeTranscriber: @unchecked Sendable {
 /// Accumulates `transcription.text.delta` frames for the active turn and replaces
 /// the hypothesis with `transcription.done` using the same `itemID` (no duplication).
 struct MistralTranscriptLedger {
+    private static let whitespace = CharacterSet.whitespacesAndNewlines
     private var turn = 0
     private var revision = 0
+    private var receivedBytes = 0
     private var accumulatedDelta = ""
+    private var trailingWhitespace = ""
     private var detectedLanguage: String?
     private var completed = false
+    private(set) var hasPendingPartial = false
+
+    // 표시용 공백을 제외하기 전의 바이트 수로 기존 상한을 지킨다.
+    mutating func appendDelta(_ text: String) throws {
+        guard !completed else { return }
+        guard text.utf8.count <= MistralRealtimeTranscriber.maximumMessageBytes - receivedBytes else {
+            throw MistralTranscriptionError.backlog
+        }
+        receivedBytes += text.utf8.count
+        revision += 1
+
+        // 새 조각만 확인한다. 뒤의 공백은 다음 글자가 오면 내부 공백으로 되돌린다.
+        let scalars = text.unicodeScalars
+        if let last = scalars.last, !Self.whitespace.contains(last), !accumulatedDelta.isEmpty {
+            if !trailingWhitespace.isEmpty {
+                accumulatedDelta += trailingWhitespace
+                trailingWhitespace = ""
+            }
+            accumulatedDelta += text
+        } else if let end = scalars.lastIndex(where: { !Self.whitespace.contains($0) }) {
+            if accumulatedDelta.isEmpty {
+                accumulatedDelta = text.trimmingCharacters(in: Self.whitespace)
+            } else {
+                accumulatedDelta += trailingWhitespace
+                accumulatedDelta.unicodeScalars.append(contentsOf: scalars[...end])
+            }
+            trailingWhitespace = String(scalars[scalars.index(after: end)...])
+        } else if !accumulatedDelta.isEmpty {
+            trailingWhitespace += text
+        }
+        hasPendingPartial = !accumulatedDelta.isEmpty
+    }
+
+    mutating func takePartial() -> MistralTranscriptUpdate? {
+        guard hasPendingPartial else { return nil }
+        hasPendingPartial = false
+        return MistralTranscriptUpdate(
+            itemID: String(turn),
+            text: accumulatedDelta,
+            isFinal: false,
+            languageCode: detectedLanguage,
+            revision: revision
+        )
+    }
 
     mutating func apply(_ event: MistralServerEvent) throws -> [MistralTranscriptUpdate] {
         switch event {
@@ -507,31 +616,18 @@ struct MistralTranscriptLedger {
             detectedLanguage = code
             return []
         case .delta(let text):
-            guard !completed else { return [] }
-            let nextLength = accumulatedDelta.utf8.count + text.utf8.count
-            guard nextLength <= MistralRealtimeTranscriber.maximumMessageBytes else {
-                throw MistralTranscriptionError.backlog
-            }
-            accumulatedDelta += text
-            revision += 1
-            let display = accumulatedDelta.trimmingCharacters(in: .whitespacesAndNewlines)
-            return [
-                MistralTranscriptUpdate(
-                    itemID: String(turn),
-                    text: display,
-                    isFinal: false,
-                    languageCode: detectedLanguage,
-                    revision: revision
-                )
-            ]
+            try appendDelta(text)
+            return takePartial().map { [$0] } ?? []
         case .done(let text, let language):
             guard !completed else { return [] }
             completed = true
             let finalLanguage = language ?? detectedLanguage
             let normalized = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            let hadPending = !accumulatedDelta.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let hadPending = !accumulatedDelta.isEmpty
             let itemID = String(turn)
+            hasPendingPartial = false
             accumulatedDelta = ""
+            trailingWhitespace = ""
             revision = 0
             turn += 1
             if normalized.isEmpty && !hadPending {

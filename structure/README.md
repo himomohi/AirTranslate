@@ -120,6 +120,15 @@ Stage 복사 버튼은 포인터·키보드·접근성 포커스에서 표시되
 Shift-Tab 키보드 포커스가 보이는 것을 확인했다. 표시 정책 테스트,
 키보드 포커스 확인과 VoiceOver 실제 낭독은 별도 근거로 구분한다.
 
+## 번역 음성 출력과 Mistral 부분 자막
+
+| 기능 | 진입점 | 핵심 파일·심볼 | 데이터·외부 의존성 | 검증 |
+| --- | --- | --- | --- | --- |
+| Apple 더빙과 다시 듣기 | 설정 → 출력 → 스피커, 자막의 다시 듣기 | `TranslatedSpeechOutput.swift`의 `SpeechDevicePlayer.preparePlaybackRoute`, `SpeechOutputDeviceCatalog.deviceID(forUID:)`, `TranslationSessionStore.refreshSpeechOutputDevices` | 선택 UID가 유지되는 동안 장치 ID를 재사용한다. Core Audio 장치 목록 변경과 오디오 엔진 재구성 시 재조회한다. 분리 중에는 기본 출력을 쓰며 선택 UID는 남긴다. | `SpeechOutputRoutingTests` |
+| Mistral 실시간 원문 | Mistral 모드 → 캡처 → 일시정지·정지 | `MistralRealtimeTranscriber.receiveLoop`, `MistralTranscriptLedger`, `TranslationSessionStore.receiveMistralTranscript` | 델타는 순서대로 누적한다. 첫 부분 자막은 즉시 전달하고 후속 가설을 병합한다. 같은 항목의 서버 최종문만 번역·저장에 보낸다. | `MistralRealtimeTranscriberTests`, `MistralSessionTests` |
+
+[재현 가능한 성능 비교와 장시간 세션 검증](../docs/speech-streaming-performance.md)
+
 ## Optional Azure MAI Transcription
 
 | 기능 | 진입점 | 핵심 파일·심볼 | 외부 의존성 | 검증 |

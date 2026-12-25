@@ -7,13 +7,18 @@ import Testing
 private final class FakeDeviceResolver: @unchecked Sendable {
     private let lock = NSLock()
     private var devices: [String: AudioDeviceID]
+    private var calls = 0
+    var lookupCount: Int { lock.withLock { calls } }
 
     init(_ devices: [String: AudioDeviceID] = [:]) {
         self.devices = devices
     }
 
     func deviceID(for uid: String) -> AudioDeviceID? {
-        lock.withLock { devices[uid] }
+        lock.withLock {
+            calls += 1
+            return devices[uid]
+        }
     }
 
     func set(_ id: AudioDeviceID?, for uid: String) {
@@ -158,6 +163,14 @@ struct SpeechOutputRoutingTests {
     }
 
     @Test
+    func directUIDTranslationMatchesTheOutputCatalog() {
+        for speaker in SpeechOutputDeviceCatalog.connectedOutputDevices() {
+            let resolved = SpeechOutputDeviceCatalog.deviceID(forUID: speaker.uid)
+            #expect(resolved == speaker.id)
+        }
+    }
+
+    @Test
     func unknownSpeakerResolvesToSystemDefault() {
         #expect(SpeechOutputDeviceCatalog.deviceID(forUID: Self.unknownUID) == nil)
     }
@@ -278,6 +291,46 @@ struct SpeechOutputRoutingTests {
         output.setOutputDevice(uid: nil)
         #expect(output.currentOutputDeviceUID == nil)
         #expect(output.currentOutputDeviceID == nil)
+    }
+
+    @Test
+    func unchangedPCMRouteSkipsLookupsButExplicitChangesAlwaysRefresh() {
+        let resolver = FakeDeviceResolver(["usb": 42, "dock": 19])
+        let player = SpeechDevicePlayer(resolveDeviceID: resolver.deviceID(for:))
+        player.setDevice(uid: "usb")
+        for _ in 0..<1_000 { player.preparePlaybackRoute(uid: "usb") }
+        #expect(resolver.lookupCount == 1)
+        #expect(player.currentOutputDeviceID == 42)
+
+        resolver.set(nil, for: "usb")
+        player.setDevice(uid: "usb")
+        player.preparePlaybackRoute(uid: "usb")
+        #expect(resolver.lookupCount == 2)
+        #expect(player.currentOutputDeviceUID == "usb")
+        #expect(player.currentOutputDeviceID == nil)
+
+        resolver.set(55, for: "usb")
+        player.handleConfigurationChange()
+        #expect(resolver.lookupCount == 3)
+        #expect(player.currentOutputDeviceID == 55)
+        player.preparePlaybackRoute(uid: "dock")
+        #expect(player.currentOutputDeviceID == 19)
+        player.preparePlaybackRoute(uid: nil)
+        #expect(player.currentOutputDeviceID == nil)
+        #expect(resolver.lookupCount == 4)
+    }
+
+    @Test func firstBufferAfterStopRefreshesEvenWithoutAHardwareNotification() {
+        let resolver = FakeDeviceResolver(["usb": 42])
+        let player = SpeechDevicePlayer(resolveDeviceID: resolver.deviceID(for:))
+        player.setDevice(uid: "usb")
+        player.stop()
+        resolver.set(nil, for: "usb")
+        player.preparePlaybackRoute(uid: "usb")
+        player.preparePlaybackRoute(uid: "usb")
+        #expect(player.currentOutputDeviceUID == "usb")
+        #expect(player.currentOutputDeviceID == nil)
+        #expect(resolver.lookupCount == 2)
     }
 
     @Test

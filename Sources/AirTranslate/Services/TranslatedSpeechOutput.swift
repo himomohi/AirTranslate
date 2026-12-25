@@ -254,6 +254,7 @@ final class SpeechDevicePlayer: @unchecked Sendable {
     private var configurationObserver: NSObjectProtocol?
     private var outputDeviceUID: String?
     private var deviceID: AudioDeviceID?
+    private var needsRouteRefresh = false
     private var volume: Float = 1
     private let queue = SpeechPlaybackQueue()
 
@@ -274,6 +275,7 @@ final class SpeechDevicePlayer: @unchecked Sendable {
     func setDevice(uid: String?) {
         outputDeviceUID = uid
         let resolvedID = resolveCurrentDeviceID()
+        needsRouteRefresh = false
         guard resolvedID != deviceID else { return }
         deviceID = resolvedID
         resetEngine()
@@ -282,13 +284,21 @@ final class SpeechDevicePlayer: @unchecked Sendable {
 
     func play(_ buffer: AVAudioPCMBuffer, on uid: String?, completion: @escaping @Sendable () -> Void) {
         guard let buffer = Self.floatBuffer(buffer) else { return completion() }
-        setDevice(uid: uid)
+        preparePlaybackRoute(uid: uid)
         queue.append(buffer, completion: completion)
         schedule()
     }
 
+    func preparePlaybackRoute(uid: String?) {
+        // 장치 목록 변경과 엔진 재구성은 같은 UID도 다시 해석해야 한다.
+        // PCM을 준비하는 경로에서만 직전 조회 결과(연결 해제 시 nil 포함)를 쓴다.
+        guard needsRouteRefresh || uid != outputDeviceUID else { return }
+        setDevice(uid: uid)
+    }
+
     func handleConfigurationChange() {
         deviceID = resolveCurrentDeviceID()
+        needsRouteRefresh = false
         resetEngine()
         schedule()
     }
@@ -322,12 +332,16 @@ final class SpeechDevicePlayer: @unchecked Sendable {
             }
             if !player.isPlaying { player.play() }
         } catch {
+            // 장치 알림보다 재생 실패가 먼저 오면 다음 버퍼에서 다시 확인한다.
+            // 지정된 장치에 대한 검증 실패를 다른 스피커로 재시도하지 않는다.
+            needsRouteRefresh = true
             resetEngine()
             queue.discard()
         }
     }
 
     func stop() {
+        needsRouteRefresh = true
         queue.discard()
         player.stop()
         engine?.stop()

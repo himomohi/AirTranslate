@@ -151,6 +151,54 @@ struct MistralSessionTests {
         }
     }
 
+    @Test func duplicatePartialSkipsRedrawButIdenticalFinalStillCommits() async throws {
+        try await withSession { session, _, _ in
+            session.useMistralMode()
+            let generation = session.activateLiveCallbackPipelineForTesting().generation
+            for revision in 1...2 {
+                session.deliverMistralTranscriptForTesting(
+                    .init(itemID: "same", text: "  가  나\n", isFinal: false, languageCode: "ko", revision: revision),
+                    generation: generation
+                )
+            }
+            let partial = try #require(session.lines.first)
+            #expect(partial.revision == 1)
+            #expect(partial.sourceText == "가  나")
+            session.deliverMistralTranscriptForTesting(
+                .init(itemID: "same", text: "가  나", isFinal: true, languageCode: "ko", revision: nil),
+                generation: generation
+            )
+            #expect(session.lines.count == 1)
+            #expect(session.lines.first?.id == partial.id)
+            #expect(session.lines.first?.isFinal == true)
+        }
+    }
+
+    @Test func languageCorrectionIsNotDeduplicatedAndEmptyFinalRemovesTheHypothesis() async throws {
+        try await withSession { session, _, _ in
+            session.useMistralMode()
+            session.isMistralSourceAutoDetectionEnabled = true
+            let generation = session.activateLiveCallbackPipelineForTesting().generation
+            for (index, code) in ["en", "ko"].enumerated() {
+                session.deliverMistralTranscriptForTesting(
+                    .init(itemID: "change", text: "42", isFinal: false, languageCode: code, revision: index + 1),
+                    generation: generation
+                )
+            }
+            #expect(session.lines.count == 1)
+            #expect(session.lines.first?.revision == 2)
+            session.deliverMistralTranscriptForTesting(
+                .init(itemID: "change", text: " \n", isFinal: true, languageCode: "ko", revision: nil),
+                generation: generation
+            )
+            session.deliverMistralTranscriptForTesting(
+                .init(itemID: "change", text: "late", isFinal: false, languageCode: "en", revision: 3),
+                generation: generation
+            )
+            #expect(session.lines.isEmpty)
+        }
+    }
+
     private func waitUntil(_ condition: @MainActor () -> Bool) async -> Bool {
         let deadline = ContinuousClock.now.advanced(by: .seconds(3))
         while !condition(), ContinuousClock.now < deadline {

@@ -43,7 +43,7 @@ Mistral AI의 `voxtral-mini-transcribe-realtime-3-1`(**Public Preview**)으로
 - 종료 드레인: 남은 꼬리 PCM을 보낸 뒤 `{"type":"input_audio.end"}`를 전송하고 `transcription.done` 수신과 비동기 콜백 완료를 기다린다.
 - 서버 이벤트:
   - `transcription.language`: 감지 언어 필드는 `audio_language`다(`language` 아님).
-  - `transcription.text.delta`: 현재 발화의 가설 텍스트 델타(`text`)를 누적해 부분 업데이트로 전달한다.
+  - `transcription.text.delta`: 원문 조각을 순서대로 전부 누적한다. 첫 글자가 보이면 바로 전달하고 이후 50ms 안에 들어온 부분 자막은 가장 최근 상태로 합친다. 입력이 끊겨도 마지막 가설을 전달한다.
   - `transcription.done`: 최종 텍스트(`text`)를 같은 `itemID`의 `isFinal: true` 업데이트로 교체해 중복을 방지한다.
   - `error`: `error.code`(정수)만 안전하게 매핑하고, `error.message`는 원문·토큰 노출을 막기 위해 버린다.
   - `turn.*`, `transcription.segment` 등 미래/부가 이벤트는 안전하게 무시한다.
@@ -55,6 +55,8 @@ Mistral AI의 `voxtral-mini-transcribe-realtime-3-1`(**Public Preview**)으로
 - 로그나 오류 메시지에 API 키, 원문 전사 텍스트, 서버 `error.message`를 포함하지 않는다.
 - 세대(generation) 토큰과 `LockConditionWaiters`로 재시작 시 이전 소켓의 지연 이벤트를 차단하고 `itemID`를 네임스페이스화한다.
 - 단위 테스트는 프로토콜 직렬화·상태 머신·보안 가드를 검증하며, 실제 계정 인증·과금·인식 품질은 유효한 사용자 키와 실음성으로 별도 확인해야 한다.
+
+[부분 자막 처리, 장시간 벤치마크와 측정 범위](speech-streaming-performance.md)
 
 공식 문서 확인: 2026-12-24.
 

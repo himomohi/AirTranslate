@@ -18,7 +18,26 @@ enum SpeechOutputDeviceCatalog {
 
     /// The Core Audio device for `uid`, if it is connected and has output channels.
     static func deviceID(forUID uid: String) -> AudioDeviceID? {
-        connectedOutputDevices().first { $0.uid == uid }?.id
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var deviceID = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        let status = withUnsafePointer(to: uid as CFString) { qualifier in
+            AudioObjectGetPropertyData(
+                AudioObjectID(kAudioObjectSystemObject), &address,
+                UInt32(MemoryLayout<CFString>.size), qualifier, &size, &deviceID
+            )
+        }
+        // UID 변환을 지원하지 않는 환경에서는 기존 목록 조회를 유지한다.
+        guard status == noErr, size == MemoryLayout<AudioDeviceID>.size else {
+            return connectedOutputDevices().first { $0.uid == uid }?.id
+        }
+        // 미연결 UID도 noErr로 반환될 수 있고, 입력 전용 장치에도 UID가 있다.
+        guard deviceID != kAudioObjectUnknown, hasOutputChannels(deviceID) else { return nil }
+        return deviceID
     }
 
     static func connectedOutputDevices() -> [(id: AudioDeviceID, uid: String, name: String)] {

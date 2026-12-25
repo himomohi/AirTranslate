@@ -9411,10 +9411,13 @@ final class TranslationSessionStore {
     }
 
     private func receiveMistralTranscript(_ update: MistralTranscriptUpdate, service: MistralRealtimeTranscriber?, generation: UInt64) {
-        guard let service, service === mistralTranscriber,
+        guard !Task.isCancelled, let service, service === mistralTranscriber,
               pipelineLifecycle.acceptsSample(generation: generation), isRunning, isUsingMistralSTT,
               !mistralFinalizedItemIDs.contains(update.itemID) else { return }
-        let text = update.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let scalars = update.text.unicodeScalars
+        let whitespace = CharacterSet.whitespacesAndNewlines
+        let needsTrim = scalars.first.map(whitespace.contains) == true || scalars.last.map(whitespace.contains) == true
+        let text = needsTrim ? update.text.trimmingCharacters(in: whitespace) : update.text
         let detectedLanguage = update.languageCode.flatMap { code in
             LanguageOption.supported.first { MistralTranscriptionModel.languageCode(for: $0) == code }
         }
@@ -9443,6 +9446,12 @@ final class TranslationSessionStore {
             return
         }
         let previous = existingIndex.map { lines[$0] }
+        let lineLanguage = isMistralSourceAutoDetectionEnabled ? detectedLanguage : language
+        if !update.isFinal, let previous, previous.sourceText.utf8.count == text.utf8.count,
+           previous.sourceText == text,
+           sourceLanguageByLineID[previous.id] == lineLanguage {
+            return
+        }
         let line = CaptionLine(
             id: previous?.id ?? UUID(), sourceText: text,
             translatedText: isTranscribeOnlyMode ? "" : (unknownDetectedLanguage ? MistralCopy.translationLanguageUnavailable : AppText.translating),
@@ -9451,7 +9460,7 @@ final class TranslationSessionStore {
         )
         if let index = existingIndex { lines[index] = line } else { appendLine(line) }
         mistralTurnLineIDs[update.itemID] = line.id
-        sourceLanguageByLineID[line.id] = isMistralSourceAutoDetectionEnabled ? detectedLanguage : language
+        sourceLanguageByLineID[line.id] = lineLanguage
         lastRecognizedText = text
         lastRecognizedWasFinal = update.isFinal
         lastRecognitionAt = Date()

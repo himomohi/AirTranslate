@@ -4,9 +4,11 @@ import Security
 import Testing
 @testable import AirTranslate
 
-private final class MistralSocketStub: MistralWebSocketConnection, @unchecked Sendable {
+final class MistralSocketStub: MistralWebSocketConnection, @unchecked Sendable {
     private let lock = NSLock()
-    private var incoming: [Data] = []
+    private var incoming: ArraySlice<Data> = []
+    private var received = 0
+    var receivedCount: Int { lock.withLock { received } }
     private var waiter: CheckedContinuation<Data, Error>?
     private var blockedSend: CheckedContinuation<Void, Error>?
     private var closed = false
@@ -72,13 +74,15 @@ private final class MistralSocketStub: MistralWebSocketConnection, @unchecked Se
     }
 
     func receive() async throws -> Data {
-        try await withCheckedThrowingContinuation { continuation in
+        let data: Data = try await withCheckedThrowingContinuation { continuation in
             lock.withLock {
                 if closed { continuation.resume(throwing: CancellationError()) }
                 else if !incoming.isEmpty { continuation.resume(returning: incoming.removeFirst()) }
                 else { waiter = continuation }
             }
         }
+        lock.withLock { received += 1 }
+        return data
     }
 
     func emitSessionCreated() {
@@ -105,13 +109,19 @@ private final class MistralSocketStub: MistralWebSocketConnection, @unchecked Se
 
     func emit(_ json: [String: Any]) {
         let data = try! JSONSerialization.data(withJSONObject: json, options: [.sortedKeys])
+        emitBatch([data])
+    }
+
+    func emitBatch(_ frames: [Data]) {
+        guard let first = frames.first else { return }
         lock.withLock {
             guard !closed || allowLateReceiveAfterClose else { return }
             if let waiter {
                 self.waiter = nil
-                waiter.resume(returning: data)
+                incoming.append(contentsOf: frames.dropFirst())
+                waiter.resume(returning: first)
             } else {
-                incoming.append(data)
+                incoming.append(contentsOf: frames)
             }
         }
     }
@@ -284,6 +294,43 @@ struct MistralRealtimeTranscriberTests {
         #expect(only.first?.text == "Direct final." && only.first?.languageCode == "fr")
     }
 
+    @Test func partialSnapshotsPreserveWhitespaceAndUnicodeAcross4500Deltas() throws {
+        let tokens = [" \t", "\u{3000}", "한글  ", "\r", "\n", "  e", "\u{301}", "👩", "\u{200D}", "💻", "!\u{00A0}", " 中 "]
+        var ledger = MistralTranscriptLedger()
+        _ = try ledger.apply(.language("ko"))
+        var raw = ""
+        for index in 0..<4_500 {
+            let token = tokens[index % tokens.count]
+            raw += token
+            try ledger.appendDelta(token)
+            if index < tokens.count || (index + 1).isMultiple(of: 100) {
+                let expected = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                let update = ledger.takePartial()
+                let actual = update?.text ?? ""
+                #expect(actual.utf8.elementsEqual(expected.utf8))
+                if !expected.isEmpty {
+                    #expect(update?.revision == index + 1)
+                    #expect(update?.languageCode == "ko")
+                }
+                #expect(ledger.takePartial() == nil)
+            }
+        }
+        let correction = try #require(try ledger.apply(.done(" 첫 단어부터 고친 문장. ", nil)).first)
+        #expect(correction.text == "첫 단어부터 고친 문장.")
+        #expect(correction.languageCode == "ko")
+        #expect(correction.isFinal && correction.itemID == "0")
+        #expect(try ledger.apply(.done("두 번째 최종문", "en")).isEmpty)
+    }
+
+    @Test func rawDeltaLimitIncludesTrimmedAndUnpublishedWhitespace() throws {
+        var ledger = MistralTranscriptLedger()
+        let limit = MistralRealtimeTranscriber.maximumMessageBytes
+        try ledger.appendDelta(String(repeating: " ", count: limit - 4))
+        try ledger.appendDelta("한 ")
+        #expect(throws: MistralTranscriptionError.backlog) { try ledger.appendDelta("!") }
+        #expect(ledger.takePartial()?.text == "한")
+    }
+
     @Test func serverEventParserHandlesAudioLanguageForwardCompatAndRedactsErrors() throws {
         let langEvent = try MistralServerEvent.parse(Data(#"{"type":"transcription.language","audio_language":"ja-JP"}"#.utf8))
         #expect(langEvent == .language("ja"))
@@ -313,7 +360,8 @@ struct MistralRealtimeTranscriberTests {
 
     @Test func handshakeWaitsForCreatedAndUpdatedBeforeSendingBase64PCMAndDrainsOnEnd() async throws {
         let socket = MistralSocketStub(autoCreated: false, autoUpdated: false, autoDone: false)
-        let service = makeService(socket)
+        // 이 검사는 프레임별 순서와 종료 드레인을 검증한다. 병합은 별도 검사한다.
+        let service = makeService(socket, publishInterval: .zero)
         defer { service.stop() }
         let results = MistralTestResults()
         service.onTranscript = { update in
@@ -384,6 +432,125 @@ struct MistralRealtimeTranscriberTests {
         #expect(socket.isClosed)
     }
 
+    @Test func defaultThrottleDeliversFirstAndTrailingPartialDuringSilence() async throws {
+        let socket = MistralSocketStub(autoDone: false)
+        let service = MistralRealtimeTranscriber(keyProvider: { "test-only" }, connectionFactory: { _ in socket })
+        defer { service.stop() }
+        let results = MistralTestResults()
+        service.onTranscript = { await results.add($0) }
+        try await service.start(sourceLanguage: .english, autoDetectLanguage: true)
+        socket.emitBatch(try ["  Hello ", "\n", " 세계", "! "].map {
+            try JSONSerialization.data(withJSONObject: ["type": "transcription.text.delta", "text": $0])
+        })
+        try await waitUntil { await results.updates.last?.revision == 4 }
+        let partials = await results.updates
+        #expect(partials.map(\.text) == ["Hello", "Hello \n 세계!"])
+        #expect(partials.map(\.revision) == [1, 4])
+        #expect(partials.allSatisfy { !$0.isFinal })
+        socket.emit(["type": "transcription.done", "text": "  Hello \n 세계!  ", "language": "en"])
+        try await service.finish()
+        let updates = await results.updates
+        #expect(updates.count == 3 && updates.last?.isFinal == true)
+        #expect(Set(updates.map(\.itemID)).count == 1)
+    }
+
+    @Test func emptyDoneCancelsTrailingHypothesisAndWaitsForFinalCallback() async throws {
+        let socket = MistralSocketStub(autoDone: false)
+        let service = makeService(socket, publishInterval: .seconds(30))
+        let results = MistralTestResults()
+        let gate = AsyncStream<Void>.makeStream()
+        defer {
+            gate.continuation.finish()
+            service.stop()
+        }
+        service.onTranscript = { update in
+            await results.add(update)
+            if update.isFinal { for await _ in gate.stream {} }
+        }
+        try await service.start(sourceLanguage: .english, autoDetectLanguage: true)
+        socket.emit(["type": "transcription.text.delta", "text": "noise"])
+        try await waitUntil { await results.updates.count == 1 }
+        socket.emit(["type": "transcription.text.delta", "text": " more"])
+        let finishing = Task { try await service.finish() }
+        defer { finishing.cancel() }
+        try await waitUntil { socket.parsedMessages().last?["type"] as? String == "input_audio.end" }
+        socket.emit(["type": "transcription.done", "text": "  "])
+        try await waitUntil { await results.updates.last?.isFinal == true }
+        #expect(!socket.isClosed)
+        gate.continuation.finish()
+        try await finishing.value
+        let updates = await results.updates
+        #expect(updates.map(\.text) == ["noise", ""])
+        #expect(Set(updates.map(\.itemID)).count == 1)
+        #expect(socket.isClosed)
+    }
+
+    @Test func stopFailureAndRestartDropOnlyTheOldTrailingPartial() async throws {
+        let old = MistralSocketStub(autoDone: false)
+        let failed = MistralSocketStub(autoDone: false)
+        let fresh = MistralSocketStub(autoDone: false)
+        let pool = MistralSocketPool([old, failed, fresh])
+        let service = MistralRealtimeTranscriber(
+            keyProvider: { "test-only" }, connectionFactory: { _ in pool.next() }, publishInterval: .milliseconds(200)
+        )
+        defer { service.stop() }
+        let results = MistralTestResults()
+        service.onTranscript = { await results.add($0) }
+        service.onError = { await results.fail($0) }
+        for (socket, text) in [(old, "old"), (failed, "failed"), (fresh, "fresh")] {
+            try await service.start(sourceLanguage: .english, autoDetectLanguage: true)
+            socket.emit(["type": "transcription.text.delta", "text": text])
+            try await waitUntil { await results.updates.last?.text == text }
+            socket.emit(["type": "transcription.text.delta", "text": " trailing"])
+            try await waitUntil { socket.receivedCount == 4 }
+            if socket === old {
+                service.stop()
+            } else if socket === failed {
+                socket.emit(["type": "error", "error": ["code": 429]])
+                try await waitUntil { await results.failures == [.quota] }
+            }
+        }
+        try await waitUntil { await results.updates.last?.text == "fresh trailing" }
+        let updates = await results.updates
+        #expect(updates.map(\.text) == ["old", "failed", "fresh", "fresh trailing"])
+        #expect(Set(updates.map(\.itemID)).count == 3)
+    }
+
+    @Test func slowPartialDoesNotBlockReadsAndFinalReplacesPendingRevisions() async throws {
+        let socket = MistralSocketStub(autoDone: false)
+        let service = makeService(socket)
+        let results = MistralTestResults()
+        let gate = AsyncStream<Void>.makeStream()
+        defer {
+            gate.continuation.finish()
+            service.stop()
+        }
+        service.onTranscript = { update in
+            await results.add(update)
+            if !update.isFinal { for await _ in gate.stream {} }
+        }
+        try await service.start(sourceLanguage: .english, autoDetectLanguage: true)
+        socket.emit(["type": "transcription.text.delta", "text": "   first"])
+        try await waitUntil { await results.updates.count == 1 }
+        let initialCount = socket.receivedCount
+        for _ in 0..<32 { socket.emit(["type": "transcription.text.delta", "text": " token"]) }
+        let finishing = Task { try await service.finish() }
+        defer { finishing.cancel() }
+        try await waitUntil { socket.parsedMessages().last?["type"] as? String == "input_audio.end" }
+        socket.emit(["type": "transcription.done", "text": "  처음부터 교정됨!  ", "language": "ko"])
+        try await waitUntil { socket.receivedCount == initialCount + 33 }
+        #expect(await results.updates.count == 1)
+        #expect(!socket.isClosed)
+        gate.continuation.finish()
+        try await finishing.value
+        let updates = await results.updates
+        #expect(updates.map(\.text) == ["first", "처음부터 교정됨!"])
+        #expect(updates.map(\.isFinal) == [false, true])
+        #expect(updates.last?.languageCode == "ko")
+        #expect(Set(updates.map(\.itemID)).count == 1)
+        #expect(socket.isClosed)
+    }
+
     @Test func missingKeyTimeoutsBacklogBadAudioAndRestartGuard() async throws {
         let missing = MistralRealtimeTranscriber(keyProvider: { nil })
         await #expect(throws: MistralTranscriptionError.missingKey) {
@@ -446,12 +613,17 @@ struct MistralRealtimeTranscriberTests {
         #expect(restartUpdates[0].itemID != restartUpdates[1].itemID)
     }
 
-    private func makeService(_ socket: MistralSocketStub, timeout: Duration = .seconds(2)) -> MistralRealtimeTranscriber {
+    private func makeService(
+        _ socket: MistralSocketStub,
+        timeout: Duration = .seconds(2),
+        publishInterval: Duration = .milliseconds(50)
+    ) -> MistralRealtimeTranscriber {
         MistralRealtimeTranscriber(
             keyProvider: { "test-only" },
             connectionFactory: { _ in socket },
             setupTimeout: timeout,
-            finishTimeout: timeout
+            finishTimeout: timeout,
+            publishInterval: publishInterval
         )
     }
 
