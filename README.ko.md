@@ -25,12 +25,12 @@ AirTranslate는 Mac에서 재생되는 소리를 캡처해 실시간으로 전�
 
 ## 다운로드
 
-최신 릴리스 **v1.30.1** · [64초 소개 영상 보기 · 영어와 한국어 자막](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+최신 릴리스 **v1.30.2** · [64초 소개 영상 보기 · 영어와 한국어 자막](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [AirTranslate.dmg 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.30.1.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.30.1/AirTranslate-1.30.1.zip)
+- [AirTranslate-1.30.2.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.30.2/AirTranslate-1.30.2.zip)
 - [AirTranslate.dmg.sha256 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.30.1 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.30.1)
+- [AirTranslate 1.30.2 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.30.2)
 - [버전 이력 보기](Release/VERSION-HISTORY.md)
 
 오픈소스 DMG와 ZIP은 ad-hoc 서명 빌드이며 Apple 공증을 받지 않았습니다. 첫 실행이 차단되면 [설치 안내](docs/GETTING-STARTED.md)를 확인하세요. DMG 해시는 다음처럼 확인합니다.
@@ -62,7 +62,7 @@ AirTranslate는 원문 기록과 번역문을 한 작업 공간에 유지하며,
 | --- | --- |
 | 버전과 업데이트 상태 배지 | **AirTranslate > 업데이트 확인…** 또는 왼쪽 아래 배지에서 업데이트 확인·다운로드·재시작 준비 상태를 바로 확인합니다. |
 | Apple 자막 모드 `∿ / ✨ / ⚡` | 파형 아이콘을 누르면 기본값인 **실시간**으로 돌아갑니다. 빠른 자막은 더 짧은 구간을 인식합니다. 품질 우선은 macOS 26.4 이상에서 지원합니다. 캡처 중 변경은 다음 캡처에 적용됩니다. |
-| 중앙 3아이콘 상태 캡슐 | PC 소리 권한·활성 엔진·플로팅 자막 상태 (클릭 시 설정 또는 토글) |
+| 중앙 준비 상태 캡슐 | 색상 외 아이콘·텍스트 라벨로 PC 소리 권한·활성 엔진(키 미입력 시 `key.slash.fill`)·플로팅 자막 상태 표시 (클릭 시 설정 또는 토글) |
 | 프리셋 도크 (`Apple · Cohere · Gemini 4 · Transcribe`) | 한 줄 원클릭 워크플로 전환 |
 | 하단 콘솔 (`▶`, `🔊 / 🎤`, `💬 / 〰`) | 시작/중지(`⌘↩`), 오디오 입력(`PC 소리 / 마이크`), 출력(`번역 / 전사만`) |
 | Engine Hub (`⊞ · ✓ · 🖥 · ☁️`) | **사용 가능** 필터는 모델 설치, 언어 지원, 제공자 설정을 확인합니다. 상태 아이콘에서 사유와 분당 요금을 확인하고 `🔑`로 키를 설정할 수 있습니다. |
@@ -125,7 +125,7 @@ Nari를 새로 선택하면 크레딧이 필요한 GA Fast 모델을 사용합�
 
 ## 플로팅 자막
 
-플로팅 자막은 화면 위에 원문과 번역을 표시하며 **다크 글래스**(기본), **시네마 다크**, **투명** 배경 스타일을 선택할 수 있습니다. 자막이 없으면 아무것도 표시하지 않으며, 표시된 자막 위에 마우스를 올리면 일시정지/재개, 최신 자막 복사, 표시 모드 전환, `A-`/`A+` 크기 조절, 배경 전환, 닫기를 실행하는 미니 HUD가 나타납니다. 조작은 설정·메인 화면·메뉴바에서도 가능하며, ⌘⇧C로 자막을 표시하거나 숨깁니다.
+플로팅 자막은 화면 위에 원문과 번역을 표시하며 **다크 글래스**(기본), **시네마 다크**, **투명** 배경 스타일을 선택할 수 있습니다. 자막이 없으면 아무것도 표시하지 않으며, 표시된 자막 위에 마우스를 올리면 일시정지/재개, 최신 자막 복사, 표시 모드 전환, `A-`/`A+` 크기 조절, 배경 전환, 닫기를 실행하는 미니 HUD가 나타납니다. 조작은 설정·메인 화면·메뉴바에서도 가능하며, 드래그 없이 창 위치 프리셋 5종·4방향 이동 버튼·`⌘⌥` 방향키·`⌘⌥0` 위치 초기화로 이동하고 ⌘⇧C로 자막을 표시하거나 숨깁니다.
 
 기본·영화·강의·고대비·밝은 화면용의 5개 글자 스타일과 글꼴 4종, 굵기·줄 간격·그림자/윤곽선·글자 색상·정렬·줄 수·번역 우선 배치를 제공합니다. 밝은/어두운 예시 화면에서 실제 18–72pt 크기로 미리 볼 수 있고, 녹음 없이 샘플 자막을 띄울 수 있습니다. 가로 폭과 항상 위 표시는 설정에서 조절하며, 기존 외형 및 배경 설정을 그대로 불러옵니다.
 

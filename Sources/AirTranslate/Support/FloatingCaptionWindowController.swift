@@ -1,9 +1,57 @@
 import AppKit
 import SwiftUI
 
+enum FloatingCaptionPositionPreset: String, CaseIterable, Identifiable, Sendable {
+    case topCenter
+    case center
+    case bottomCenter
+    case bottomLeft
+    case bottomRight
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .topCenter: CaptionStyleCopy.positionTop
+        case .center: CaptionStyleCopy.positionCenter
+        case .bottomCenter: CaptionStyleCopy.positionBottom
+        case .bottomLeft: CaptionStyleCopy.positionBottomLeft
+        case .bottomRight: CaptionStyleCopy.positionBottomRight
+        }
+    }
+}
+
+enum FloatingCaptionMoveDirection: String, CaseIterable, Identifiable, Sendable {
+    case left
+    case up
+    case down
+    case right
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .left: CaptionStyleCopy.moveLeft
+        case .up: CaptionStyleCopy.moveUp
+        case .down: CaptionStyleCopy.moveDown
+        case .right: CaptionStyleCopy.moveRight
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .left: "arrow.left"
+        case .up: "arrow.up"
+        case .down: "arrow.down"
+        case .right: "arrow.right"
+        }
+    }
+}
+
 @MainActor
 final class FloatingCaptionWindowController: NSObject, NSWindowDelegate {
     static let visibilityDidChangeNotification = Notification.Name("AirTranslateFloatingCaptionVisibilityDidChange")
+    nonisolated static let keyboardNudgeStep: CGFloat = 40
 
     static var isOpen: Bool {
         shared.window?.isVisible == true
@@ -44,6 +92,18 @@ final class FloatingCaptionWindowController: NSObject, NSWindowDelegate {
 
     static func resetSize() {
         shared.resetSize()
+    }
+
+    static func move(to preset: FloatingCaptionPositionPreset) {
+        shared.move(to: preset)
+    }
+
+    static func nudge(_ direction: FloatingCaptionMoveDirection, step: CGFloat = keyboardNudgeStep) {
+        shared.nudge(direction, step: step)
+    }
+
+    static func resetPosition() {
+        shared.resetPosition()
     }
 
     static func setWidth(_ width: CGFloat) {
@@ -157,10 +217,118 @@ final class FloatingCaptionWindowController: NSObject, NSWindowDelegate {
     private func positionForFirstOpen(_ panel: NSPanel) {
         guard let visibleFrame = NSScreen.main?.visibleFrame else { return }
 
-        let frame = panel.frame
-        let x = visibleFrame.midX - frame.width / 2
-        let y = visibleFrame.minY + min(180, visibleFrame.height * 0.18)
-        panel.setFrameOrigin(NSPoint(x: x, y: y))
+        let target = Self.frame(
+            for: .bottomCenter,
+            size: panel.frame.size,
+            within: visibleFrame,
+            minimumSize: panel.minSize
+        )
+        panel.setFrameOrigin(target.origin)
+    }
+
+    private func move(to preset: FloatingCaptionPositionPreset) {
+        guard let panel = window,
+              let visibleFrame = (panel.screen ?? NSScreen.main)?.visibleFrame else { return }
+        let frame = Self.frame(
+            for: preset,
+            size: panel.frame.size,
+            within: visibleFrame,
+            minimumSize: panel.minSize
+        )
+        panel.setFrame(frame, display: true)
+        persistFrame(of: panel)
+    }
+
+    private func nudge(_ direction: FloatingCaptionMoveDirection, step: CGFloat) {
+        guard let panel = window,
+              let visibleFrame = (panel.screen ?? NSScreen.main)?.visibleFrame else { return }
+        let frame = Self.nudgedFrame(
+            panel.frame,
+            direction: direction,
+            step: step,
+            within: visibleFrame,
+            minimumSize: panel.minSize
+        )
+        panel.setFrame(frame, display: true)
+        persistFrame(of: panel)
+    }
+
+    private func resetPosition() {
+        guard window != nil else {
+            UserDefaults.standard.removeObject(forKey: Self.frameDefaultsKey)
+            return
+        }
+        move(to: .bottomCenter)
+    }
+
+    nonisolated static func frame(
+        for preset: FloatingCaptionPositionPreset,
+        size: NSSize,
+        within visibleFrame: NSRect,
+        minimumSize: NSSize = minimumWindowSize
+    ) -> NSRect {
+        let clampedSize = clampedFrame(
+            NSRect(origin: visibleFrame.origin, size: size),
+            within: visibleFrame,
+            minimumSize: minimumSize
+        ).size
+        let inset = screenInset
+        let bottomY = visibleFrame.minY + min(180, visibleFrame.height * 0.18)
+        let origin: NSPoint
+        switch preset {
+        case .topCenter:
+            origin = NSPoint(
+                x: visibleFrame.midX - clampedSize.width / 2,
+                y: visibleFrame.maxY - clampedSize.height - inset
+            )
+        case .center:
+            origin = NSPoint(
+                x: visibleFrame.midX - clampedSize.width / 2,
+                y: visibleFrame.midY - clampedSize.height / 2
+            )
+        case .bottomCenter:
+            origin = NSPoint(
+                x: visibleFrame.midX - clampedSize.width / 2,
+                y: bottomY
+            )
+        case .bottomLeft:
+            origin = NSPoint(
+                x: visibleFrame.minX + inset,
+                y: bottomY
+            )
+        case .bottomRight:
+            origin = NSPoint(
+                x: visibleFrame.maxX - clampedSize.width - inset,
+                y: bottomY
+            )
+        }
+        return clampedFrame(
+            NSRect(origin: origin, size: clampedSize),
+            within: visibleFrame,
+            minimumSize: minimumSize
+        )
+    }
+
+    nonisolated static func nudgedFrame(
+        _ frame: NSRect,
+        direction: FloatingCaptionMoveDirection,
+        step: CGFloat = keyboardNudgeStep,
+        within visibleFrame: NSRect,
+        minimumSize: NSSize = minimumWindowSize
+    ) -> NSRect {
+        let safeStep = step.isFinite ? max(0, step) : keyboardNudgeStep
+        var target = frame
+        switch direction {
+        case .left:
+            target.origin.x -= safeStep
+        case .right:
+            target.origin.x += safeStep
+        case .up:
+            target.origin.y += safeStep
+        case .down:
+            target.origin.y -= safeStep
+        }
+        return clampedFrame(target, within: visibleFrame, minimumSize: minimumSize)
     }
 
     private func persistFrameIfCurrent(_ notification: Notification) {

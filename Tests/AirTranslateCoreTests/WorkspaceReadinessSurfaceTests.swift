@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import AirTranslate
@@ -116,6 +117,35 @@ struct WorkspaceReadinessSurfaceTests {
             #expect(spec.requiresRecovery)
             #expect(spec.presets.first(where: { $0.kind == .geminiTranscribeLive })?.isActive == true)
             #expect(spec.presets.first(where: { $0.kind == .geminiTranscribeLive })?.isReady == false)
+            #expect(engineItem.systemImage == "key.slash.fill")
+            #expect(!engineItem.compactStatusText.isEmpty)
+            #expect(NSImage(systemSymbolName: "key.slash.fill", accessibilityDescription: nil) != nil)
+        }
+    }
+
+    @Test func readinessStatusesExposeDistinctNonColorGlyphsAndCompactText() throws {
+        try withSession { session in
+            let badges: Set<String> = [
+                ReadinessChecklistStatus.ready.statusBadgeSystemImage,
+                ReadinessChecklistStatus.attention.statusBadgeSystemImage,
+                ReadinessChecklistStatus.blocked.statusBadgeSystemImage,
+            ]
+            #expect(badges.count == 3)
+
+            session.hasGeminiAPIKey = true
+            session.useGeminiMode(.gemini4LiveTranslate)
+            let readySpec = WorkspaceReadinessSurfaceBuilder.build(session: session, permissionReader: { _ in .allowed })
+            let readyEngine = try #require(readySpec.checklist.first(where: { $0.id == "engine" }))
+            #expect(readyEngine.systemImage == "key.fill")
+            #expect(!readyEngine.compactStatusText.isEmpty)
+            #expect(readySpec.checklist.allSatisfy { !$0.compactStatusText.isEmpty })
+
+            session.hasGeminiAPIKey = false
+            let blockedSpec = WorkspaceReadinessSurfaceBuilder.build(session: session, permissionReader: { _ in .notGranted })
+            let blockedEngine = try #require(blockedSpec.checklist.first(where: { $0.id == "engine" }))
+            #expect(blockedEngine.systemImage == "key.slash.fill")
+            #expect(blockedEngine.compactStatusText != readyEngine.compactStatusText)
+            #expect(blockedSpec.checklist.allSatisfy { !$0.compactStatusText.isEmpty })
         }
     }
 

@@ -110,6 +110,21 @@ enum OpenAISemanticVADEagerness: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+struct OpenAIKeywordSanitizeOutcome: Equatable, Sendable {
+    var accepted: [String] = []
+    var rejectedDisallowedCount = 0
+    var truncatedCount = 0
+    var duplicateCount = 0
+    var droppedOverLimitCount = 0
+
+    var hasWarnings: Bool {
+        rejectedDisallowedCount > 0
+            || truncatedCount > 0
+            || duplicateCount > 0
+            || droppedOverLimitCount > 0
+    }
+}
+
 enum OpenAIKeywordSanitizer {
     static let maxCount = 50
     static let maxKeywordLength = 64
@@ -118,9 +133,7 @@ enum OpenAIKeywordSanitizer {
     /// protocol-disallowed characters (`<`, `>`, `\r`, `\n`), trims, caps
     /// length, deduplicates preserving order, and limits total count.
     static func sanitize(_ raw: String) -> [String] {
-        let entries = raw
-            .split(whereSeparator: { $0 == "," || $0 == "\n" || $0 == "\r" })
-            .map(String.init)
+        let entries = splitRaw(raw)
         return sanitize(entries)
     }
 
@@ -144,6 +157,56 @@ enum OpenAIKeywordSanitizer {
             }
         }
         return result
+    }
+
+    /// Merges raw comma- or newline-delimited keywords onto an existing list and
+    /// reports rejected, truncated, duplicate, and over-limit counts.
+    static func merge(
+        raw: String,
+        existing: [String]
+    ) -> (keywords: [String], outcome: OpenAIKeywordSanitizeOutcome) {
+        merge(entries: splitRaw(raw), existing: existing)
+    }
+
+    static func merge(
+        entries: [String],
+        existing: [String]
+    ) -> (keywords: [String], outcome: OpenAIKeywordSanitizeOutcome) {
+        var result = sanitize(existing)
+        var seen = Set(result)
+        var outcome = OpenAIKeywordSanitizeOutcome()
+
+        for entry in entries {
+            if containsDisallowedCharacter(entry) {
+                outcome.rejectedDisallowedCount += 1
+                continue
+            }
+            var cleaned = entry.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleaned.isEmpty else { continue }
+            if cleaned.count > maxKeywordLength {
+                cleaned = String(cleaned.prefix(maxKeywordLength))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                outcome.truncatedCount += 1
+            }
+            guard !cleaned.isEmpty else { continue }
+            guard seen.insert(cleaned).inserted else {
+                outcome.duplicateCount += 1
+                continue
+            }
+            if result.count >= maxCount {
+                outcome.droppedOverLimitCount += 1
+                continue
+            }
+            result.append(cleaned)
+            outcome.accepted.append(cleaned)
+        }
+        return (result, outcome)
+    }
+
+    private static func splitRaw(_ raw: String) -> [String] {
+        raw
+            .split(whereSeparator: { $0 == "," || $0 == "\n" || $0 == "\r" })
+            .map(String.init)
     }
 
     private static func containsDisallowedCharacter(_ value: String) -> Bool {
@@ -406,6 +469,47 @@ enum OpenAICopy {
         japanese: "最大50件（各64文字）。<、>、改行を含む項目は除外されます。",
         chineseSimplified: "最多 50 个词条（每条 64 个字符）。包含 <、> 或换行的词条会被忽略。"
     )
+    static func keywordFeedbackMessage(for outcome: OpenAIKeywordSanitizeOutcome) -> String? {
+        guard outcome.hasWarnings else { return nil }
+        var parts: [String] = []
+        if outcome.rejectedDisallowedCount > 0 {
+            let count = outcome.rejectedDisallowedCount
+            parts.append(AppText.localized(
+                english: "\(count) rejected (contains < or >)",
+                korean: "\(count)개 제외됨 (< 또는 > 포함)",
+                japanese: "\(count)件を除外（< または > を含む）",
+                chineseSimplified: "已忽略 \(count) 个（包含 < 或 >）"
+            ))
+        }
+        if outcome.truncatedCount > 0 {
+            let count = outcome.truncatedCount
+            parts.append(AppText.localized(
+                english: "\(count) shortened to \(OpenAIKeywordSanitizer.maxKeywordLength) chars",
+                korean: "\(count)개 \(OpenAIKeywordSanitizer.maxKeywordLength)자로 축약됨",
+                japanese: "\(count)件を\(OpenAIKeywordSanitizer.maxKeywordLength)文字に短縮",
+                chineseSimplified: "\(count) 个已截断至 \(OpenAIKeywordSanitizer.maxKeywordLength) 字符"
+            ))
+        }
+        if outcome.duplicateCount > 0 {
+            let count = outcome.duplicateCount
+            parts.append(AppText.localized(
+                english: "\(count) duplicate skipped",
+                korean: "중복 \(count)개 건너뜀",
+                japanese: "重複 \(count)件をスキップ",
+                chineseSimplified: "已跳过 \(count) 个重复项"
+            ))
+        }
+        if outcome.droppedOverLimitCount > 0 {
+            let count = outcome.droppedOverLimitCount
+            parts.append(AppText.localized(
+                english: "\(count) dropped (\(OpenAIKeywordSanitizer.maxCount)-keyword limit)",
+                korean: "\(count)개 제외됨 (최대 \(OpenAIKeywordSanitizer.maxCount)개)",
+                japanese: "\(count)件を除外（上限\(OpenAIKeywordSanitizer.maxCount)件）",
+                chineseSimplified: "已忽略 \(count) 个（上限 \(OpenAIKeywordSanitizer.maxCount) 个）"
+            ))
+        }
+        return parts.joined(separator: " · ")
+    }
     static let autoDetectLanguagesTitle = AppText.localized(
         english: "Auto-detect source language",
         korean: "원문 언어 자동 감지",

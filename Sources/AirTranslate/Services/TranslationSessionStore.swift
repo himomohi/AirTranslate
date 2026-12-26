@@ -653,6 +653,7 @@ final class TranslationSessionStore {
     }
     var isDubbingEnabled = false {
         didSet {
+            guard isDubbingEnabled != oldValue else { return }
             if !isApplyingVoiceOutputDefault {
                 rememberVoiceOutputPreference(isDubbingEnabled)
             }
@@ -712,6 +713,7 @@ final class TranslationSessionStore {
     }
     var selectedModel = IntelligenceModel.appleSystem {
         didSet {
+            guard selectedModel != oldValue else { return }
             persistSelectedSettings()
             resetTranslationCache()
             resetDubbingProgress()
@@ -723,32 +725,24 @@ final class TranslationSessionStore {
         get { hyMTEnabled }
         set {
             guard !isRunning, !isStarting, newValue != hyMTEnabled else { return }
-            hyMTEnabled = newValue
-            if newValue {
-                cohereEnabled = false
-                Task { await CohereTranscribePipeline.shared.unload() }
-                qwenTranslationModel = .off
-                sonioxTranslationModel = .off
-                mistralTranscriptionModel = .off
-                grokTranscriptionModel = .off
-                nariTranscriptionModel = .off
-                isUsingAzureMAI = false
-                openAITranscriptionModel = .off
-                openAITranslationModel = .off
-                geminiTranslationModel = .off
-                metaTranscriptionModel = .off
-                if !isRestoringSelectedSettings {
-                    selectedModel = .appleSystem
-                    restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+            performBatchedSettingsUpdate {
+                hyMTEnabled = newValue
+                if newValue {
+                    deactivateOtherProviders(keeping: .hyMT)
+                    if !isRestoringSelectedSettings {
+                        if selectedModel != .appleSystem {
+                            selectedModel = .appleSystem
+                        }
+                        restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+                    }
+                } else {
+                    Task { await hyMTTranslator.unload() }
                 }
-                isTranscriptLintEnabled = false
-            } else {
-                Task { await hyMTTranslator.unload() }
+                persistSelectedSettings()
+                resetTranslationCache()
+                resetDubbingProgress()
+                refreshModelAvailability()
             }
-            persistSelectedSettings()
-            resetTranslationCache()
-            resetDubbingProgress()
-            refreshModelAvailability()
         }
     }
     private var storedHyMTModel: HyMTLocalModel = .hyMT2_1_8B
@@ -793,13 +787,15 @@ final class TranslationSessionStore {
 
     func useHyMTMode() {
         guard !isRunning, !isStarting else { return }
-        clearTranscribeOnlyNotice(resetActivation: true)
-        isUsingHyMT = true
-        applyAppleVoiceOutputDefault()
-        if sourceLanguage == targetLanguage {
-            targetLanguage = fallbackTargetLanguage(excluding: sourceLanguage, preferred: .korean)
+        performBatchedSettingsUpdate {
+            clearTranscribeOnlyNotice(resetActivation: true)
+            isUsingHyMT = true
+            applyAppleVoiceOutputDefault()
+            if sourceLanguage == targetLanguage {
+                targetLanguage = fallbackTargetLanguage(excluding: sourceLanguage, preferred: .korean)
+            }
+            refreshHyMTModel()
         }
-        refreshHyMTModel()
     }
 
     func selectHyMTModel(_ model: HyMTLocalModel) {
@@ -906,32 +902,24 @@ final class TranslationSessionStore {
         get { cohereEnabled }
         set {
             guard !isRunning, !isStarting, newValue != cohereEnabled else { return }
-            cohereEnabled = newValue
-            if newValue {
-                hyMTEnabled = false
-                Task { await hyMTTranslator.unload() }
-                qwenTranslationModel = .off
-                sonioxTranslationModel = .off
-                mistralTranscriptionModel = .off
-                grokTranscriptionModel = .off
-                nariTranscriptionModel = .off
-                isUsingAzureMAI = false
-                openAITranscriptionModel = .off
-                openAITranslationModel = .off
-                geminiTranslationModel = .off
-                metaTranscriptionModel = .off
-                if !isRestoringSelectedSettings {
-                    selectedModel = .appleSystem
-                    restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+            performBatchedSettingsUpdate {
+                cohereEnabled = newValue
+                if newValue {
+                    deactivateOtherProviders(keeping: .cohere)
+                    if !isRestoringSelectedSettings {
+                        if selectedModel != .appleSystem {
+                            selectedModel = .appleSystem
+                        }
+                        restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+                    }
+                } else {
+                    Task { await CohereTranscribePipeline.shared.unload() }
                 }
-                isTranscriptLintEnabled = false
-            } else {
-                Task { await CohereTranscribePipeline.shared.unload() }
+                persistSelectedSettings()
+                resetTranslationCache()
+                resetDubbingProgress()
+                refreshModelAvailability()
             }
-            persistSelectedSettings()
-            resetTranslationCache()
-            resetDubbingProgress()
-            refreshModelAvailability()
         }
     }
     private var storedCohereTranscribeModel = CohereTranscribeModel.transcribe2Nano
@@ -1008,13 +996,15 @@ final class TranslationSessionStore {
 
     func useCohereMode() {
         guard !isRunning, !isStarting else { return }
-        clearTranscribeOnlyNotice(resetActivation: true)
-        isUsingCohere = true
-        applyAppleVoiceOutputDefault()
-        if !isCohereSourceAutoDetectionEnabled, sourceLanguage == targetLanguage {
-            targetLanguage = fallbackTargetLanguage(excluding: sourceLanguage, preferred: .korean)
+        performBatchedSettingsUpdate {
+            clearTranscribeOnlyNotice(resetActivation: true)
+            isUsingCohere = true
+            applyAppleVoiceOutputDefault()
+            if !isCohereSourceAutoDetectionEnabled, sourceLanguage == targetLanguage {
+                targetLanguage = fallbackTargetLanguage(excluding: sourceLanguage, preferred: .korean)
+            }
+            refreshCohereModel()
         }
-        refreshCohereModel()
     }
 
     func refreshCohereModel() {
@@ -1123,28 +1113,20 @@ final class TranslationSessionStore {
     var hasNariAPIKey = NariAPIKeyStore.hasAPIKey()
     var nariTranscriptionModel = NariTranscriptionModel.off {
         didSet {
-            if nariTranscriptionModel.isEnabled {
-                isUsingHyMT = false
-                isUsingCohere = false
-                qwenTranslationModel = .off
-                sonioxTranslationModel = .off
-                mistralTranscriptionModel = .off
-                grokTranscriptionModel = .off
-                isUsingAzureMAI = false
-                openAITranscriptionModel = .off
-                openAITranslationModel = .off
-                geminiTranslationModel = .off
-                metaTranscriptionModel = .off
-                isTranscriptLintEnabled = false
-            }
-            persistSelectedSettings()
-            resetTranslationCache()
-            resetDubbingProgress()
-            refreshModelAvailability()
-            if !nariTranscriptionModel.isLegacyFreeEndpoint,
-               statusMessage == NariCopy.legacyFreeModelEnded {
-                dismissCaptureStartFailure()
-                statusMessage = AppText.ready
+            guard nariTranscriptionModel != oldValue else { return }
+            performBatchedSettingsUpdate {
+                if nariTranscriptionModel.isEnabled {
+                    deactivateOtherProviders(keeping: .nari)
+                }
+                persistSelectedSettings()
+                resetTranslationCache()
+                resetDubbingProgress()
+                refreshModelAvailability()
+                if !nariTranscriptionModel.isLegacyFreeEndpoint,
+                   statusMessage == NariCopy.legacyFreeModelEnded {
+                    dismissCaptureStartFailure()
+                    statusMessage = AppText.ready
+                }
             }
         }
     }
@@ -1169,39 +1151,33 @@ final class TranslationSessionStore {
     private(set) var preferredQwenModel = QwenTranslationModel.liveTranslateFlashRealtime
     var qwenTranslationModel = QwenTranslationModel.off {
         didSet {
-            if qwenTranslationModel.isEnabled {
-                isUsingHyMT = false
-                isUsingCohere = false
-                preferredQwenModel = qwenTranslationModel
-                sonioxTranslationModel = .off
-                mistralTranscriptionModel = .off
-                grokTranscriptionModel = .off
-                nariTranscriptionModel = .off
-                isUsingAzureMAI = false
-                openAITranscriptionModel = .off
-                openAITranslationModel = .off
-                geminiTranslationModel = .off
-                metaTranscriptionModel = .off
-                if !isRestoringSelectedSettings {
-                    selectedModel = .appleSystem
-                    restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+            guard qwenTranslationModel != oldValue else { return }
+            performBatchedSettingsUpdate {
+                if qwenTranslationModel.isEnabled {
+                    preferredQwenModel = qwenTranslationModel
+                    deactivateOtherProviders(keeping: .qwen)
+                    if !isRestoringSelectedSettings {
+                        if selectedModel != .appleSystem {
+                            selectedModel = .appleSystem
+                        }
+                        restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+                    }
                 }
-                isTranscriptLintEnabled = false
-            }
-            persistSelectedSettings()
-            resetTranslationCache()
-            resetDubbingProgress()
-            refreshModelAvailability()
-            if oldValue.isEnabled, !isRunning, !isStarting,
-               captureStartFailureMessage == QwenCopy.configurationRequired(for: oldValue) {
-                if qwenTranslationModel.isEnabled && !hasQwenConfiguration {
-                    presentCaptureStartFailure(
-                        QwenCopy.configurationRequired(for: qwenTranslationModel),
-                        recoveryAction: .apiKeys
-                    )
-                } else {
-                    dismissCaptureStartFailure()
-                    if statusMessage == QwenCopy.configurationRequired(for: oldValue) { statusMessage = AppText.ready }
+                persistSelectedSettings()
+                resetTranslationCache()
+                resetDubbingProgress()
+                refreshModelAvailability()
+                if oldValue.isEnabled, !isRunning, !isStarting,
+                   captureStartFailureMessage == QwenCopy.configurationRequired(for: oldValue) {
+                    if qwenTranslationModel.isEnabled && !hasQwenConfiguration {
+                        presentCaptureStartFailure(
+                            QwenCopy.configurationRequired(for: qwenTranslationModel),
+                            recoveryAction: .apiKeys
+                        )
+                    } else {
+                        dismissCaptureStartFailure()
+                        if statusMessage == QwenCopy.configurationRequired(for: oldValue) { statusMessage = AppText.ready }
+                    }
                 }
             }
         }
@@ -1224,34 +1200,28 @@ final class TranslationSessionStore {
     var hasSonioxAPIKey = SonioxAPIKeyStore.hasAPIKey()
     var sonioxTranslationModel = SonioxTranslationModel.off {
         didSet {
-            if sonioxTranslationModel.isEnabled {
-                isUsingHyMT = false
-                isUsingCohere = false
-                qwenTranslationModel = .off
-                mistralTranscriptionModel = .off
-                grokTranscriptionModel = .off
-                nariTranscriptionModel = .off
-                isUsingAzureMAI = false
-                openAITranscriptionModel = .off
-                openAITranslationModel = .off
-                geminiTranslationModel = .off
-                metaTranscriptionModel = .off
-                if !isRestoringSelectedSettings {
-                    selectedModel = .appleSystem
-                    restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+            guard sonioxTranslationModel != oldValue else { return }
+            performBatchedSettingsUpdate {
+                if sonioxTranslationModel.isEnabled {
+                    deactivateOtherProviders(keeping: .soniox)
+                    if !isRestoringSelectedSettings {
+                        if selectedModel != .appleSystem {
+                            selectedModel = .appleSystem
+                        }
+                        restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+                    }
                 }
-                isTranscriptLintEnabled = false
-            }
-            persistSelectedSettings()
-            resetTranslationCache()
-            resetDubbingProgress()
-            refreshModelAvailability()
-            if oldValue.isEnabled, !sonioxTranslationModel.isEnabled,
-               !isRunning, !isStarting,
-               let failure = captureStartFailureMessage,
-               failure == SonioxCopy.configurationRequired || failure == SonioxCopy.languageUnsupported {
-                dismissCaptureStartFailure()
-                if statusMessage == failure { statusMessage = AppText.ready }
+                persistSelectedSettings()
+                resetTranslationCache()
+                resetDubbingProgress()
+                refreshModelAvailability()
+                if oldValue.isEnabled, !sonioxTranslationModel.isEnabled,
+                   !isRunning, !isStarting,
+                   let failure = captureStartFailureMessage,
+                   failure == SonioxCopy.configurationRequired || failure == SonioxCopy.languageUnsupported {
+                    dismissCaptureStartFailure()
+                    if statusMessage == failure { statusMessage = AppText.ready }
+                }
             }
         }
     }
@@ -1272,30 +1242,22 @@ final class TranslationSessionStore {
     var hasMistralAPIKey = MistralAPIKeyStore.hasAPIKey()
     var mistralTranscriptionModel = MistralTranscriptionModel.off {
         didSet {
-            if mistralTranscriptionModel.isEnabled {
-                isUsingHyMT = false
-                isUsingCohere = false
-                qwenTranslationModel = .off
-                sonioxTranslationModel = .off
-                grokTranscriptionModel = .off
-                nariTranscriptionModel = .off
-                isUsingAzureMAI = false
-                openAITranscriptionModel = .off
-                openAITranslationModel = .off
-                geminiTranslationModel = .off
-                metaTranscriptionModel = .off
-                isTranscriptLintEnabled = false
-            }
-            persistSelectedSettings()
-            resetTranslationCache()
-            resetDubbingProgress()
-            refreshModelAvailability()
-            if oldValue.isEnabled, !mistralTranscriptionModel.isEnabled,
-               !isRunning, !isStarting,
-               let failure = captureStartFailureMessage,
-               failure == MistralCopy.configurationRequired || failure == MistralCopy.languageUnsupported {
-                dismissCaptureStartFailure()
-                if statusMessage == failure { statusMessage = AppText.ready }
+            guard mistralTranscriptionModel != oldValue else { return }
+            performBatchedSettingsUpdate {
+                if mistralTranscriptionModel.isEnabled {
+                    deactivateOtherProviders(keeping: .mistral)
+                }
+                persistSelectedSettings()
+                resetTranslationCache()
+                resetDubbingProgress()
+                refreshModelAvailability()
+                if oldValue.isEnabled, !mistralTranscriptionModel.isEnabled,
+                   !isRunning, !isStarting,
+                   let failure = captureStartFailureMessage,
+                   failure == MistralCopy.configurationRequired || failure == MistralCopy.languageUnsupported {
+                    dismissCaptureStartFailure()
+                    if statusMessage == failure { statusMessage = AppText.ready }
+                }
             }
         }
     }
@@ -1317,30 +1279,22 @@ final class TranslationSessionStore {
     var hasGrokAPIKey = GrokAPIKeyStore.hasAPIKey()
     var grokTranscriptionModel = GrokTranscriptionModel.off {
         didSet {
-            if grokTranscriptionModel.isEnabled {
-                isUsingHyMT = false
-                isUsingCohere = false
-                qwenTranslationModel = .off
-                sonioxTranslationModel = .off
-                mistralTranscriptionModel = .off
-                nariTranscriptionModel = .off
-                isUsingAzureMAI = false
-                openAITranscriptionModel = .off
-                openAITranslationModel = .off
-                geminiTranslationModel = .off
-                metaTranscriptionModel = .off
-                isTranscriptLintEnabled = false
-            }
-            persistSelectedSettings()
-            resetTranslationCache()
-            resetDubbingProgress()
-            refreshModelAvailability()
-            if oldValue.isEnabled, !grokTranscriptionModel.isEnabled,
-               !isRunning, !isStarting,
-               let failure = captureStartFailureMessage,
-               failure == GrokCopy.configurationRequired || failure == GrokCopy.languageUnsupported {
-                dismissCaptureStartFailure()
-                if statusMessage == failure { statusMessage = AppText.ready }
+            guard grokTranscriptionModel != oldValue else { return }
+            performBatchedSettingsUpdate {
+                if grokTranscriptionModel.isEnabled {
+                    deactivateOtherProviders(keeping: .grok)
+                }
+                persistSelectedSettings()
+                resetTranslationCache()
+                resetDubbingProgress()
+                refreshModelAvailability()
+                if oldValue.isEnabled, !grokTranscriptionModel.isEnabled,
+                   !isRunning, !isStarting,
+                   let failure = captureStartFailureMessage,
+                   failure == GrokCopy.configurationRequired || failure == GrokCopy.languageUnsupported {
+                    dismissCaptureStartFailure()
+                    if statusMessage == failure { statusMessage = AppText.ready }
+                }
             }
         }
     }
@@ -1403,23 +1357,17 @@ final class TranslationSessionStore {
     }
     var isUsingAzureMAI = false {
         didSet {
-            if isUsingAzureMAI {
-                isUsingHyMT = false
-                isUsingCohere = false
-                qwenTranslationModel = .off
-                sonioxTranslationModel = .off
-                mistralTranscriptionModel = .off
-                grokTranscriptionModel = .off
-                nariTranscriptionModel = .off
-                selectedModel = .appleSystem
-                openAITranscriptionModel = .off
-                openAITranslationModel = .off
-                geminiTranslationModel = .off
-                metaTranscriptionModel = .off
-                isTranscriptLintEnabled = false
+            guard isUsingAzureMAI != oldValue else { return }
+            performBatchedSettingsUpdate {
+                if isUsingAzureMAI {
+                    deactivateOtherProviders(keeping: .azureMAI)
+                    if selectedModel != .appleSystem {
+                        selectedModel = .appleSystem
+                    }
+                }
+                persistSelectedSettings()
+                refreshModelAvailability()
             }
-            persistSelectedSettings()
-            refreshModelAvailability()
         }
     }
     var isFinishingAzureMAI = false
@@ -1434,7 +1382,10 @@ final class TranslationSessionStore {
     var requestedSettingsCategoryID: String?
     var requestedAPIKeyProvider: CredentialProvider?
     private(set) var preferredOpenAIOutputMode = LiveOutputMode.translation {
-        didSet { persistSelectedSettings() }
+        didSet {
+            guard preferredOpenAIOutputMode != oldValue else { return }
+            persistSelectedSettings()
+        }
     }
 
     var openAIOutputMode: LiveOutputMode {
@@ -1447,12 +1398,14 @@ final class TranslationSessionStore {
                 preferredOpenAITranscriptionModel = .gptLiveTranscribe
                 return
             }
+            guard preferredOpenAITranscriptionModel != oldValue else { return }
             persistSelectedSettings()
         }
     }
 
     var openAIRealtimeOptions = OpenAIRealtimeSessionOptions() {
         didSet {
+            guard openAIRealtimeOptions != oldValue else { return }
             persistSelectedSettings()
         }
     }
@@ -1464,9 +1417,13 @@ final class TranslationSessionStore {
     @ObservationIgnored private var openAIReconnectAttempt = 0
     @ObservationIgnored private var lastOpenAIBackpressureToastCount = 0
 
-    func addOpenAIKeyword(_ raw: String) {
-        let combined = openAIRealtimeOptions.keywords + OpenAIKeywordSanitizer.sanitize(raw)
-        openAIRealtimeOptions.keywords = OpenAIKeywordSanitizer.sanitize(combined)
+    @discardableResult
+    func addOpenAIKeyword(_ raw: String) -> OpenAIKeywordSanitizeOutcome {
+        let merged = OpenAIKeywordSanitizer.merge(raw: raw, existing: openAIRealtimeOptions.keywords)
+        if merged.keywords != openAIRealtimeOptions.keywords {
+            openAIRealtimeOptions.keywords = merged.keywords
+        }
+        return merged.outcome
     }
 
     func removeOpenAIKeyword(_ keyword: String) {
@@ -1479,79 +1436,59 @@ final class TranslationSessionStore {
 
     var openAITranscriptionModel = OpenAIRealtimeTranscriptionModel.off {
         didSet {
-            if openAITranscriptionModel.isSelectable {
-                preferredOpenAITranscriptionModel = openAITranscriptionModel
+            guard openAITranscriptionModel != oldValue else { return }
+            performBatchedSettingsUpdate {
+                if openAITranscriptionModel.isSelectable {
+                    preferredOpenAITranscriptionModel = openAITranscriptionModel
+                }
+                if openAITranscriptionModel.isEnabled {
+                    deactivateOtherProviders(keeping: .openAITranscription)
+                }
+                persistSelectedSettings()
+                resetTranslationCache()
+                refreshModelAvailability()
             }
-            if openAITranscriptionModel.isEnabled {
-                isUsingHyMT = false
-                isUsingCohere = false
-                qwenTranslationModel = .off
-                sonioxTranslationModel = .off
-                mistralTranscriptionModel = .off
-                grokTranscriptionModel = .off
-                nariTranscriptionModel = .off
-                isUsingAzureMAI = false
-                isTranscriptLintEnabled = false
-                geminiTranslationModel = .off
-                metaTranscriptionModel = .off
-            }
-            persistSelectedSettings()
-            resetTranslationCache()
-            refreshModelAvailability()
         }
     }
     var openAITranslationModel = OpenAIRealtimeTranslationModel.off {
         didSet {
-            if openAITranslationModel.isEnabled {
-                isUsingHyMT = false
-                isUsingCohere = false
-                qwenTranslationModel = .off
-                sonioxTranslationModel = .off
-                mistralTranscriptionModel = .off
-                grokTranscriptionModel = .off
-                nariTranscriptionModel = .off
-                isUsingAzureMAI = false
-                guard openAITranslationModel.isSupportedLiveTranslationModel else {
-                    openAITranslationModel = .gptRealtimeTranslate
-                    return
-                }
-                isTranscriptLintEnabled = false
-                geminiTranslationModel = .off
-                metaTranscriptionModel = .off
+            if openAITranslationModel.isEnabled, !openAITranslationModel.isSupportedLiveTranslationModel {
+                openAITranslationModel = .gptRealtimeTranslate
+                return
             }
-            persistSelectedSettings()
-            resetTranslationCache()
-            resetDubbingProgress()
-            refreshModelAvailability()
+            guard openAITranslationModel != oldValue else { return }
+            performBatchedSettingsUpdate {
+                if openAITranslationModel.isEnabled {
+                    deactivateOtherProviders(keeping: .openAITranslation)
+                }
+                persistSelectedSettings()
+                resetTranslationCache()
+                resetDubbingProgress()
+                refreshModelAvailability()
+            }
         }
     }
     var geminiTranslationModel = GeminiTranslationModel.off {
         didSet {
-            if geminiTranslationModel.isEnabled {
-                isUsingHyMT = false
-                isUsingCohere = false
-                qwenTranslationModel = .off
-                sonioxTranslationModel = .off
-                mistralTranscriptionModel = .off
-                grokTranscriptionModel = .off
-                nariTranscriptionModel = .off
-                isUsingAzureMAI = false
-                isTranscriptLintEnabled = false
-                selectedModel = .appleSystem
-                openAITranscriptionModel = .off
-                openAITranslationModel = .off
-                metaTranscriptionModel = .off
-                preferredGeminiModel = geminiTranslationModel
-                if geminiTranslationModel.isTranscription {
-                    prepareTranscribeOnlyPresentation()
-                } else {
-                    restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+            guard geminiTranslationModel != oldValue else { return }
+            performBatchedSettingsUpdate {
+                if geminiTranslationModel.isEnabled {
+                    deactivateOtherProviders(keeping: .gemini)
+                    if selectedModel != .appleSystem {
+                        selectedModel = .appleSystem
+                    }
+                    preferredGeminiModel = geminiTranslationModel
+                    if geminiTranslationModel.isTranscription {
+                        prepareTranscribeOnlyPresentation()
+                    } else {
+                        restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+                    }
                 }
+                persistSelectedSettings()
+                resetTranslationCache()
+                resetDubbingProgress()
+                refreshModelAvailability()
             }
-            persistSelectedSettings()
-            resetTranslationCache()
-            resetDubbingProgress()
-            refreshModelAvailability()
         }
     }
     private(set) var preferredGeminiModel = GeminiTranslationModel.gemini4LiveTranslate
@@ -1563,26 +1500,20 @@ final class TranslationSessionStore {
     }
     var metaTranscriptionModel = MetaTranscriptionModel.off {
         didSet {
-            if metaTranscriptionModel.isEnabled {
-                isUsingHyMT = false
-                isUsingCohere = false
-                qwenTranslationModel = .off
-                sonioxTranslationModel = .off
-                mistralTranscriptionModel = .off
-                grokTranscriptionModel = .off
-                nariTranscriptionModel = .off
-                isUsingAzureMAI = false
-                isTranscriptLintEnabled = false
-                selectedModel = .appleSystem
-                openAITranscriptionModel = .off
-                openAITranslationModel = .off
-                geminiTranslationModel = .off
-                restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+            guard metaTranscriptionModel != oldValue else { return }
+            performBatchedSettingsUpdate {
+                if metaTranscriptionModel.isEnabled {
+                    deactivateOtherProviders(keeping: .meta)
+                    if selectedModel != .appleSystem {
+                        selectedModel = .appleSystem
+                    }
+                    restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+                }
+                persistSelectedSettings()
+                resetTranslationCache()
+                resetDubbingProgress()
+                refreshModelAvailability()
             }
-            persistSelectedSettings()
-            resetTranslationCache()
-            resetDubbingProgress()
-            refreshModelAvailability()
         }
     }
     var isMetaSpeakerLabelsEnabled = true {
@@ -1696,7 +1627,10 @@ final class TranslationSessionStore {
     var isUsingJevSelection: Bool { isJevSelectionEnabled && isJevSelectionAvailable }
 
     var isTranscriptLintEnabled = false {
-        didSet { persistSelectedSettings() }
+        didSet {
+            guard isTranscriptLintEnabled != oldValue else { return }
+            persistSelectedSettings()
+        }
     }
     var isTranscriptPersistenceEnabled = false {
         didSet {
@@ -3627,23 +3561,84 @@ final class TranslationSessionStore {
         requestedSettingsCategoryID = "permissions"
     }
 
+    @ObservationIgnored private var settingsBatchDepth = 0
+    @ObservationIgnored private var batchNeedsPersistSettings = false
+    @ObservationIgnored private var batchNeedsResetTranslationCache = false
+    @ObservationIgnored private var batchNeedsResetDubbingProgress = false
+    @ObservationIgnored private var batchNeedsRefreshModelAvailability = false
+#if DEBUG
+    @ObservationIgnored var settingsPersistCountForTesting = 0
+    @ObservationIgnored var modelAvailabilityRefreshCountForTesting = 0
+#endif
+
+    private enum ProviderSlot {
+        case hyMT
+        case cohere
+        case qwen
+        case soniox
+        case mistral
+        case grok
+        case nari
+        case azureMAI
+        case openAITranscription
+        case openAITranslation
+        case gemini
+        case meta
+    }
+
+    private func performBatchedSettingsUpdate(_ body: () -> Void) {
+        settingsBatchDepth += 1
+        defer {
+            settingsBatchDepth -= 1
+            if settingsBatchDepth == 0 {
+                flushBatchedSettingsUpdate()
+            }
+        }
+        body()
+    }
+
+    private func flushBatchedSettingsUpdate() {
+        let shouldPersist = batchNeedsPersistSettings
+        let shouldResetCache = batchNeedsResetTranslationCache
+        let shouldResetDubbing = batchNeedsResetDubbingProgress
+        let shouldRefreshAvailability = batchNeedsRefreshModelAvailability
+        batchNeedsPersistSettings = false
+        batchNeedsResetTranslationCache = false
+        batchNeedsResetDubbingProgress = false
+        batchNeedsRefreshModelAvailability = false
+
+        if shouldPersist { persistSelectedSettings() }
+        if shouldResetCache { resetTranslationCache() }
+        if shouldResetDubbing { resetDubbingProgress() }
+        if shouldRefreshAvailability { refreshModelAvailability() }
+    }
+
+    private func deactivateOtherProviders(keeping active: ProviderSlot?) {
+        performBatchedSettingsUpdate {
+            if active != .hyMT, isUsingHyMT { isUsingHyMT = false }
+            if active != .cohere, isUsingCohere { isUsingCohere = false }
+            if active != .qwen, qwenTranslationModel != .off { qwenTranslationModel = .off }
+            if active != .soniox, sonioxTranslationModel != .off { sonioxTranslationModel = .off }
+            if active != .mistral, mistralTranscriptionModel != .off { mistralTranscriptionModel = .off }
+            if active != .grok, grokTranscriptionModel != .off { grokTranscriptionModel = .off }
+            if active != .nari, nariTranscriptionModel != .off { nariTranscriptionModel = .off }
+            if active != .azureMAI, isUsingAzureMAI { isUsingAzureMAI = false }
+            if active != .openAITranscription, openAITranscriptionModel != .off { openAITranscriptionModel = .off }
+            if active != .openAITranslation, openAITranslationModel != .off { openAITranslationModel = .off }
+            if active != .gemini, geminiTranslationModel != .off { geminiTranslationModel = .off }
+            if active != .meta, metaTranscriptionModel != .off { metaTranscriptionModel = .off }
+            if active != nil, isTranscriptLintEnabled { isTranscriptLintEnabled = false }
+        }
+    }
+
     func useAppleDefaultMode() {
-        isUsingHyMT = false
-        isUsingCohere = false
-        qwenTranslationModel = .off
-        sonioxTranslationModel = .off
-        mistralTranscriptionModel = .off
-        grokTranscriptionModel = .off
-        nariTranscriptionModel = .off
-        isUsingAzureMAI = false
-        clearTranscribeOnlyNotice(resetActivation: true)
-        selectedModel = .appleSystem
-        openAITranscriptionModel = .off
-        openAITranslationModel = .off
-        geminiTranslationModel = .off
-        metaTranscriptionModel = .off
-        applyAppleVoiceOutputDefault()
-        restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+        performBatchedSettingsUpdate {
+            deactivateOtherProviders(keeping: nil)
+            clearTranscribeOnlyNotice(resetActivation: true)
+            if selectedModel != .appleSystem { selectedModel = .appleSystem }
+            applyAppleVoiceOutputDefault()
+            restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+        }
     }
 
     // 제공자는 OpenAI로 유지하고 출력 목적에 맞는 기존 음성 모델을 선택한다.
@@ -3651,15 +3646,17 @@ final class TranslationSessionStore {
         guard !isRunning, !isStarting else { return }
         let mode = mode ?? openAIOutputMode
         let wasUsingOpenAI = isUsingOpenAIRealtime
-        if preferredOpenAIOutputMode != mode {
-            preferredOpenAIOutputMode = mode
-        }
-        guard !wasUsingOpenAI || liveOutputMode != mode else { return }
-        switch mode {
-        case .translation:
-            useGPTRealtimeMode(model: .gptRealtimeTranslate, preservePreferences: wasUsingOpenAI)
-        case .transcription:
-            useGPTTranscriptionMode()
+        performBatchedSettingsUpdate {
+            if preferredOpenAIOutputMode != mode {
+                preferredOpenAIOutputMode = mode
+            }
+            guard !wasUsingOpenAI || liveOutputMode != mode else { return }
+            switch mode {
+            case .translation:
+                useGPTRealtimeMode(model: .gptRealtimeTranslate, preservePreferences: wasUsingOpenAI)
+            case .transcription:
+                useGPTTranscriptionMode()
+            }
         }
     }
 
@@ -3668,51 +3665,49 @@ final class TranslationSessionStore {
     }
 
     func useGPTRealtimeMode(model: OpenAIRealtimeTranslationModel, preservePreferences: Bool = false) {
-        preferredOpenAIOutputMode = .translation
-        let selectedOpenAIModel = model.isSupportedLiveTranslationModel ? model : .gptRealtimeTranslate
-        clearTranscribeOnlyNotice(resetActivation: true)
-        selectedModel = .appleSystem
-        geminiTranslationModel = .off
-        metaTranscriptionModel = .off
-        openAITranscriptionModel = .off
-        isTranscriptLintEnabled = false
-        if openAITranslationModel != selectedOpenAIModel {
-            openAITranslationModel = selectedOpenAIModel
+        performBatchedSettingsUpdate {
+            preferredOpenAIOutputMode = .translation
+            let selectedOpenAIModel = model.isSupportedLiveTranslationModel ? model : .gptRealtimeTranslate
+            clearTranscribeOnlyNotice(resetActivation: true)
+            if selectedModel != .appleSystem { selectedModel = .appleSystem }
+            deactivateOtherProviders(keeping: .openAITranslation)
+            if openAITranslationModel != selectedOpenAIModel {
+                openAITranslationModel = selectedOpenAIModel
+            }
+            if preservePreferences {
+                applyRestoredVoiceOutputPreference()
+            } else {
+                applyProviderVoiceOutputDefault()
+            }
+            restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+            if !preservePreferences { usePreferredLanguageForOpenAIOutput() }
         }
-        if preservePreferences {
-            applyRestoredVoiceOutputPreference()
-        } else {
-            applyProviderVoiceOutputDefault()
-        }
-        restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
-        if !preservePreferences { usePreferredLanguageForOpenAIOutput() }
     }
 
     func useGPTTranscriptionMode(model: OpenAIRealtimeTranscriptionModel? = nil) {
-        preferredOpenAIOutputMode = .transcription
-        let resolvedModel: OpenAIRealtimeTranscriptionModel
-        if let model, model.isSelectable {
-            resolvedModel = model
-        } else {
-            resolvedModel = preferredOpenAITranscriptionModel.isSelectable
-                ? preferredOpenAITranscriptionModel
-                : .gptLiveTranscribe
+        performBatchedSettingsUpdate {
+            preferredOpenAIOutputMode = .transcription
+            let resolvedModel: OpenAIRealtimeTranscriptionModel
+            if let model, model.isSelectable {
+                resolvedModel = model
+            } else {
+                resolvedModel = preferredOpenAITranscriptionModel.isSelectable
+                    ? preferredOpenAITranscriptionModel
+                    : .gptLiveTranscribe
+            }
+            preferredOpenAITranscriptionModel = resolvedModel
+            if floatingCaptionDisplayModeBeforeTranscribeOnly == nil {
+                floatingCaptionDisplayModeBeforeTranscribeOnly = floatingCaptionDisplayMode
+            }
+            if selectedModel != .appleSpeechOnly { selectedModel = .appleSpeechOnly }
+            deactivateOtherProviders(keeping: .openAITranscription)
+            if openAITranscriptionModel != resolvedModel {
+                openAITranscriptionModel = resolvedModel
+            }
+            floatingCaptionDisplayMode = .original
+            isDubbingEnabled = false
+            clearTranscribeOnlyNotice(resetActivation: true)
         }
-        preferredOpenAITranscriptionModel = resolvedModel
-        if floatingCaptionDisplayModeBeforeTranscribeOnly == nil {
-            floatingCaptionDisplayModeBeforeTranscribeOnly = floatingCaptionDisplayMode
-        }
-        selectedModel = .appleSpeechOnly
-        geminiTranslationModel = .off
-        metaTranscriptionModel = .off
-        openAITranslationModel = .off
-        if openAITranscriptionModel != resolvedModel {
-            openAITranscriptionModel = resolvedModel
-        }
-        isTranscriptLintEnabled = false
-        floatingCaptionDisplayMode = .original
-        isDubbingEnabled = false
-        clearTranscribeOnlyNotice(resetActivation: true)
     }
 
     func useGeminiTranslationMode() {
@@ -3726,42 +3721,46 @@ final class TranslationSessionStore {
     func useGeminiMode(_ model: GeminiTranslationModel) {
         guard !isRunning, !isStarting else { return }
         guard model.isEnabled else { return }
-        clearTranscribeOnlyNotice(resetActivation: true)
-        selectedModel = .appleSystem
-        openAITranscriptionModel = .off
-        openAITranslationModel = .off
-        metaTranscriptionModel = .off
-        if model.isTranscription {
-            prepareTranscribeOnlyPresentation()
-        }
-        if geminiTranslationModel != model {
-            geminiTranslationModel = model
-        } else if model.isTranslation {
-            restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
-        }
-        if model.isTranslation {
-            applyProviderVoiceOutputDefault()
-        } else {
-            applyVoiceOutputDefault(false)
+        performBatchedSettingsUpdate {
+            clearTranscribeOnlyNotice(resetActivation: true)
+            if selectedModel != .appleSystem { selectedModel = .appleSystem }
+            deactivateOtherProviders(keeping: .gemini)
+            if model.isTranscription {
+                prepareTranscribeOnlyPresentation()
+            }
+            if geminiTranslationModel != model {
+                geminiTranslationModel = model
+            } else if model.isTranslation {
+                restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+            }
+            if model.isTranslation {
+                applyProviderVoiceOutputDefault()
+            } else {
+                applyVoiceOutputDefault(false)
+            }
         }
     }
 
     func useAzureMAIMode() {
         guard !isRunning, !isStarting else { return }
-        clearTranscribeOnlyNotice(resetActivation: true)
-        isUsingAzureMAI = true
-        applyAppleVoiceOutputDefault()
-        restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+        performBatchedSettingsUpdate {
+            clearTranscribeOnlyNotice(resetActivation: true)
+            isUsingAzureMAI = true
+            applyAppleVoiceOutputDefault()
+            restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+        }
     }
 
     func useNariSTTMode() {
         guard !isRunning, !isStarting else { return }
-        selectedModel = .appleSpeechOnly
-        if !isUsingNariSTT {
-            nariTranscriptionModel = .qwen3ASRFast
+        performBatchedSettingsUpdate {
+            if selectedModel != .appleSpeechOnly { selectedModel = .appleSpeechOnly }
+            if !isUsingNariSTT {
+                nariTranscriptionModel = .qwen3ASRFast
+            }
+            prepareTranscribeOnlyPresentation()
+            clearTranscribeOnlyNotice(resetActivation: true)
         }
-        prepareTranscribeOnlyPresentation()
-        clearTranscribeOnlyNotice(resetActivation: true)
     }
 
     func saveNariAPIKey(_ key: String) throws {
@@ -3778,11 +3777,13 @@ final class TranslationSessionStore {
 
     func useQwenTranslationMode() {
         guard !isRunning, !isStarting else { return }
-        if !qwenTranslationModel.isEnabled {
-            qwenTranslationModel = preferredQwenModel
+        performBatchedSettingsUpdate {
+            if !qwenTranslationModel.isEnabled {
+                qwenTranslationModel = preferredQwenModel
+            }
+            clearTranscribeOnlyNotice(resetActivation: true)
+            applyVoiceOutputDefault(qwenVoiceOutputEnabled)
         }
-        clearTranscribeOnlyNotice(resetActivation: true)
-        applyVoiceOutputDefault(qwenVoiceOutputEnabled)
     }
 
     func saveQwenAPIKey(_ key: String) throws {
@@ -3799,13 +3800,15 @@ final class TranslationSessionStore {
 
     func useSonioxMode() {
         guard !isRunning, !isStarting else { return }
-        if !sonioxTranslationModel.isEnabled {
-            sonioxTranslationModel = .sttRTV6
-        }
-        clearTranscribeOnlyNotice(resetActivation: true)
-        if !isTranscribeOnlyMode {
-            restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
-            applyAppleVoiceOutputDefault()
+        performBatchedSettingsUpdate {
+            if !sonioxTranslationModel.isEnabled {
+                sonioxTranslationModel = .sttRTV6
+            }
+            clearTranscribeOnlyNotice(resetActivation: true)
+            if !isTranscribeOnlyMode {
+                restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
+                applyAppleVoiceOutputDefault()
+            }
         }
     }
 
@@ -3823,12 +3826,14 @@ final class TranslationSessionStore {
 
     func useMistralMode() {
         guard !isRunning, !isStarting else { return }
-        selectedModel = .appleSpeechOnly
-        if !isUsingMistralSTT {
-            mistralTranscriptionModel = .voxtralMiniRealtime31
+        performBatchedSettingsUpdate {
+            if selectedModel != .appleSpeechOnly { selectedModel = .appleSpeechOnly }
+            if !isUsingMistralSTT {
+                mistralTranscriptionModel = .voxtralMiniRealtime31
+            }
+            prepareTranscribeOnlyPresentation()
+            clearTranscribeOnlyNotice(resetActivation: true)
         }
-        prepareTranscribeOnlyPresentation()
-        clearTranscribeOnlyNotice(resetActivation: true)
     }
 
     func saveMistralAPIKey(_ key: String) throws {
@@ -3845,12 +3850,14 @@ final class TranslationSessionStore {
 
     func useGrokSTTMode() {
         guard !isRunning, !isStarting else { return }
-        selectedModel = .appleSpeechOnly
-        if !isUsingGrokSTT {
-            grokTranscriptionModel = .voiceTranscribe2
+        performBatchedSettingsUpdate {
+            if selectedModel != .appleSpeechOnly { selectedModel = .appleSpeechOnly }
+            if !isUsingGrokSTT {
+                grokTranscriptionModel = .voiceTranscribe2
+            }
+            prepareTranscribeOnlyPresentation()
+            clearTranscribeOnlyNotice(resetActivation: true)
         }
-        prepareTranscribeOnlyPresentation()
-        clearTranscribeOnlyNotice(resetActivation: true)
     }
 
     func saveGrokAPIKey(_ key: String) throws {
@@ -3904,16 +3911,16 @@ final class TranslationSessionStore {
 
     func useMetaScribeMode() {
         guard !isRunning, !isStarting else { return }
-        clearTranscribeOnlyNotice(resetActivation: true)
-        selectedModel = .appleSystem
-        openAITranscriptionModel = .off
-        openAITranslationModel = .off
-        geminiTranslationModel = .off
-        if metaTranscriptionModel != .museVoiceTranscribe {
-            metaTranscriptionModel = .museVoiceTranscribe
+        performBatchedSettingsUpdate {
+            clearTranscribeOnlyNotice(resetActivation: true)
+            if selectedModel != .appleSystem { selectedModel = .appleSystem }
+            deactivateOtherProviders(keeping: .meta)
+            if metaTranscriptionModel != .museVoiceTranscribe {
+                metaTranscriptionModel = .museVoiceTranscribe
+            }
+            applyAppleVoiceOutputDefault()
+            restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
         }
-        applyAppleVoiceOutputDefault()
-        restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
     }
 
     func useLiveOutputMode(_ mode: LiveOutputMode) {
@@ -3931,46 +3938,50 @@ final class TranslationSessionStore {
     }
 
     func useTranslationMode() {
-        clearTranscribeOnlyNotice(resetActivation: true)
-        if isTranscribeOnlyMode {
-            selectedModel = .appleSystem
-        }
-        if (isUsingNariSTT || isUsingGrokSTT || isUsingMistralSTT || (isUsingSoniox && !isSonioxSourceAutoDetectionEnabled) || (isUsingCohere && !isCohereSourceAutoDetectionEnabled)), sourceLanguage == targetLanguage {
-            updateLanguagePair(source: sourceLanguage, target: fallbackTargetLanguage(excluding: sourceLanguage, preferred: .korean))
-        }
-        if openAITranscriptionModel.isEnabled || openAITranslationModel.isEnabled {
-            openAITranscriptionModel = .off
-            if !openAITranslationModel.isEnabled {
-                openAITranslationModel = .gptRealtimeTranslate
+        performBatchedSettingsUpdate {
+            clearTranscribeOnlyNotice(resetActivation: true)
+            if isTranscribeOnlyMode, selectedModel != .appleSystem {
+                selectedModel = .appleSystem
             }
-            applyProviderVoiceOutputDefault()
+            if (isUsingNariSTT || isUsingGrokSTT || isUsingMistralSTT || (isUsingSoniox && !isSonioxSourceAutoDetectionEnabled) || (isUsingCohere && !isCohereSourceAutoDetectionEnabled)), sourceLanguage == targetLanguage {
+                updateLanguagePair(source: sourceLanguage, target: fallbackTargetLanguage(excluding: sourceLanguage, preferred: .korean))
+            }
+            if openAITranscriptionModel.isEnabled || openAITranslationModel.isEnabled {
+                if openAITranscriptionModel != .off { openAITranscriptionModel = .off }
+                if !openAITranslationModel.isEnabled {
+                    openAITranslationModel = .gptRealtimeTranslate
+                }
+                applyProviderVoiceOutputDefault()
+            }
+            restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
         }
-        restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
     }
 
     func useTranscribeOnlyMode() {
-        isUsingHyMT = false
-        qwenTranslationModel = .off
-        isUsingAzureMAI = false
-        if floatingCaptionDisplayModeBeforeTranscribeOnly == nil {
-            floatingCaptionDisplayModeBeforeTranscribeOnly = floatingCaptionDisplayMode
+        performBatchedSettingsUpdate {
+            if isUsingHyMT { isUsingHyMT = false }
+            if qwenTranslationModel != .off { qwenTranslationModel = .off }
+            if isUsingAzureMAI { isUsingAzureMAI = false }
+            if floatingCaptionDisplayModeBeforeTranscribeOnly == nil {
+                floatingCaptionDisplayModeBeforeTranscribeOnly = floatingCaptionDisplayMode
+            }
+            floatingCaptionDisplayMode = .original
+            if openAITranslationModel.isEnabled {
+                openAITranslationModel = .off
+            }
+            if openAITranscriptionModel.isEnabled {
+                openAITranscriptionModel = .off
+            }
+            if geminiTranslationModel.isEnabled {
+                geminiTranslationModel = .off
+            }
+            if metaTranscriptionModel.isEnabled {
+                metaTranscriptionModel = .off
+            }
+            isDubbingEnabled = false
+            if selectedModel != .appleSpeechOnly { selectedModel = .appleSpeechOnly }
+            clearTranscribeOnlyNotice(resetActivation: true)
         }
-        floatingCaptionDisplayMode = .original
-        if openAITranslationModel.isEnabled {
-            openAITranslationModel = .off
-        }
-        if openAITranscriptionModel.isEnabled {
-            openAITranscriptionModel = .off
-        }
-        if geminiTranslationModel.isEnabled {
-            geminiTranslationModel = .off
-        }
-        if metaTranscriptionModel.isEnabled {
-            metaTranscriptionModel = .off
-        }
-        isDubbingEnabled = false
-        selectedModel = .appleSpeechOnly
-        clearTranscribeOnlyNotice(resetActivation: true)
     }
 
     private func syncLiveOutputModeWithLanguagePair() {
@@ -6289,6 +6300,13 @@ final class TranslationSessionStore {
 
     func refreshModelAvailability() {
         guard !isRestoringSelectedSettings else { return }
+        if settingsBatchDepth > 0 {
+            batchNeedsRefreshModelAvailability = true
+            return
+        }
+#if DEBUG
+        modelAvailabilityRefreshCountForTesting += 1
+#endif
         if let request = modelAssetDownloadRequest,
            request.configuration != currentStartConfiguration() {
             cancelModelAssetDownload()
@@ -6629,6 +6647,13 @@ final class TranslationSessionStore {
 
     private func persistSelectedSettings() {
         guard !isRestoringSelectedSettings else { return }
+        if settingsBatchDepth > 0 {
+            batchNeedsPersistSettings = true
+            return
+        }
+#if DEBUG
+        settingsPersistCountForTesting += 1
+#endif
 
         if let request = modelAssetDownloadRequest,
            request.configuration != currentStartConfiguration() {
@@ -9024,6 +9049,10 @@ final class TranslationSessionStore {
     }
 
     private func resetTranslationCache() {
+        if settingsBatchDepth > 0 {
+            batchNeedsResetTranslationCache = true
+            return
+        }
         translationSegmentCache.removeAll()
     }
 
@@ -11249,6 +11278,10 @@ final class TranslationSessionStore {
     }
 
     private func resetDubbingProgress() {
+        if settingsBatchDepth > 0 {
+            batchNeedsResetDubbingProgress = true
+            return
+        }
         dubbingSpeechProgress.reset()
         appleDubbingProgressByLineID.removeAll()
         appleDubbingLineOrder.removeAll()

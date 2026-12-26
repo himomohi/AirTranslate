@@ -4,6 +4,16 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.30.2 - 2026-12-26
+
+### Changed
+
+- **OpenAI Studio non-color billing indicators & keyword feedback (`OpenAISettingsView`, `OpenAIRealtimeOptions`):** Header rate pills now combine a leading `checkmark.circle.fill` glyph, semibold monospaced weight, thicker `1.5pt` accent stroke, and VoiceOver tier label/state/`isSelected` traits so active pricing is never conveyed by color alone. `OpenAIKeywordSanitizer.merge(raw:existing:)` reports rejected `<`/`>` entries, truncated 64-character terms, skipped duplicates, and 50-keyword cap drops in an inline alert banner with VoiceOver announcements while keeping fully rejected input editable. Expanded `headerCard` to full detail-column width.
+- **Pointer-free floating caption repositioning (`FloatingCaptionWindowController`, `FloatingCaptionSettingsView`, `CaptionMenuControls`):** Added 5 screen position presets (`Top`, `Center`, `Bottom`, `Bottom left`, `Bottom right`), 4-way `40pt` nudge controls, and `Reset position` in **Settings > Floating Captions > Placement** and the menu bar with `⌘⌥` + Arrow shortcuts and `⌘⌥0` reset, clamped within `visibleFrame` (`16pt` inset) and persisted across launches.
+- **Readiness checklist non-color status (`WorkspaceReadinessSurface`, `WorkspaceReadinessCard`):** Replaced color-only 6pt status dots with distinct SF Symbol badges (`checkmark.circle.fill`, `exclamationmark.triangle.fill`, `xmark.circle.fill`), switched missing-key engine tiles to `key.slash.fill`, rendered compact visible status text inside every readiness tile with VoiceOver state values, and replaced the 5pt warning dot on `WorkflowPresetTile` with `exclamationmark.triangle.fill`.
+- **Provider-switch batching & no-op guards (`TranslationSessionStore`):** Added re-entrant `performBatchedSettingsUpdate`, centralized `deactivateOtherProviders(keeping:)`, and `oldValue` equality guards across provider and mode properties so each provider switch triggers at most 1 settings persist and 1 model-availability refresh (0 when re-selecting the active provider).
+- **Vectorized Cohere mel spectrogram extraction (`CohereMelSpectrogram`):** Added single-allocation `computeFlat(audio:)` using `vDSP_vsma` pre-emphasis (hardware FMA), hoisted STFT pointer scopes with `vDSP_zvmags` + strided `vDSP_vsmul`, `vDSP_vsadd` + non-aliasing `vvlogf`, vectorized per-row CMVN (`vDSP_meanv`, `vDSP_vsadd`, `vDSP_svesq`, `vDSP_vsdiv`, `vDSP_vclr`), and direct `encoderInput(flat:)` copy without intermediate `[[Float]]` allocation. Local Debug benchmarks on Apple Silicon: `12s` window `138.153 ms → 2.319 ms` (`59.57×`), `35s` window `386.873 ms → 5.654 ms` (`68.42×`).
+
 ## 1.30.1 - 2026-12-26
 
 ### Changed

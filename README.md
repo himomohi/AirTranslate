@@ -29,12 +29,12 @@ AirTranslate captures audio playing on your Mac, transcribes it live, translates
 
 ## Download
 
-Latest release **v1.30.1** · [Watch the 64-second walkthrough with English and Korean captions](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+Latest release **v1.30.2** · [Watch the 64-second walkthrough with English and Korean captions](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [Download AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [Download AirTranslate-1.30.1.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.30.1/AirTranslate-1.30.1.zip)
+- [Download AirTranslate-1.30.2.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.30.2/AirTranslate-1.30.2.zip)
 - [Download AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.30.1 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.30.1)
+- [AirTranslate 1.30.2 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.30.2)
 - [View release history](Release/VERSION-HISTORY.md)
 
 The open-source DMG and ZIP are ad-hoc signed and not Apple-notarized. If macOS blocks the first launch, follow the [installation guide](docs/GETTING-STARTED.md). Check the DMG hash with:
@@ -79,7 +79,7 @@ AirTranslate keeps the source transcript and translated text in one workspace, w
 | --- | --- |
 | Version & update pill | Open via **AirTranslate > Check for Updates…** or bottom-left pill to check, download, or restart when ready. |
 | Apple caption mode `∿ / ✨ / ⚡` | Choose the waveform for **Realtime**, the default. Fast Captions uses shorter speech context. Quality first is available on macOS 26.4 and later. Changes during capture apply to the next session. |
-| 3-icon status capsule | Live permission, active engine, and floating caption status (click to configure or toggle) |
+| Readiness status capsule | Live permission, active engine (`key.slash.fill` when missing), and floating caption status with non-color glyphs and text labels (click to configure or toggle) |
 | Preset dock (`Apple · Cohere · Gemini 4 · Transcribe`) | Single-row one-click workflow switch |
 | Bottom console (`▶`, `🔊 / 🎤`, `💬 / 〰`) | Start/stop (`⌘↩`), audio source (`Mac Audio / Microphone`), and output (`Translation / Transcribe Only`) |
 | Engine Hub (`⊞ · ✓ · 🖥 · ☁️`) | **Ready** checks installed models, language support and provider settings. Use the status icon for details or `🔑` to configure a key. Pricing is shown per minute. |
@@ -111,7 +111,7 @@ API-backed engines become available after you configure their keys in **Settings
 - Adaptive floating captions with three backdrops (`Frosted Glass`, `Cinema Dark`, and `Transparent`), a hover mini-HUD, five text styles, font and color options, width, line spacing, ordering, previews, persistence, and reset in Settings.
 - Transcript file saving is off by default; enable **Save Transcript Files** when you want plain `.txt` files in Application Support.
 - Four app languages: English, Korean, Japanese, and Simplified Chinese.
-- Minimalist icon-first Focus Stage with a compact 3-icon readiness status capsule, permission-recovery **Relaunch**, single-row workflow presets (`Apple`, `Cohere`, `Gemini 4`, `Transcribe`), SF Symbol header/console controls, and a single-row Engine Hub with **Ready** icon filter and per-minute pricing summaries.
+- Minimalist icon-first Focus Stage with a compact readiness status capsule (distinct status glyphs + text labels, including `key.slash.fill` when a cloud API key is missing), permission-recovery **Relaunch**, single-row workflow presets (`Apple`, `Cohere`, `Gemini 4`, `Transcribe`), SF Symbol header/console controls, and a single-row Engine Hub with **Ready** icon filter and per-minute pricing summaries.
 
 ## Engines
 
@@ -142,7 +142,7 @@ New Nari selections use the GA Fast model and require Nari credits. Saved Free P
 
 ## Floating Captions
 
-Floating captions display the original and/or translated text over your content with selectable **Frosted Glass** (default), **Cinema Dark**, or **Transparent** backdrops, and keep the overlay invisible when no caption text is present. Hovering over visible captions reveals a compact mini-HUD for pause/resume, copying the latest caption, cycling display mode, `A-`/`A+` text sizing, switching backdrop, and closing. Caption controls remain in Settings, the main window, and the menu bar; ⌘⇧C shows or hides captions.
+Floating captions display the original and/or translated text over your content with selectable **Frosted Glass** (default), **Cinema Dark**, or **Transparent** backdrops, and keep the overlay invisible when no caption text is present. Hovering over visible captions reveals a compact mini-HUD for pause/resume, copying the latest caption, cycling display mode, `A-`/`A+` text sizing, switching backdrop, and closing. Caption controls remain in Settings, the main window, and the menu bar, including pointer-free positioning (5 screen presets, 4-way nudge buttons, `⌘⌥` + Arrow keys, and `⌘⌥0` reset) and ⌘⇧C to show or hide captions.
 
 Choose from five text styles (Everyday, Cinema, Lecture, High contrast, and Light scene), four font families, weight, line spacing, shadow or outline, text color, alignment, line count, and translation-first ordering. The preview uses the actual 18–72 pt text size over a light or dark sample scene. Preview sample captions without recording, and adjust their width and always-on-top behavior in Settings. Existing appearance preferences still load and preserve your chosen style and backdrop.
 

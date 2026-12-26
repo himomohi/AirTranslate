@@ -99,4 +99,65 @@ struct FloatingCaptionWindowFrameVisibilityTests {
         #expect(clamped.size == FloatingCaptionWindowController.defaultWindowSize)
         #expect(clamped.origin == mainScreen.origin)
     }
+
+    @Test
+    func positionPresetsPlaceAndClampWithinVisibleFrame() {
+        let size = FloatingCaptionWindowController.defaultWindowSize
+        let inset = FloatingCaptionWindowController.screenInset
+
+        let top = FloatingCaptionWindowController.frame(for: .topCenter, size: size, within: mainScreen)
+        #expect(top.midX == mainScreen.midX)
+        #expect(top.maxY == mainScreen.maxY - inset)
+
+        let center = FloatingCaptionWindowController.frame(for: .center, size: size, within: mainScreen)
+        #expect(center.midX == mainScreen.midX)
+        #expect(center.midY == mainScreen.midY)
+
+        let bottom = FloatingCaptionWindowController.frame(for: .bottomCenter, size: size, within: mainScreen)
+        #expect(bottom.midX == mainScreen.midX)
+        #expect(bottom.minY == mainScreen.minY + min(180, mainScreen.height * 0.18))
+
+        let bottomLeft = FloatingCaptionWindowController.frame(for: .bottomLeft, size: size, within: mainScreen)
+        #expect(bottomLeft.minX == mainScreen.minX + inset)
+        #expect(bottomLeft.minY == bottom.minY)
+
+        let bottomRight = FloatingCaptionWindowController.frame(for: .bottomRight, size: size, within: mainScreen)
+        #expect(bottomRight.maxX == mainScreen.maxX - inset)
+        #expect(bottomRight.minY == bottom.minY)
+
+        let tinyScreen = NSRect(x: 0, y: 0, width: 500, height: 220)
+        for preset in FloatingCaptionPositionPreset.allCases {
+            let clamped = FloatingCaptionWindowController.frame(for: preset, size: size, within: tinyScreen)
+            #expect(clamped.minX >= tinyScreen.minX + inset)
+            #expect(clamped.maxX <= tinyScreen.maxX - inset)
+            #expect(clamped.minY >= tinyScreen.minY + inset)
+            #expect(clamped.maxY <= tinyScreen.maxY - inset)
+        }
+    }
+
+    @Test
+    func nudgedFrameMovesInAppKitCoordinatesAndClampsAtEdges() {
+        let start = NSRect(x: 600, y: 400, width: 720, height: 170)
+        let step: CGFloat = 40
+
+        let up = FloatingCaptionWindowController.nudgedFrame(start, direction: .up, step: step, within: mainScreen)
+        #expect(up.origin.y == start.origin.y + step)
+        #expect(up.origin.x == start.origin.x)
+
+        let down = FloatingCaptionWindowController.nudgedFrame(start, direction: .down, step: step, within: mainScreen)
+        #expect(down.origin.y == start.origin.y - step)
+
+        let left = FloatingCaptionWindowController.nudgedFrame(start, direction: .left, step: step, within: mainScreen)
+        #expect(left.origin.x == start.origin.x - step)
+
+        let right = FloatingCaptionWindowController.nudgedFrame(start, direction: .right, step: step, within: mainScreen)
+        #expect(right.origin.x == start.origin.x + step)
+
+        let inset = FloatingCaptionWindowController.screenInset
+        let clampedRight = FloatingCaptionWindowController.nudgedFrame(start, direction: .right, step: 10_000, within: mainScreen)
+        #expect(clampedRight.maxX == mainScreen.maxX - inset)
+
+        let clampedDown = FloatingCaptionWindowController.nudgedFrame(start, direction: .down, step: 10_000, within: mainScreen)
+        #expect(clampedDown.minY == mainScreen.minY + inset)
+    }
 }

@@ -4,6 +4,25 @@ enum ReadinessChecklistStatus: Equatable, Sendable {
     case ready
     case attention
     case blocked
+
+    var statusBadgeSystemImage: String {
+        switch self {
+        case .ready: "checkmark.circle.fill"
+        case .attention: "exclamationmark.triangle.fill"
+        case .blocked: "xmark.circle.fill"
+        }
+    }
+
+    var accessibleStatusLabel: String {
+        switch self {
+        case .ready:
+            AppText.localized(english: "Ready", korean: "준비됨", japanese: "準備完了", chineseSimplified: "就绪")
+        case .attention:
+            AppText.localized(english: "Attention needed", korean: "확인 필요", japanese: "確認が必要", chineseSimplified: "需要注意")
+        case .blocked:
+            AppText.localized(english: "Action required", korean: "설정 필요", japanese: "設定が必要", chineseSimplified: "需要处理")
+        }
+    }
 }
 
 enum WorkflowPresetKind: String, CaseIterable, Identifiable, Sendable {
@@ -29,6 +48,7 @@ struct ReadinessChecklistItem: Identifiable, Equatable, Sendable {
     let id: String
     let title: String
     let detail: String
+    let compactStatusText: String
     let status: ReadinessChecklistStatus
     let systemImage: String
     let action: ReadinessSurfaceAction?
@@ -116,6 +136,7 @@ enum WorkspaceReadinessSurfaceBuilder {
                 id: "permission",
                 title: inputLabel,
                 detail: copy("Permission ready", "권한 허용됨", "権限許可済み", "权限已就绪"),
+                compactStatusText: copy("Allowed", "허용", "許可", "已允许"),
                 status: .ready,
                 systemImage: session.audioInputSource == .microphone ? "mic.fill" : "speaker.wave.2.fill",
                 action: nil
@@ -136,6 +157,7 @@ enum WorkspaceReadinessSurfaceBuilder {
                 id: "permission",
                 title: inputLabel,
                 detail: copy("System approval needed", "권한 설정 필요", "システム許可が必要", "需要系统授权"),
+                compactStatusText: copy("Needs access", "권한 필요", "要許可", "需授权"),
                 status: .blocked,
                 systemImage: "lock.shield.fill",
                 action: .setupPermissions
@@ -146,6 +168,7 @@ enum WorkspaceReadinessSurfaceBuilder {
             id: "permission",
             title: inputLabel,
             detail: copy("Prompt on first start", "시작 시 권한 요청", "初回開始時に許可", "首次启动时请求"),
+            compactStatusText: copy("Prompt", "요청 예정", "開始時", "将请求"),
             status: .attention,
             systemImage: "hand.raised.fill",
             action: .setupPermissions
@@ -161,15 +184,20 @@ enum WorkspaceReadinessSurfaceBuilder {
         let title = engine.title
 
         guard let issue = assessment.issue else {
-            let detail = engine.credentialProvider == nil
+            let isLocal = engine.credentialProvider == nil
+            let detail = isLocal
                 ? copy("On-device ready", "로컬 준비됨", "ローカル準備完了", "本地就绪")
                 : copy("API key ready", "API 키 준비됨", "APIキー準備完了", "API 密钥就绪")
+            let compact = isLocal
+                ? copy("Ready", "준비", "準備完了", "就绪")
+                : copy("Key ready", "키 준비", "キー準備", "密钥就绪")
             return ReadinessChecklistItem(
                 id: "engine",
                 title: title,
                 detail: detail,
+                compactStatusText: compact,
                 status: .ready,
-                systemImage: engine.credentialProvider == nil ? "desktopcomputer" : "key.fill",
+                systemImage: isLocal ? "desktopcomputer" : "key.fill",
                 action: nil
             )
         }
@@ -178,14 +206,18 @@ enum WorkspaceReadinessSurfaceBuilder {
         case .openAIAPIKeyMissing, .geminiAPIKeyMissing, .azureConfigurationMissing,
              .qwenConfigurationMissing, .sonioxAPIKeyMissing, .mistralAPIKeyMissing,
              .grokAPIKeyMissing, .nariAPIKeyMissing, .metaAPIKeyMissing:
+            let hasKey = engine.hasRequiredKey(in: session)
             return ReadinessChecklistItem(
                 id: "engine",
                 title: title,
-                detail: engine.hasRequiredKey(in: session)
+                detail: hasKey
                     ? session.statusMessage(for: assessment)
                     : copy("Add API key", "API 키 입력 필요", "APIキーが必要", "需填写 API 密钥"),
+                compactStatusText: hasKey
+                    ? copy("Setup", "설정 필요", "要設定", "需配置")
+                    : copy("Add key", "키 필요", "キー必要", "需密钥"),
                 status: .blocked,
-                systemImage: "key.fill",
+                systemImage: hasKey ? "gearshape.fill" : "key.slash.fill",
                 action: .openAPIKeySettings(engine.credentialProvider)
             )
         case .hyMTModelMissing, .cohereModelMissing, .nariLegacyFreeModelSelected,
@@ -195,6 +227,7 @@ enum WorkspaceReadinessSurfaceBuilder {
                 id: "engine",
                 title: title,
                 detail: session.statusMessage(for: assessment),
+                compactStatusText: copy("Setup", "설정 필요", "要設定", "需设置"),
                 status: .attention,
                 systemImage: "arrow.down.circle.fill",
                 action: .openGeneralSettings
@@ -204,6 +237,7 @@ enum WorkspaceReadinessSurfaceBuilder {
                 id: "engine",
                 title: title,
                 detail: copy("Checking language packs", "언어팩 확인 중", "言語パック確認中", "正在检查语言包"),
+                compactStatusText: copy("Checking", "확인 중", "確認中", "检查中"),
                 status: .attention,
                 systemImage: "arrow.triangle.2.circlepath",
                 action: nil
@@ -213,6 +247,7 @@ enum WorkspaceReadinessSurfaceBuilder {
                 id: "engine",
                 title: title,
                 detail: copy("Downloads on start", "시작 시 언어팩 다운로드", "開始時に言語取得", "启动时下载语言包"),
+                compactStatusText: copy("Download", "다운로드", "取得必要", "待下载"),
                 status: .attention,
                 systemImage: "arrow.down.circle",
                 action: .openGeneralSettings
@@ -222,6 +257,7 @@ enum WorkspaceReadinessSurfaceBuilder {
                 id: "engine",
                 title: title,
                 detail: copy("Check language packs", "언어팩 확인 필요", "言語パックを確認", "需检查语言包"),
+                compactStatusText: copy("Unavailable", "확인 필요", "要確認", "需检查"),
                 status: .blocked,
                 systemImage: "exclamationmark.circle.fill",
                 action: .openGeneralSettings
@@ -245,6 +281,9 @@ enum WorkspaceReadinessSurfaceBuilder {
             id: "output",
             title: title,
             detail: detail,
+            compactStatusText: isFloatingCaptionVisible
+                ? copy("On", "켜짐", "オン", "已开启")
+                : copy("Off", "꺼짐", "オフ", "已关闭"),
             status: .ready,
             systemImage: isFloatingCaptionVisible ? "captions.bubble.fill" : "captions.bubble",
             action: .toggleFloatingCaptions

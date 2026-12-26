@@ -111,6 +111,50 @@ struct CaptionCommands: Commands {
             }
             .pickerStyle(.menu)
 
+            Menu(CaptionStyleCopy.captionPositionMenu) {
+                Button(CaptionStyleCopy.moveUp) {
+                    FloatingCaptionWindowController.nudge(.up)
+                }
+                .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                .disabled(!session.isFloatingCaptionPresentationActive)
+
+                Button(CaptionStyleCopy.moveDown) {
+                    FloatingCaptionWindowController.nudge(.down)
+                }
+                .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                .disabled(!session.isFloatingCaptionPresentationActive)
+
+                Button(CaptionStyleCopy.moveLeft) {
+                    FloatingCaptionWindowController.nudge(.left)
+                }
+                .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+                .disabled(!session.isFloatingCaptionPresentationActive)
+
+                Button(CaptionStyleCopy.moveRight) {
+                    FloatingCaptionWindowController.nudge(.right)
+                }
+                .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+                .disabled(!session.isFloatingCaptionPresentationActive)
+
+                Divider()
+                ForEach(FloatingCaptionPositionPreset.allCases) { preset in
+                    Button(preset.title) {
+                        FloatingCaptionWindowController.move(to: preset)
+                    }
+                    .disabled(!session.isFloatingCaptionPresentationActive)
+                }
+
+                Divider()
+                Button(CaptionStyleCopy.resetPosition) {
+                    FloatingCaptionWindowController.resetPosition()
+                }
+                .keyboardShortcut("0", modifiers: [.command, .option])
+
+                Button(AppText.resetFloatingCaptionSize) {
+                    FloatingCaptionWindowController.resetSize()
+                }
+            }
+
             Divider()
             Button(AppText.openSettings) {
                 CaptionControlActions.showSettings(using: openSettings)

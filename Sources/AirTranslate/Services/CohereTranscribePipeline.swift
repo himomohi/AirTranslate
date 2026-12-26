@@ -82,6 +82,13 @@ final class CohereMelSpectrogram: @unchecked Sendable {
         let validFrames: Int
     }
 
+    struct FlatOutput: Sendable {
+        let melFlat: [Float] // row-major [nMels * nFrames]
+        let nMels: Int
+        let nFrames: Int
+        let validFrames: Int
+    }
+
     let config: Config
     let nFFT: Int
     private let nBins: Int
@@ -136,27 +143,48 @@ final class CohereMelSpectrogram: @unchecked Sendable {
     }
 
     func compute(audio: [Float]) -> Output {
-        var samples = audio
-        let validFrames = validFrameCount(forSamples: samples.count)
-
-        if config.preemph != 0, samples.count > 1 {
-            var filtered = [Float](repeating: 0, count: samples.count)
-            filtered[0] = samples[0]
-            for i in 1..<samples.count {
-                filtered[i] = samples[i] - config.preemph * samples[i - 1]
+        let flat = computeFlat(audio: audio)
+        var mel = [[Float]](repeating: [], count: flat.nMels)
+        if flat.nFrames > 0 {
+            for m in 0..<flat.nMels {
+                let start = m * flat.nFrames
+                mel[m] = Array(flat.melFlat[start..<(start + flat.nFrames)])
             }
-            samples = filtered
         }
+        return Output(mel: mel, validFrames: flat.validFrames)
+    }
 
+    func computeFlat(audio: [Float]) -> FlatOutput {
+        let validFrames = validFrameCount(forSamples: audio.count)
         let padSize = nFFT / 2
-        var padded = [Float](repeating: 0, count: samples.count + 2 * padSize)
-        if !samples.isEmpty {
-            padded.replaceSubrange(padSize..<(padSize + samples.count), with: samples)
+        var padded = [Float](repeating: 0, count: audio.count + 2 * padSize)
+        if !audio.isEmpty {
+            if config.preemph != 0, audio.count > 1 {
+                padded[padSize] = audio[0]
+                var negPreemph = -config.preemph
+                let tailCount = vDSP_Length(audio.count - 1)
+                audio.withUnsafeBufferPointer { srcBuf in
+                    padded.withUnsafeMutableBufferPointer { dstBuf in
+                        guard let srcBase = srcBuf.baseAddress,
+                              let dstBase = dstBuf.baseAddress else { return }
+                        // y[i] = x[i] - preemph * x[i - 1]
+                        vDSP_vsma(
+                            srcBase, 1,
+                            &negPreemph,
+                            srcBase.advanced(by: 1), 1,
+                            dstBase.advanced(by: padSize + 1), 1,
+                            tailCount
+                        )
+                    }
+                }
+            } else {
+                padded.replaceSubrange(padSize..<(padSize + audio.count), with: audio)
+            }
         }
 
         let nFrames = max(0, 1 + (padded.count - nFFT) / config.hopLength)
         guard nFrames > 0 else {
-            return Output(mel: [[Float]](repeating: [], count: config.nMels), validFrames: 0)
+            return FlatOutput(melFlat: [], nMels: config.nMels, nFrames: 0, validFrames: 0)
         }
 
         var power = [Float](repeating: 0, count: nBins * nFrames)
@@ -164,50 +192,82 @@ final class CohereMelSpectrogram: @unchecked Sendable {
         var realp = [Float](repeating: 0, count: halfN)
         var imagp = [Float](repeating: 0, count: halfN)
         var windowed = [Float](repeating: 0, count: nFFT)
+        var frameMagSq = [Float](repeating: 0, count: halfN)
+        let scale: Float = 0.5
+        var quarterScale: Float = scale * scale
+        let interiorBins = halfN - 1
 
         padded.withUnsafeBufferPointer { paddedBuf in
-            guard let paddedBase = paddedBuf.baseAddress else { return }
-            for frame in 0..<nFrames {
-                let start = frame * config.hopLength
-                vDSP_vmul(
-                    paddedBase.advanced(by: start), 1,
-                    paddedWindow, 1,
-                    &windowed, 1,
-                    vDSP_Length(nFFT)
-                )
-                windowed.withUnsafeBufferPointer { buf in
-                    guard let base = buf.baseAddress else { return }
-                    base.withMemoryRebound(to: DSPComplex.self, capacity: halfN) { cbuf in
-                        realp.withUnsafeMutableBufferPointer { rBuf in
-                            imagp.withUnsafeMutableBufferPointer { iBuf in
-                                var split = DSPSplitComplex(realp: rBuf.baseAddress!, imagp: iBuf.baseAddress!)
-                                vDSP_ctoz(cbuf, 2, &split, 1, vDSP_Length(halfN))
+            paddedWindow.withUnsafeBufferPointer { windowBuf in
+                windowed.withUnsafeMutableBufferPointer { winOutBuf in
+                    realp.withUnsafeMutableBufferPointer { rBuf in
+                        imagp.withUnsafeMutableBufferPointer { iBuf in
+                            frameMagSq.withUnsafeMutableBufferPointer { magSqBuf in
+                                power.withUnsafeMutableBufferPointer { powerBuf in
+                                    guard let paddedBase = paddedBuf.baseAddress,
+                                          let windowBase = windowBuf.baseAddress,
+                                          let winOutBase = winOutBuf.baseAddress,
+                                          let rBase = rBuf.baseAddress,
+                                          let iBase = iBuf.baseAddress,
+                                          let magSqBase = magSqBuf.baseAddress,
+                                          let powerBase = powerBuf.baseAddress else { return }
+
+                                    let nFFTLen = vDSP_Length(nFFT)
+                                    let halfNLen = vDSP_Length(halfN)
+                                    let interiorLen = vDSP_Length(interiorBins)
+                                    let frameStride = vDSP_Stride(nFrames)
+
+                                    for frame in 0..<nFrames {
+                                        let start = frame * config.hopLength
+                                        vDSP_vmul(
+                                            paddedBase.advanced(by: start), 1,
+                                            windowBase, 1,
+                                            winOutBase, 1,
+                                            nFFTLen
+                                        )
+                                        winOutBase.withMemoryRebound(to: DSPComplex.self, capacity: halfN) { cbuf in
+                                            var split = DSPSplitComplex(realp: rBase, imagp: iBase)
+                                            vDSP_ctoz(cbuf, 2, &split, 1, halfNLen)
+                                        }
+                                        var split = DSPSplitComplex(realp: rBase, imagp: iBase)
+                                        fftSetup.forward(input: split, output: &split)
+
+                                        let dcMag = abs(rBase[0] * scale)
+                                        powerBase[frame] = config.magPower == 2.0 ? (dcMag * dcMag) : pow(dcMag, config.magPower)
+                                        let nyMag = abs(iBase[0] * scale)
+                                        powerBase[(nBins - 1) * nFrames + frame] = config.magPower == 2.0 ? (nyMag * nyMag) : pow(nyMag, config.magPower)
+
+                                        if interiorBins > 0 {
+                                            var interiorSplit = DSPSplitComplex(
+                                                realp: rBase.advanced(by: 1),
+                                                imagp: iBase.advanced(by: 1)
+                                            )
+                                            vDSP_zvmags(&interiorSplit, 1, magSqBase, 1, interiorLen)
+                                            if config.magPower == 2.0 {
+                                                vDSP_vsmul(
+                                                    magSqBase, 1,
+                                                    &quarterScale,
+                                                    powerBase.advanced(by: nFrames + frame), frameStride,
+                                                    interiorLen
+                                                )
+                                            } else {
+                                                for k in 0..<interiorBins {
+                                                    let mag = sqrt(magSqBase[k]) * scale
+                                                    powerBase[(k + 1) * nFrames + frame] = pow(mag, config.magPower)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
-                realp.withUnsafeMutableBufferPointer { rBuf in
-                    imagp.withUnsafeMutableBufferPointer { iBuf in
-                        var split = DSPSplitComplex(realp: rBuf.baseAddress!, imagp: iBuf.baseAddress!)
-                        fftSetup.forward(input: split, output: &split)
-                    }
-                }
-
-                let scale: Float = 0.5
-                let dcMag = abs(realp[0] * scale)
-                power[0 * nFrames + frame] = pow(dcMag, config.magPower)
-                let nyMag = abs(imagp[0] * scale)
-                power[(nBins - 1) * nFrames + frame] = pow(nyMag, config.magPower)
-                for k in 1..<halfN {
-                    let r = realp[k] * scale
-                    let im = imagp[k] * scale
-                    let magSq = r * r + im * im
-                    power[k * nFrames + frame] = config.magPower == 2.0 ? magSq : pow(sqrt(magSq), config.magPower)
-                }
             }
         }
 
-        var melFlat = [Float](repeating: 0, count: config.nMels * nFrames)
+        let totalElements = config.nMels * nFrames
+        var melFlat = [Float](repeating: 0, count: totalElements)
         vDSP_mmul(
             melFilterFlat, 1,
             power, 1,
@@ -217,39 +277,69 @@ final class CohereMelSpectrogram: @unchecked Sendable {
             vDSP_Length(nBins)
         )
 
-        var mel = [[Float]](repeating: [Float](repeating: 0, count: nFrames), count: config.nMels)
-        for m in 0..<config.nMels {
-            let rowStart = m * nFrames
-            for f in 0..<nFrames {
-                mel[m][f] = log(melFlat[rowStart + f] + config.logZeroGuard)
-            }
-        }
+        var logGuard = config.logZeroGuard
+        var logMel = [Float](repeating: 0, count: totalElements)
+        var elementCount32 = Int32(totalElements)
+        melFlat.withUnsafeMutableBufferPointer { melBuf in
+            logMel.withUnsafeMutableBufferPointer { logBuf in
+                guard let melBase = melBuf.baseAddress,
+                      let logBase = logBuf.baseAddress else { return }
+                vDSP_vsadd(melBase, 1, &logGuard, melBase, 1, vDSP_Length(totalElements))
+                vvlogf(logBase, melBase, &elementCount32)
 
-        if validFrames > 1 {
-            let count = min(validFrames, nFrames)
-            for m in 0..<config.nMels {
-                var mean: Float = 0
-                for f in 0..<count { mean += mel[m][f] }
-                mean /= Float(count)
-                var ssq: Float = 0
-                for f in 0..<count {
-                    let d = mel[m][f] - mean
-                    ssq += d * d
+                let count = min(validFrames, nFrames)
+                if validFrames > 1, count > 1 {
+                    let countLen = vDSP_Length(count)
+                    let varianceDenom = Float(count - 1)
+                    for m in 0..<config.nMels {
+                        let rowBase = logBase.advanced(by: m * nFrames)
+                        var mean: Float = 0
+                        vDSP_meanv(rowBase, 1, &mean, countLen)
+                        var negMean = -mean
+                        vDSP_vsadd(rowBase, 1, &negMean, rowBase, 1, countLen)
+                        var ssq: Float = 0
+                        vDSP_svesq(rowBase, 1, &ssq, countLen)
+                        var std = sqrt(ssq / varianceDenom)
+                        if !std.isFinite { std = 0 }
+                        var denom = std + config.cmvnEpsilon
+                        vDSP_vsdiv(rowBase, 1, &denom, rowBase, 1, countLen)
+                    }
                 }
-                var std = sqrt(ssq / Float(count - 1))
-                if !std.isFinite { std = 0 }
-                let denom = std + config.cmvnEpsilon
-                for f in 0..<count { mel[m][f] = (mel[m][f] - mean) / denom }
+
+                if validFrames < nFrames {
+                    let trailingCount = vDSP_Length(nFrames - validFrames)
+                    for m in 0..<config.nMels {
+                        vDSP_vclr(logBase.advanced(by: m * nFrames + validFrames), 1, trailingCount)
+                    }
+                }
             }
         }
 
-        if validFrames < nFrames {
-            for m in 0..<config.nMels {
-                for f in validFrames..<nFrames { mel[m][f] = 0 }
+        return FlatOutput(melFlat: logMel, nMels: config.nMels, nFrames: nFrames, validFrames: validFrames)
+    }
+
+    static func encoderInput(flat: FlatOutput, fixedFrames: Int = 3_500) throws -> MLMultiArray {
+        guard flat.nMels > 0, fixedFrames > 0 else {
+            throw CohereTranscribeError.invalidInput("Empty Cohere encoder input.")
+        }
+        let features = try MLMultiArray(
+            shape: [1, NSNumber(value: flat.nMels), NSNumber(value: fixedFrames)], dataType: .float32
+        )
+        let output = features.dataPointer.bindMemory(to: Float.self, capacity: features.count)
+        let copyFrames = min(flat.nFrames, fixedFrames)
+        flat.melFlat.withUnsafeBufferPointer { buffer in
+            guard let srcBase = buffer.baseAddress else { return }
+            for index in 0..<flat.nMels {
+                let destination = output.advanced(by: index * fixedFrames)
+                if copyFrames > 0 {
+                    destination.update(from: srcBase.advanced(by: index * flat.nFrames), count: copyFrames)
+                }
+                if copyFrames < fixedFrames {
+                    destination.advanced(by: copyFrames).update(repeating: 0, count: fixedFrames - copyFrames)
+                }
             }
         }
-
-        return Output(mel: mel, validFrames: validFrames)
+        return features
     }
 
     // 기존 128 × 3,500 행렬을 한 번 더 만들지 않고 Core ML 입력에 바로 패딩한다.
@@ -577,10 +667,10 @@ actor CohereTranscribePipeline {
     ) async throws -> (tokens: [Int], hitCap: Bool) {
         try Task.checkCancellation()
         let prompt = CoherePromptBuilder.promptSequence(language: language, mode: transcriptMode)
-        let melOut = melExtractor.compute(audio: audio)
+        let melOut = melExtractor.computeFlat(audio: audio)
         guard melOut.validFrames > 0 else { return ([], false) }
         try Task.checkCancellation()
-        let features = try CohereMelSpectrogram.encoderInput(mel: melOut.mel)
+        let features = try CohereMelSpectrogram.encoderInput(flat: melOut)
         let (encoderHidden, encoderValid) = try await runEncoder(
             features: features,
             featureLength: min(melOut.validFrames, features.shape[2].intValue),

@@ -91,6 +91,42 @@ struct FloatingCaptionSettingsView: View {
                         .accessibilityLabel(CaptionStyleCopy.width)
                         .accessibilityValue("\(Int(captionWidth.wrappedValue)) pt")
                 }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(CaptionStyleCopy.position)
+                        .font(.subheadline.weight(.medium))
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 6)], spacing: 6) {
+                        ForEach(FloatingCaptionPositionPreset.allCases) { preset in
+                            Button(preset.title) {
+                                FloatingCaptionWindowController.move(to: preset)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .frame(maxWidth: .infinity)
+                            .disabled(!isCaptionVisible)
+                            .accessibilityIdentifier("floatingCaptionPosition.\(preset.rawValue)")
+                        }
+                    }
+                    HStack(spacing: 6) {
+                        ForEach(FloatingCaptionMoveDirection.allCases) { direction in
+                            Button {
+                                FloatingCaptionWindowController.nudge(direction)
+                            } label: {
+                                Image(systemName: direction.systemImage)
+                                    .frame(width: 24, height: 18)
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(!isCaptionVisible)
+                            .help(direction.title)
+                            .accessibilityLabel(direction.title)
+                            .accessibilityIdentifier("floatingCaptionNudge.\(direction.rawValue)")
+                        }
+                    }
+                    Text(CaptionStyleCopy.positionHint)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 ViewThatFits(in: .horizontal) {
                     HStack { windowActions }
                     VStack(alignment: .leading) { windowActions }
@@ -156,6 +192,10 @@ struct FloatingCaptionSettingsView: View {
         Button(isCaptionVisible ? CaptionStyleCopy.closeWindow : CaptionStyleCopy.openWindow) {
             CaptionControlActions.toggleVisibility(session: session, using: openWindow)
         }
+        Button(CaptionStyleCopy.resetPosition) {
+            FloatingCaptionWindowController.resetPosition()
+        }
+        .accessibilityIdentifier("floatingCaptionResetPosition")
         Button(AppText.resetFloatingCaptionSize) { FloatingCaptionWindowController.resetSize() }
     }
 

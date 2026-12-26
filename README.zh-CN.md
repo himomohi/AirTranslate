@@ -25,12 +25,12 @@ AirTranslate 会捕获 Mac 正在播放的音频，实时转写；当你选择�
 
 ## 下载
 
-最新版本 **v1.30.1** · [观看 64 秒介绍视频（英韩双语字幕）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+最新版本 **v1.30.2** · [观看 64 秒介绍视频（英韩双语字幕）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [下载 AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [下载 AirTranslate-1.30.1.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.30.1/AirTranslate-1.30.1.zip)
+- [下载 AirTranslate-1.30.2.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.30.2/AirTranslate-1.30.2.zip)
 - [下载 AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.30.1 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.30.1)
+- [AirTranslate 1.30.2 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.30.2)
 - [查看版本历史](Release/VERSION-HISTORY.md)
 
 开源 DMG 和 ZIP 使用 ad-hoc 签名，尚未经过 Apple 公证。若首次启动被阻止，请参阅[安装指南](docs/GETTING-STARTED.md)。可用以下命令检查 DMG 哈希：
@@ -62,7 +62,7 @@ AirTranslate 在一个工作区中保留原文转写和译文，每个图标控�
 | --- | --- |
 | 版本号与更新胶囊 | 通过 **AirTranslate > 检查更新…** 或左下角胶囊检查更新、查看下载进度或准备重启。 |
 | Apple 字幕模式 `∿ / ✨ / ⚡` | 点击波形图标可返回默认的**实时**模式。快速字幕按较短的语音片段识别。质量优先需要 macOS 26.4 或更高版本。采集期间的更改将在下次采集时生效。 |
-| 中央 3 图标状态胶囊 | 音频权限、当前引擎与悬浮字幕状态（点击直达设置或开关） |
+| 中央就绪状态胶囊 | 通过图标与简短文字标签（缺密钥时显示 `key.slash.fill`）呈现音频权限、当前引擎与悬浮字幕状态，不仅依赖颜色（点击直达设置或开关） |
 | 预设栏 (`Apple · Cohere · Gemini 4 · Transcribe`) | 单行一键工作流切换 |
 | 底部控制台 (`▶`, `🔊 / 🎤`, `💬 / 〰`) | 开始/停止(`⌘↩`)、音频输入(`Mac 音频 / 麦克风`)、输出(`翻译 / 仅转写`) |
 | 引擎中心 (`⊞ · ✓ · 🖥 · ☁️`) | **可用** 筛选会检查模型安装状态、语言支持和提供方配置。可查看状态图标、每分钟费用，或通过 `🔑` 设置密钥。 |
@@ -125,7 +125,7 @@ Nari 支持手动选择输入语言及自动检测语音语言，包括韩语。
 
 ## 悬浮字幕
 
-悬浮字幕会在画面上显示原文和译文，并可选择**磨砂深色**（默认）、**影院深色**或**透明**背景样式。没有字幕时不显示任何内容；将指针悬停在可见字幕上时，会显示迷你悬浮控制栏，可进行暂停/继续、复制最新字幕、切换显示模式、`A-`/`A+` 调整字号、切换背景和关闭操作。也可在设置、主界面或菜单栏中控制，使用 ⌘⇧C 显示或隐藏字幕。
+悬浮字幕会在画面上显示原文和译文，并可选择**磨砂深色**（默认）、**影院深色**或**透明**背景样式。没有字幕时不显示任何内容；将指针悬停在可见字幕上时，会显示迷你悬浮控制栏，可进行暂停/继续、复制最新字幕、切换显示模式、`A-`/`A+` 调整字号、切换背景和关闭操作。也可在设置、主界面或菜单栏中控制，支持无需拖动的 5 个位置预设、四方向微调按钮、`⌘⌥` 方向键与 `⌘⌥0` 重置位置，以及使用 ⌘⇧C 显示或隐藏字幕。
 
 提供日常、影院、讲座、高对比度和明亮画面五种文字样式，以及四种字体、字重、行距、阴影/描边、文字颜色、对齐、行数和译文置顶选项。预览可在明暗示例画面中显示实际18–72pt字号，也可在不录音的情况下显示示例字幕。在设置中调整宽度、置顶状态与背景样式，并保留既有外观偏好。
 

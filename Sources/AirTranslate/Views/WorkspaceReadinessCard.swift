@@ -221,15 +221,15 @@ private struct ReadinessChecklistTile: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(item.title)
-        .accessibilityValue(item.detail)
+        .accessibilityValue("\(item.status.accessibleStatusLabel), \(item.detail)")
         .accessibilityIdentifier("readinessItem.\(item.id)")
     }
 
     private var tileContent: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(indicatorColor)
-                .frame(width: 6, height: 6)
+        HStack(spacing: 5) {
+            Image(systemName: item.status.statusBadgeSystemImage)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(indicatorColor)
                 .accessibilityHidden(true)
 
             Image(systemName: item.systemImage)
@@ -239,8 +239,18 @@ private struct ReadinessChecklistTile: View {
                         ? AirTranslateDesign.Palette.textPrimary
                         : indicatorColor
                 )
+                .accessibilityHidden(true)
+
+            Text(item.compactStatusText)
+                .font(AirTranslateDesign.Typography.meta.weight(item.status == .ready ? .medium : .semibold))
+                .foregroundStyle(
+                    item.status == .ready
+                        ? AirTranslateDesign.Palette.textPrimary
+                        : indicatorColor
+                )
+                .lineLimit(1)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
         .frame(height: 28)
         .background(
             isHovered && item.action != nil ? AirTranslateDesign.Palette.raisedHover : Color.clear,
@@ -270,9 +280,9 @@ private struct WorkflowPresetTile: View {
                     .lineLimit(1)
 
                 if !preset.isReady {
-                    Circle()
-                        .fill(AirTranslateDesign.Palette.warning)
-                        .frame(width: 5, height: 5)
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(AirTranslateDesign.Palette.warning)
                         .accessibilityHidden(true)
                 }
             }

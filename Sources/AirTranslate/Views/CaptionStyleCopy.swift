@@ -25,6 +25,19 @@ enum CaptionStyleCopy {
     static var typography: String { text("Text details", "글자 세부 설정", "文字の詳細", "文字详情") }
     static var surface: String { text("Colors and background", "색상과 배경", "色と背景", "颜色与背景") }
     static var window: String { text("Placement", "배치", "配置", "位置") }
+    static var position: String { text("Position", "창 위치", "ウインドウ位置", "窗口位置") }
+    static var captionPositionMenu: String { text("Caption position", "자막 위치", "字幕の位置", "字幕位置") }
+    static var positionHint: String { text("Move without dragging using presets, nudge buttons, or ⌘⌥ Arrow keys (⌘⌥0 resets position).", "드래그 없이 위치 프리셋, 이동 버튼 또는 ⌘⌥ 방향키(⌘⌥0 초기화)로 옮길 수 있습니다.", "ドラッグせずに配置プリセット、移動ボタン、または ⌘⌥ 矢印キー（⌘⌥0 でリセット）で動かせます。", "无需拖动，可通过预设、微调按钮或 ⌘⌥ 方向键（⌘⌥0 重置）移动。") }
+    static var moveLeft: String { text("Move left", "왼쪽으로 이동", "左へ移動", "向左移动") }
+    static var moveUp: String { text("Move up", "위로 이동", "上へ移動", "向上移动") }
+    static var moveDown: String { text("Move down", "아래로 이동", "下へ移動", "向下移动") }
+    static var moveRight: String { text("Move right", "오른쪽으로 이동", "右へ移動", "向右移动") }
+    static var resetPosition: String { text("Reset position", "위치 초기화", "位置をリセット", "重置位置") }
+    static var positionTop: String { text("Top", "상단", "上", "顶部") }
+    static var positionCenter: String { text("Center", "가운데", "中央", "居中") }
+    static var positionBottom: String { text("Bottom", "하단", "下", "底部") }
+    static var positionBottomLeft: String { text("Bottom left", "왼쪽 하단", "左下", "左下") }
+    static var positionBottomRight: String { text("Bottom right", "오른쪽 하단", "右下", "右下") }
     static var font: String { text("Font", "글꼴", "フォント", "字体") }
     static var weight: String { text("Weight", "글자 굵기", "文字の太さ", "字重") }
     static var spacing: String { text("Line spacing", "줄 간격", "行間", "行距") }

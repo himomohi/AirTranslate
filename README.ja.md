@@ -25,12 +25,12 @@ AirTranslateはMacで再生中の音声を取り込み、ライブで文字起�
 
 ## ダウンロード
 
-最新リリース **v1.30.1** · [64秒の紹介動画を見る（英語・韓国語字幕付き）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
+最新リリース **v1.30.2** · [64秒の紹介動画を見る（英語・韓国語字幕付き）](https://github.com/himomohi/AirTranslate/releases/download/v1.27.1/AirTranslate-1.27.1-intro.mp4)
 
 - [AirTranslate.dmgをダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.30.1.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.30.1/AirTranslate-1.30.1.zip)
+- [AirTranslate-1.30.2.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.30.2/AirTranslate-1.30.2.zip)
 - [AirTranslate.dmg.sha256をダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.30.1 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.30.1)
+- [AirTranslate 1.30.2 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.30.2)
 - [バージョン履歴を見る](Release/VERSION-HISTORY.md)
 
 オープンソースのDMGとZIPはad-hoc署名で、Appleの公証を受けていません。初回起動がブロックされた場合は[インストールガイド](docs/GETTING-STARTED.md)を確認してください。DMGのハッシュは次のように確認できます。
@@ -62,7 +62,7 @@ AirTranslateは原文の文字起こしと翻訳文を1つのワークスペー�
 | --- | --- |
 | バージョンと更新バッジ | **AirTranslate > アップデートを確認…** または左下バッジから確認・ダウンロード・再起動準備を行います。 |
 | Apple 字幕モード `∿ / ✨ / ⚡` | 波形アイコンで標準の**リアルタイム**に戻ります。高速字幕は短い区間で音声を認識します。品質優先は macOS 26.4 以降で利用できます。キャプチャ中の変更は次回から適用されます。 |
-| 中央の3アイコン準備カプセル | 権限・使用エンジン・フローティング字幕の状態（クリックで設定や切替） |
+| 中央の準備状態カプセル | 色だけでなくアイコンと短いラベルで権限・使用エンジン（キー未設定時は `key.slash.fill`）・フローティング字幕の状態を表示（クリックで設定や切替） |
 | プリセットドック (`Apple · Cohere · Gemini 4 · Transcribe`) | 1行ワンクリックのワークフロー切り替え |
 | 下部コンソール (`▶`, `🔊 / 🎤`, `💬 / 〰`) | 開始/停止(`⌘↩`)、音声入力(`Mac音声 / マイク`)、出力(`翻訳 / 文字起こしのみ`) |
 | Engine Hub (`⊞ · ✓ · 🖥 · ☁️`) | **利用可能** ではモデルのインストール状況、対応言語、プロバイダー設定を確認します。状態アイコンで詳細、下部で分単価を確認し、`🔑` からキーを設定できます。 |
@@ -125,7 +125,7 @@ Nariを新しく選択すると、Nariクレジットが必要なGA Fastモデ�
 
 ## フローティング字幕
 
-フローティング字幕は、画面上に原文と翻訳を表示し、**フロストダーク**（標準）、**シネマダーク**、**透明**の背景スタイルを選べます。字幕がないときは何も表示せず、表示中の字幕にポインタを合わせると、一時停止/再開、最新字幕のコピー、表示モード切り替え、`A-`/`A+`文字サイズ変更、背景切り替え、閉じる操作ができるミニHUDが表示されます。設定・メイン画面・メニューバーからも操作でき、⌘⇧Cで字幕の表示を切り替えます。
+フローティング字幕は、画面上に原文と翻訳を表示し、**フロストダーク**（標準）、**シネマダーク**、**透明**の背景スタイルを選べます。字幕がないときは何も表示せず、表示中の字幕にポインタを合わせると、一時停止/再開、最新字幕のコピー、表示モード切り替え、`A-`/`A+`文字サイズ変更、背景切り替え、閉じる操作ができるミニHUDが表示されます。設定・メイン画面・メニューバーからも操作でき、ドラッグなしで5つの位置プリセット・4方向移動ボタン・`⌘⌥`矢印キー・`⌘⌥0`リセットによる移動や、⌘⇧Cでの表示切替ができます。
 
 標準・映画・講義・高コントラスト・明るい画面用の5つの文字スタイル、4種類のフォント、太さ・行間・影/縁取り・文字色・配置・行数・翻訳を上に表示する設定を用意しています。明暗のサンプル画面で実際の18–72ptサイズを確認し、録音せずにサンプル字幕を表示できます。幅と最前面表示は設定で変更でき、既存の外観および背景設定を保持します。
 

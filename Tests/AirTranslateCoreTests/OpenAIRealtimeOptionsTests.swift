@@ -78,6 +78,68 @@ struct OpenAIRealtimeOptionsTests {
     }
 
     @Test
+    func keywordSanitizerMergeReportsWarningsAndFeedbackMessage() {
+        let clean = OpenAIKeywordSanitizer.merge(raw: "Alpha, Beta", existing: [])
+        #expect(clean.keywords == ["Alpha", "Beta"])
+        #expect(!clean.outcome.hasWarnings)
+        #expect(OpenAICopy.keywordFeedbackMessage(for: clean.outcome) == nil)
+
+        let longTerm = String(repeating: "z", count: OpenAIKeywordSanitizer.maxKeywordLength + 12)
+        let mixed = OpenAIKeywordSanitizer.merge(
+            raw: "Alpha, <bad>, bad>, \(longTerm), Gamma",
+            existing: ["Alpha"]
+        )
+        #expect(mixed.outcome.accepted == [String(longTerm.prefix(OpenAIKeywordSanitizer.maxKeywordLength)), "Gamma"])
+        #expect(mixed.outcome.rejectedDisallowedCount == 2)
+        #expect(mixed.outcome.truncatedCount == 1)
+        #expect(mixed.outcome.duplicateCount == 1)
+        #expect(mixed.outcome.droppedOverLimitCount == 0)
+        #expect(mixed.outcome.hasWarnings)
+        let message = OpenAICopy.keywordFeedbackMessage(for: mixed.outcome)
+        #expect(message != nil)
+        #expect(message?.isEmpty == false)
+
+        let existingCap = (1...OpenAIKeywordSanitizer.maxCount).map { "existing-\($0)" }
+        let overCap = OpenAIKeywordSanitizer.merge(raw: "extra-1, extra-2", existing: existingCap)
+        #expect(overCap.keywords.count == OpenAIKeywordSanitizer.maxCount)
+        #expect(overCap.outcome.accepted.isEmpty)
+        #expect(overCap.outcome.droppedOverLimitCount == 2)
+        #expect(OpenAICopy.keywordFeedbackMessage(for: overCap.outcome) != nil)
+    }
+
+    @Test @MainActor
+    func sessionAddOpenAIKeywordReturnsOutcomeAndSkipsRedundantWrite() throws {
+        let name = "OpenAIRealtimeOptionsTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let session = TranslationSessionStore(
+            modelAvailabilityProvider: { _, _ in [:] },
+            settingsDefaults: defaults,
+            transcriptsDirectoryURL: directory
+        )
+        defer {
+            defaults.removePersistentDomain(forName: name)
+            try? FileManager.default.removeItem(at: directory)
+        }
+
+        let rejected = session.addOpenAIKeyword("<invalid>")
+        #expect(rejected.accepted.isEmpty)
+        #expect(rejected.rejectedDisallowedCount == 1)
+        #expect(session.openAIRealtimeOptions.keywords.isEmpty)
+
+        let added = session.addOpenAIKeyword("AirTranslate")
+        #expect(added.accepted == ["AirTranslate"])
+        #expect(!added.hasWarnings)
+        #expect(session.openAIRealtimeOptions.keywords == ["AirTranslate"])
+
+        let beforeCount = session.settingsPersistCountForTesting
+        let dup = session.addOpenAIKeyword("AirTranslate")
+        #expect(dup.duplicateCount == 1)
+        #expect(session.settingsPersistCountForTesting == beforeCount)
+    }
+
+    @Test
     func promptIsTrimmedAndCapped() {
         let padded = "  " + String(repeating: "x", count: 600) + "  "
         let options = OpenAIRealtimeSessionOptions(prompt: padded)

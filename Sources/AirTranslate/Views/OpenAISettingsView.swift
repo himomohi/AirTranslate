@@ -4,6 +4,7 @@ struct OpenAISettingsView: View {
     @Bindable var session: TranslationSessionStore
     @Environment(\.openSettings) private var openSettings
     @State private var newKeywordInput = ""
+    @State private var keywordFeedback: (message: String, isError: Bool)?
 
     private var isLocked: Bool {
         session.isRunning || session.isStarting
@@ -72,6 +73,7 @@ struct OpenAISettingsView: View {
                 ratePills
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(AirTranslateDesign.Spacing.md)
         .airRaisedSurface()
     }
@@ -101,46 +103,66 @@ struct OpenAISettingsView: View {
     private var ratePills: some View {
         HStack(spacing: 6) {
             ratePill(
-                "$0.034/min",
+                id: "gpt-realtime-translate",
+                tierName: "gpt-realtime-translate",
+                price: "$0.034/min",
                 isActive: session.openAIOutputMode == .translation
             )
             ratePill(
-                OpenAIRealtimeTranscriptionModel.gptLiveTranscribe.ratePillText,
+                id: OpenAIRealtimeTranscriptionModel.gptLiveTranscribe.rawValue,
+                tierName: OpenAIRealtimeTranscriptionModel.gptLiveTranscribe.rawValue,
+                price: OpenAIRealtimeTranscriptionModel.gptLiveTranscribe.ratePillText,
                 isActive: session.openAIOutputMode == .transcription
                     && activeTranscriptionModel == .gptLiveTranscribe
             )
             ratePill(
-                OpenAIRealtimeTranscriptionModel.gptTranscribe.ratePillText,
+                id: OpenAIRealtimeTranscriptionModel.gptTranscribe.rawValue,
+                tierName: OpenAIRealtimeTranscriptionModel.gptTranscribe.rawValue,
+                price: OpenAIRealtimeTranscriptionModel.gptTranscribe.ratePillText,
                 isActive: session.openAIOutputMode == .transcription
                     && activeTranscriptionModel == .gptTranscribe
             )
         }
     }
 
-    private func ratePill(_ text: String, isActive: Bool) -> some View {
-        Text(text)
-            .font(AirTranslateDesign.Typography.meta.monospacedDigit().weight(.medium))
-            .foregroundStyle(
-                isActive
-                    ? AirTranslateDesign.Palette.accent
-                    : AirTranslateDesign.Palette.textSecondary
-            )
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(
-                isActive
-                    ? AirTranslateDesign.Palette.accentSoft
-                    : AirTranslateDesign.Palette.settledCard,
-                in: Capsule()
-            )
-            .overlay {
-                Capsule()
-                    .strokeBorder(
-                        isActive
-                            ? AirTranslateDesign.Palette.accent.opacity(0.6)
-                            : AirTranslateDesign.Palette.hairline
-                    )
+    private func ratePill(id: String, tierName: String, price: String, isActive: Bool) -> some View {
+        HStack(spacing: 4) {
+            if isActive {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .accessibilityHidden(true)
             }
+            Text(price)
+                .font(AirTranslateDesign.Typography.meta.monospacedDigit().weight(isActive ? .semibold : .regular))
+        }
+        .foregroundStyle(
+            isActive
+                ? AirTranslateDesign.Palette.accent
+                : AirTranslateDesign.Palette.textSecondary
+        )
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(
+            isActive
+                ? AirTranslateDesign.Palette.accentSoft
+                : AirTranslateDesign.Palette.settledCard,
+            in: Capsule()
+        )
+        .overlay {
+            Capsule()
+                .strokeBorder(
+                    isActive
+                        ? AirTranslateDesign.Palette.accent.opacity(0.75)
+                        : AirTranslateDesign.Palette.hairline,
+                    lineWidth: isActive ? 1.5 : 1
+                )
+        }
+        .help("\(tierName) · \(price) · \(isActive ? OpenAIUICopy.activeTierStatus : OpenAIUICopy.inactiveTierStatus)")
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(tierName), \(price)")
+        .accessibilityValue(isActive ? OpenAIUICopy.activeTierStatus : OpenAIUICopy.inactiveTierStatus)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
+        .accessibilityIdentifier("openAIRatePill.\(id)")
     }
 
     // MARK: - Lock Banner
@@ -470,6 +492,7 @@ struct OpenAISettingsView: View {
                                     .lineLimit(1)
                                 Button {
                                     session.removeOpenAIKeyword(keyword)
+                                    keywordFeedback = nil
                                 } label: {
                                     Image(systemName: "xmark")
                                         .font(.system(size: 9, weight: .bold))
@@ -508,6 +531,11 @@ struct OpenAISettingsView: View {
                                 .strokeBorder(AirTranslateDesign.Palette.hairline)
                         }
                         .onSubmit(commitKeywordInput)
+                        .onChange(of: newKeywordInput) { _, updated in
+                            if !updated.isEmpty {
+                                keywordFeedback = nil
+                            }
+                        }
                         .disabled(isLocked)
                         .accessibilityIdentifier("openAIKeywordInputField")
 
@@ -517,6 +545,39 @@ struct OpenAISettingsView: View {
                     .buttonStyle(.bordered)
                     .disabled(isLocked || newKeywordInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityIdentifier("openAIAddKeywordButton")
+                }
+
+                if let keywordFeedback {
+                    let accent = keywordFeedback.isError
+                        ? AirTranslateDesign.Palette.danger
+                        : AirTranslateDesign.Palette.paused
+                    let fill = keywordFeedback.isError
+                        ? AirTranslateDesign.Palette.dangerFill
+                        : AirTranslateDesign.Palette.pausedFill
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(accent)
+                            .padding(.top, 1)
+                            .accessibilityHidden(true)
+                        Text(keywordFeedback.message)
+                            .font(AirTranslateDesign.Typography.meta)
+                            .foregroundStyle(AirTranslateDesign.Palette.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(
+                        fill,
+                        in: RoundedRectangle(cornerRadius: AirTranslateDesign.Radius.control, style: .continuous)
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: AirTranslateDesign.Radius.control, style: .continuous)
+                            .strokeBorder(accent.opacity(0.45))
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("openAIKeywordFeedback")
                 }
 
                 Text(OpenAIUICopy.keywordSanitizationHelper)
@@ -617,8 +678,17 @@ struct OpenAISettingsView: View {
 
     private func commitKeywordInput() {
         guard !isLocked else { return }
-        session.addOpenAIKeyword(newKeywordInput)
-        newKeywordInput = ""
+        let outcome = session.addOpenAIKeyword(newKeywordInput)
+        if let message = OpenAICopy.keywordFeedbackMessage(for: outcome) {
+            keywordFeedback = (message: message, isError: outcome.accepted.isEmpty)
+            AccessibilityNotification.Announcement(message).post()
+            if !outcome.accepted.isEmpty {
+                newKeywordInput = ""
+            }
+        } else {
+            keywordFeedback = nil
+            newKeywordInput = ""
+        }
     }
 
     private func noiseReductionOptionLabel(for mode: OpenAINoiseReductionMode) -> String {
@@ -767,6 +837,18 @@ private enum OpenAIUICopy {
             chineseSimplified: "移除 \(keyword)"
         )
     }
+    static let activeTierStatus = AppText.localized(
+        english: "Active",
+        korean: "선택됨",
+        japanese: "選択中",
+        chineseSimplified: "当前使用"
+    )
+    static let inactiveTierStatus = AppText.localized(
+        english: "Inactive",
+        korean: "비활성",
+        japanese: "非選択",
+        chineseSimplified: "未启用"
+    )
     static let keywordSanitizationHelper = AppText.localized(
         english: "Sanitized automatically — angle brackets < > and line breaks are skipped.",
         korean: "자동으로 정리되며 꺾쇠(< >)와 줄바꿈이 포함된 항목은 제외됩니다.",

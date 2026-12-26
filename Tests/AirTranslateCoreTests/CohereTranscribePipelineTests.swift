@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import CoreMedia
 import CoreML
@@ -104,6 +105,238 @@ struct CohereTranscribePipelineTests {
             mel: [[1, 2, 3, 4], [], [5], [6, 7, 8]], fixedFrames: 3
         )
         #expect((0..<features.count).map { features[$0].floatValue } == [1, 2, 3, 0, 0, 0, 5, 0, 0, 6, 7, 8])
+    }
+
+    @Test func vectorizedMelMatchesScalarReferenceAndFlatEncoderInput() throws {
+        let extractor = CohereMelSpectrogram()
+        let sampleRate = 16_000
+        let audio = (0..<(sampleRate * 2)).map { i -> Float in
+            let t = Float(i) / Float(sampleRate)
+            return 0.25 * sin(2.0 * .pi * 220.0 * t)
+                + 0.15 * sin(2.0 * .pi * 1_100.0 * t)
+                + 0.05 * cos(2.0 * .pi * 3_400.0 * t)
+        }
+
+        let flat = extractor.computeFlat(audio: audio)
+        let nested = extractor.compute(audio: audio)
+        let scalarReference = scalarMelReference(audio: audio, extractor: extractor, useFMA: false)
+        let fmaReference = scalarMelReference(audio: audio, extractor: extractor, useFMA: true)
+
+        #expect(flat.nMels == 128)
+        #expect(flat.nFrames == scalarReference.nFrames)
+        #expect(flat.validFrames == scalarReference.validFrames)
+
+        // Two-rounding scalar subtract vs single-rounding vDSP_vsma FMA differs by ~1 Float32 ULP
+        // (~1.5e-8) in pre-emphasis, amplified by 1/std on near-silent stopband bins after CMVN.
+        var maxScalarDiff: Float = 0
+        var maxFMADiff: Float = 0
+        for m in 0..<flat.nMels {
+            for f in 0..<flat.nFrames {
+                let value = flat.melFlat[m * flat.nFrames + f]
+                maxScalarDiff = max(maxScalarDiff, abs(value - scalarReference.mel[m][f]))
+                maxFMADiff = max(maxFMADiff, abs(value - fmaReference.mel[m][f]))
+            }
+        }
+        #expect(maxScalarDiff < 1.0e-3, "maxScalarDiff=\(maxScalarDiff)")
+        #expect(maxFMADiff < 1.0e-4, "maxFMADiff=\(maxFMADiff)")
+
+        let flatFeatures = try CohereMelSpectrogram.encoderInput(flat: flat)
+        let nestedFeatures = try CohereMelSpectrogram.encoderInput(mel: nested.mel)
+        #expect(flatFeatures.shape == nestedFeatures.shape)
+        #expect(flatFeatures.count == nestedFeatures.count)
+        let flatPtr = flatFeatures.dataPointer.bindMemory(to: Float.self, capacity: flatFeatures.count)
+        let nestedPtr = nestedFeatures.dataPointer.bindMemory(to: Float.self, capacity: nestedFeatures.count)
+        let byteCount = flatFeatures.count * MemoryLayout<Float>.size
+        #expect(memcmp(flatPtr, nestedPtr, byteCount) == 0)
+
+        let emptyOut = extractor.computeFlat(audio: [])
+        #expect(emptyOut.validFrames == 0)
+        let oneSampleOut = extractor.computeFlat(audio: [0.25])
+        let oneSampleFinite = oneSampleOut.melFlat.allSatisfy(\.isFinite)
+        #expect(oneSampleFinite)
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["AIRTRANSLATE_COHERE_BENCH"] == "1"))
+    func melExtractionBenchmark() throws {
+        let extractor = CohereMelSpectrogram()
+        let sampleRate = 16_000
+        let clock = ContinuousClock()
+
+        for seconds in [12, 35] {
+            let count = sampleRate * seconds
+            let audio = (0..<count).map { i -> Float in
+                let t = Float(i) / Float(sampleRate)
+                return 0.25 * sin(2.0 * .pi * 320.0 * t) + 0.1 * sin(2.0 * .pi * 1_600.0 * t)
+            }
+
+            // Warmup
+            _ = scalarMelReference(audio: audio, extractor: extractor)
+            _ = try CohereMelSpectrogram.encoderInput(flat: extractor.computeFlat(audio: audio))
+
+            var scalarSamples: [Double] = []
+            var vecSamples: [Double] = []
+            for _ in 0..<3 {
+                let s0 = clock.now
+                let ref = scalarMelReference(audio: audio, extractor: extractor)
+                _ = try CohereMelSpectrogram.encoderInput(mel: ref.mel)
+                let s1 = clock.now
+                scalarSamples.append(durationMilliseconds(s0.duration(to: s1)))
+
+                let v0 = clock.now
+                let flat = extractor.computeFlat(audio: audio)
+                _ = try CohereMelSpectrogram.encoderInput(flat: flat)
+                let v1 = clock.now
+                vecSamples.append(durationMilliseconds(v0.duration(to: v1)))
+            }
+            scalarSamples.sort()
+            vecSamples.sort()
+            let scalarMed = scalarSamples[1]
+            let vecMed = vecSamples[1]
+            let speedup = scalarMed / max(vecMed, 0.0001)
+            print(String(format: "COHERE_BENCH %ds: scalar_median=%.3fms vec_median=%.3fms speedup=%.2fx", seconds, scalarMed, vecMed, speedup))
+            #expect(vecMed >= 0)
+        }
+    }
+
+    private func durationMilliseconds(_ duration: Duration) -> Double {
+        let c = duration.components
+        return Double(c.seconds) * 1_000.0 + Double(c.attoseconds) / 1.0e15
+    }
+
+    private func scalarMelReference(
+        audio: [Float],
+        extractor: CohereMelSpectrogram,
+        useFMA: Bool = false
+    ) -> (mel: [[Float]], nFrames: Int, validFrames: Int) {
+        let config = extractor.config
+        let nFFT = extractor.nFFT
+        let nBins = nFFT / 2 + 1
+        let validFrames = extractor.validFrameCount(forSamples: audio.count)
+        var samples = audio
+        if config.preemph != 0, samples.count > 1 {
+            var filtered = [Float](repeating: 0, count: samples.count)
+            filtered[0] = samples[0]
+            for i in 1..<samples.count {
+                filtered[i] = useFMA
+                    ? fma(-config.preemph, samples[i - 1], samples[i])
+                    : (samples[i] - config.preemph * samples[i - 1])
+            }
+            samples = filtered
+        }
+        let padSize = nFFT / 2
+        var padded = [Float](repeating: 0, count: samples.count + 2 * padSize)
+        if !samples.isEmpty {
+            padded.replaceSubrange(padSize..<(padSize + samples.count), with: samples)
+        }
+        let nFrames = max(0, 1 + (padded.count - nFFT) / config.hopLength)
+        guard nFrames > 0 else { return ([], 0, 0) }
+
+        var hann = [Float](repeating: 0, count: config.winLength)
+        let denom = Float(config.winLength - 1)
+        for n in 0..<config.winLength { hann[n] = 0.5 * (1.0 - cos(2.0 * .pi * Float(n) / denom)) }
+        var paddedWindow = [Float](repeating: 0, count: nFFT)
+        let padLeft = (nFFT - config.winLength) / 2
+        for n in 0..<config.winLength { paddedWindow[padLeft + n] = hann[n] }
+
+        let log2n = vDSP_Length(Int(log2(Double(nFFT))))
+        let fftSetup = vDSP.FFT(log2n: log2n, radix: .radix2, ofType: DSPSplitComplex.self)!
+        var power = [Float](repeating: 0, count: nBins * nFrames)
+        let halfN = nFFT / 2
+        var realp = [Float](repeating: 0, count: halfN)
+        var imagp = [Float](repeating: 0, count: halfN)
+        var windowed = [Float](repeating: 0, count: nFFT)
+        padded.withUnsafeBufferPointer { paddedBuf in
+            guard let paddedBase = paddedBuf.baseAddress else { return }
+            for frame in 0..<nFrames {
+                let start = frame * config.hopLength
+                vDSP_vmul(paddedBase.advanced(by: start), 1, paddedWindow, 1, &windowed, 1, vDSP_Length(nFFT))
+                windowed.withUnsafeBufferPointer { buf in
+                    buf.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: halfN) { cbuf in
+                        realp.withUnsafeMutableBufferPointer { rBuf in
+                            imagp.withUnsafeMutableBufferPointer { iBuf in
+                                var split = DSPSplitComplex(realp: rBuf.baseAddress!, imagp: iBuf.baseAddress!)
+                                vDSP_ctoz(cbuf, 2, &split, 1, vDSP_Length(halfN))
+                            }
+                        }
+                    }
+                }
+                realp.withUnsafeMutableBufferPointer { rBuf in
+                    imagp.withUnsafeMutableBufferPointer { iBuf in
+                        var split = DSPSplitComplex(realp: rBuf.baseAddress!, imagp: iBuf.baseAddress!)
+                        fftSetup.forward(input: split, output: &split)
+                    }
+                }
+                let scale: Float = 0.5
+                power[0 * nFrames + frame] = pow(abs(realp[0] * scale), config.magPower)
+                power[(nBins - 1) * nFrames + frame] = pow(abs(imagp[0] * scale), config.magPower)
+                for k in 1..<halfN {
+                    let r = realp[k] * scale
+                    let im = imagp[k] * scale
+                    power[k * nFrames + frame] = r * r + im * im
+                }
+            }
+        }
+
+        // Slaney mel filterbank
+        func hzToMel(_ hz: Float) -> Float {
+            let fSp: Float = 200.0 / 3.0
+            let minLogHz: Float = 1_000.0
+            let minLogMel = minLogHz / fSp
+            let logStep = log(Float(6.4)) / 27.0
+            return hz >= minLogHz ? (minLogMel + log(hz / minLogHz) / logStep) : (hz / fSp)
+        }
+        func melToHz(_ mel: Float) -> Float {
+            let fSp: Float = 200.0 / 3.0
+            let minLogHz: Float = 1_000.0
+            let minLogMel = minLogHz / fSp
+            let logStep = log(Float(6.4)) / 27.0
+            return mel >= minLogMel ? (minLogHz * exp(logStep * (mel - minLogMel))) : (fSp * mel)
+        }
+        let fftFreqs = (0..<nBins).map { Float(config.sampleRate) * Float($0) / Float(nFFT) }
+        let melMin = hzToMel(config.fMin)
+        let melMax = hzToMel(config.fMax)
+        let step = (melMax - melMin) / Float(config.nMels + 1)
+        let hzPoints = (0..<(config.nMels + 2)).map { melToHz(melMin + Float($0) * step) }
+        var melFilterFlat = [Float](repeating: 0, count: config.nMels * nBins)
+        for m in 0..<config.nMels {
+            let lower = hzPoints[m], center = hzPoints[m + 1], upper = hzPoints[m + 2]
+            let leftDen = max(center - lower, 1e-10), rightDen = max(upper - center, 1e-10)
+            let enorm: Float = 2.0 / max(upper - lower, 1e-10)
+            for k in 0..<nBins {
+                let f = fftFreqs[k]
+                if f < lower || f > upper { continue }
+                melFilterFlat[m * nBins + k] = ((f <= center) ? (f - lower) / leftDen : (upper - f) / rightDen) * enorm
+            }
+        }
+
+        var melFlat = [Float](repeating: 0, count: config.nMels * nFrames)
+        vDSP_mmul(melFilterFlat, 1, power, 1, &melFlat, 1, vDSP_Length(config.nMels), vDSP_Length(nFrames), vDSP_Length(nBins))
+        var mel = [[Float]](repeating: [Float](repeating: 0, count: nFrames), count: config.nMels)
+        for m in 0..<config.nMels {
+            for f in 0..<nFrames {
+                mel[m][f] = log(melFlat[m * nFrames + f] + config.logZeroGuard)
+            }
+        }
+        if validFrames > 1 {
+            let count = min(validFrames, nFrames)
+            for m in 0..<config.nMels {
+                var mean: Float = 0
+                for f in 0..<count { mean += mel[m][f] }
+                mean /= Float(count)
+                var ssq: Float = 0
+                for f in 0..<count { let d = mel[m][f] - mean; ssq += d * d }
+                var std = sqrt(ssq / Float(count - 1))
+                if !std.isFinite { std = 0 }
+                let d = std + config.cmvnEpsilon
+                for f in 0..<count { mel[m][f] = (mel[m][f] - mean) / d }
+            }
+        }
+        if validFrames < nFrames {
+            for m in 0..<config.nMels {
+                for f in validFrames..<nFrames { mel[m][f] = 0 }
+            }
+        }
+        return (mel, nFrames, validFrames)
     }
 
     @Test func sentencePieceDetokenizerAssemblesUTF8ByteFallbackAndStripsSpecialTokens() {

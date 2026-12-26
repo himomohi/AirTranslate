@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.30.2 - 2026-12-26
+
+Build **1302** applies all five accessibility and performance improvements from the latest Stitch Loop review: non-color OpenAI active rate pills with inline keyword validation feedback and full-width header, pointer-free floating caption repositioning (5 presets, 4-way nudge buttons, `⌘⌥` + Arrow / `⌘⌥0` menu shortcuts), non-color readiness checklist badges (`key.slash.fill` + visible status text), batched provider switches (`<= 1` persist/refresh per switch, `0` on re-selection), and vectorized Accelerate Cohere mel spectrogram extraction (`59.6×–68.4×` faster in local Debug benchmarks).
+
 ## 1.30.1 - 2026-12-26
 
 Build **1301** reduces repeated Core Audio output device lookups during translated speech playback (direct `kAudioHardwarePropertyTranslateUIDToDevice` lookup with route reuse across unchanged speaker UIDs, refreshing on device changes, configuration changes, stop, or playback failure) and optimizes Mistral Voxtral realtime partial caption processing (incremental whitespace trimming, decoupled 50 ms partial coalescing with immediate first-partial and final-caption delivery, and duplicate non-final redraw skipping), backed by new regression tests and opt-in streaming benchmarks.
