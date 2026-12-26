@@ -4,6 +4,17 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.31.1 - 2026-12-26
+
+### Fixed
+
+- **Continuous CPU/layout storm in Settings > Permissions (`ScreenRecordingDragDropGuideView`, `AppSigningStatus`, `SettingsView`):**
+  - Removed the continuous `TimelineView(.animation(minimumInterval: 0.08))` loop from the dashed flow connector (replaced with a static dashed arrow that highlights during active drags) and removed both `ViewThatFits(in: .horizontal)` wrappers in favor of direct `HStack` layouts, eliminating repeated `NSHostingView.layout()` / `SizeFittingLayoutComputer` passes.
+  - Added `@MainActor` `iconCache` for `NSWorkspace.shared.icon(forFile:)`, guarded `AppBundleDragSourceView.updateNSView` so unchanged bundle URLs do not reassign drag metadata, and guarded `NativeBundleDragView.updateTrackingAreas()` by `lastTrackingBounds`.
+  - Cached `AppSigningStatus.current()` once per process via `private static let cachedCurrent` so Security code-signing inspection no longer runs on every render, and guarded `SettingsView.refreshPermissionStatuses()` to assign `@State` only when permission values change.
+  - Added `AppSigningStatusTests.currentStatusIsCachedAndDeterministic()`.
+  - Measured live on macOS with the Screen Recording guide expanded: `ps` CPU dropped from `22.1%` to `0.0%`, `top` CPU from `13.6%` to `0.1%`, threads from `9` to `4`, and `sample` layout-storm frames to `0`.
+
 ## 1.31.0 - 2026-12-26
 
 ### Changed
