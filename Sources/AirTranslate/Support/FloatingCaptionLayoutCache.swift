@@ -4,7 +4,7 @@ import Foundation
 /// 현재 원문·번역의 조판만 보관하며 입력이 달라지면 기존 조판기를 즉시 사용한다.
 @MainActor
 final class FloatingCaptionLayoutCache {
-    static let maximumEntryCount = 2
+    static let maximumEntryCount = 16
     static let maximumCachedInputUTF8Bytes = 64 * 1_024
 
     let maximumEntryCount: Int
@@ -40,6 +40,7 @@ final class FloatingCaptionLayoutCache {
 
     // 앞은 가장 오래 사용한 항목, 뒤는 가장 최근 사용한 항목이다.
     private var entries: [Entry] = []
+    private var cachedFontAttributes: [NSFont: NSDictionary] = [:]
 
     func text(
         _ text: String,
@@ -57,7 +58,17 @@ final class FloatingCaptionLayoutCache {
         let widthBits = Double(availableWidth).bitPattern
         let fallbackWidthBits = fallbackWidthUnits.bitPattern
         // 이름·크기만으로 축약하지 않아 가변 폰트 축, 특성, 행렬 등의 속성도 비교한다.
-        let fontAttributes = font.fontDescriptor.fontAttributes as NSDictionary
+        let fontAttributes: NSDictionary
+        if let cached = cachedFontAttributes[font] {
+            fontAttributes = cached
+        } else {
+            let computed = font.fontDescriptor.fontAttributes as NSDictionary
+            if cachedFontAttributes.count >= 32 {
+                cachedFontAttributes.removeAll(keepingCapacity: true)
+            }
+            cachedFontAttributes[font] = computed
+            fontAttributes = computed
+        }
         if let index = entries.firstIndex(where: {
             $0.matches(text: text, maxLines: maxLines, widthBits: widthBits,
                        font: font, fontAttributes: fontAttributes, fallbackWidthBits: fallbackWidthBits)
@@ -80,6 +91,7 @@ final class FloatingCaptionLayoutCache {
 
     func removeAll() {
         entries.removeAll()
+        cachedFontAttributes.removeAll()
         didReuseLastResult = false
     }
 

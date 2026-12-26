@@ -46,6 +46,11 @@ enum CaptionStyleCopy {
     static var backdrop: String { text("Caption backdrop", "자막 배경 스타일", "字幕の背景", "字幕背景样式") }
     static var translationFirst: String { text("Translation above original", "번역을 원문 위에 표시", "翻訳を原文の上に表示", "译文显示在原文上方") }
     static var keepOnTop: String { text("Keep above other windows", "다른 창 위에 표시", "ほかのウインドウの上に表示", "置于其他窗口上方") }
+    static var alwaysShowControls: String { text("Always show overlay controls", "오버레이 컨트롤 항상 표시", "オーバーレイ操作を常に表示", "始终显示悬浮窗控件") }
+    static var toggleControls: String { text("Toggle overlay controls", "오버레이 컨트롤 표시/숨기기", "オーバーレイ操作の表示切替", "切换悬浮窗控件显示") }
+    static var copyLatestCaption: String { text("Copy latest caption", "최근 자막 복사", "最新の字幕をコピー", "复制最新字幕") }
+    static var cycleBackdrop: String { text("Cycle caption backdrop", "자막 배경 전환", "字幕の背景を切り替え", "切换字幕背景") }
+    static var controlsHint: String { text("Press ⌘⌥H to show or hide overlay controls without hovering. ⌘⌥K copies the latest caption and ⌘⌥B cycles backdrop.", "마우스를 올리지 않아도 ⌘⌥H로 오버레이 컨트롤을 표시하거나 숨길 수 있습니다. ⌘⌥K는 최근 자막 복사, ⌘⌥B는 배경 전환입니다.", "ホバーせずに ⌘⌥H で操作バーを表示/非表示できます。⌘⌥K で最新字幕コピー、⌘⌥B で背景切替。", "无需悬停，按 ⌘⌥H 显示或隐藏控件。⌘⌥K 复制最新字幕，⌘⌥B 切换背景。") }
     static var resetStyle: String { text("Reset style", "스타일 초기화", "スタイルをリセット", "重置样式") }
     static var resetStyleHint: String { text("Reset text, colors, alignment and reading stability? Audio and languages are unchanged.", "글자·색상·정렬·표시 안정성을 기본값으로 되돌립니다. 오디오와 언어는 유지됩니다.", "文字・色・配置・表示の安定性を初期値に戻します。音声と言語は維持されます。", "重置文字、颜色、对齐和显示稳定性。保留音频与语言。") }
     static var cancel: String { text("Cancel", "취소", "キャンセル", "取消") }

@@ -3,28 +3,105 @@ import SwiftUI
 
 enum AirTranslateDesign {
     enum Palette {
-        static let accent = dynamicColor(light: 0x1F9AA8, dark: 0x38C2CF)
-        static let accentBright = dynamicColor(light: 0x38A9B5, dark: 0x54CFDA)
-        static let accentSoft = dynamicColor(light: 0xDDEFF1, dark: 0x183A3F)
-        static let live = dynamicColor(light: 0x1E9E5A, dark: 0x3DD37F)
-        static let liveSoft = dynamicColor(light: 0xE3F4EA, dark: 0x17372A)
-        static let paused = dynamicColor(light: 0xC98A00, dark: 0xF2B53D)
-        static let pausedSoft = dynamicColor(light: 0xF8EED6, dark: 0x3B3018)
+        // Light Mode hex tokens are exposed so tests can verify WCAG 2.2 AA (>= 4.5:1) contrast ratios.
+        static let lightHex: (
+            accent: UInt32,
+            accentBright: UInt32,
+            accentSoft: UInt32,
+            live: UInt32,
+            liveSoft: UInt32,
+            paused: UInt32,
+            pausedSoft: UInt32,
+            danger: UInt32,
+            dangerSoft: UInt32,
+            warning: UInt32,
+            canvas: UInt32,
+            raised: UInt32,
+            raisedHover: UInt32,
+            settledCard: UInt32,
+            hairline: UInt32,
+            hairlineStrong: UInt32,
+            onAccent: UInt32
+        ) = (
+            accent: 0x0F6E7A,
+            accentBright: 0x0D626D,
+            accentSoft: 0xE6F4F6,
+            live: 0x117A42,
+            liveSoft: 0xE8F7EE,
+            paused: 0x8A5600,
+            pausedSoft: 0xFBF3E0,
+            danger: 0xB82E24,
+            dangerSoft: 0xFCECEB,
+            warning: 0x8A5600,
+            canvas: 0xF4F5F7,
+            raised: 0xFFFFFF,
+            raisedHover: 0xF8FAFB,
+            settledCard: 0xFFFFFF,
+            hairline: 0xE5E7EA,
+            hairlineStrong: 0xD4D8DD,
+            onAccent: 0xFFFFFF
+        )
+
+        static let darkHex: (
+            accent: UInt32,
+            accentBright: UInt32,
+            accentSoft: UInt32,
+            live: UInt32,
+            liveSoft: UInt32,
+            paused: UInt32,
+            pausedSoft: UInt32,
+            danger: UInt32,
+            dangerSoft: UInt32,
+            warning: UInt32,
+            canvas: UInt32,
+            raised: UInt32,
+            raisedHover: UInt32,
+            settledCard: UInt32,
+            hairline: UInt32,
+            hairlineStrong: UInt32,
+            onAccent: UInt32
+        ) = (
+            accent: 0x38C2CF,
+            accentBright: 0x54CFDA,
+            accentSoft: 0x183A3F,
+            live: 0x3DD37F,
+            liveSoft: 0x17372A,
+            paused: 0xF2B53D,
+            pausedSoft: 0x3B3018,
+            danger: 0xFF6B5E,
+            dangerSoft: 0x40211F,
+            warning: 0xF2B53D,
+            canvas: 0x121417,
+            raised: 0x1B1E23,
+            raisedHover: 0x22262C,
+            settledCard: 0x16191E,
+            hairline: 0x2B3037,
+            hairlineStrong: 0x3A414A,
+            onAccent: 0x07191B
+        )
+
+        static let accent = dynamicColor(light: lightHex.accent, dark: darkHex.accent)
+        static let accentBright = dynamicColor(light: lightHex.accentBright, dark: darkHex.accentBright)
+        static let accentSoft = dynamicColor(light: lightHex.accentSoft, dark: darkHex.accentSoft)
+        static let live = dynamicColor(light: lightHex.live, dark: darkHex.live)
+        static let liveSoft = dynamicColor(light: lightHex.liveSoft, dark: darkHex.liveSoft)
+        static let paused = dynamicColor(light: lightHex.paused, dark: darkHex.paused)
+        static let pausedSoft = dynamicColor(light: lightHex.pausedSoft, dark: darkHex.pausedSoft)
         static let pausedFill = paused.opacity(0.14)
-        static let danger = dynamicColor(light: 0xD5473B, dark: 0xFF6B5E)
-        static let dangerSoft = dynamicColor(light: 0xF9E7E5, dark: 0x40211F)
+        static let danger = dynamicColor(light: lightHex.danger, dark: darkHex.danger)
+        static let dangerSoft = dynamicColor(light: lightHex.dangerSoft, dark: darkHex.dangerSoft)
         static let dangerFill = danger.opacity(0.14)
-        static let warning = dynamicColor(light: 0xB97600, dark: 0xF2B53D)
-        static let canvas = dynamicColor(light: 0xF4F5F7, dark: 0x121417)
-        static let raised = dynamicColor(light: 0xFFFFFF, dark: 0x1B1E23)
-        static let raisedHover = dynamicColor(light: 0xF8FAFB, dark: 0x22262C)
-        static let settledCard = dynamicColor(light: 0xFFFFFF, dark: 0x16191E)
-        static let hairline = dynamicColor(light: 0xE5E7EA, dark: 0x2B3037)
-        static let hairlineStrong = dynamicColor(light: 0xD4D8DD, dark: 0x3A414A)
+        static let warning = dynamicColor(light: lightHex.warning, dark: darkHex.warning)
+        static let canvas = dynamicColor(light: lightHex.canvas, dark: darkHex.canvas)
+        static let raised = dynamicColor(light: lightHex.raised, dark: darkHex.raised)
+        static let raisedHover = dynamicColor(light: lightHex.raisedHover, dark: darkHex.raisedHover)
+        static let settledCard = dynamicColor(light: lightHex.settledCard, dark: darkHex.settledCard)
+        static let hairline = dynamicColor(light: lightHex.hairline, dark: darkHex.hairline)
+        static let hairlineStrong = dynamicColor(light: lightHex.hairlineStrong, dark: darkHex.hairlineStrong)
         static let textPrimary = Color(nsColor: .labelColor)
         static let textSecondary = Color(nsColor: .secondaryLabelColor)
         static let textTertiary = Color(nsColor: .tertiaryLabelColor)
-        static let onAccent = dynamicColor(light: 0xFFFFFF, dark: 0x07191B)
+        static let onAccent = dynamicColor(light: lightHex.onAccent, dark: darkHex.onAccent)
         static let shadow = dynamicColor(light: 0x000000, dark: 0x000000)
         static let topHighlight = dynamicColor(light: 0xFFFFFF, dark: 0xFFFFFF)
         static let floatingScrimTop = dynamicColor(light: 0x172126, dark: 0x080B0D)
@@ -54,15 +131,15 @@ enum AirTranslateDesign {
     }
 
     enum Typography {
-        static let captionTranslation = Font.system(size: 22, weight: .medium)
-        static let captionOriginal = Font.system(size: 15, weight: .regular)
-        static let stageTitle = Font.system(size: 17, weight: .semibold)
-        static let label = Font.system(size: 13, weight: .medium)
-        static let meta = Font.system(size: 12, weight: .regular)
-        static let sectionLabel = Font.system(size: 11, weight: .semibold)
-        static let consolePrimary = Font.system(size: 15, weight: .semibold)
-        static let settingsTitle = Font.system(size: 22, weight: .semibold)
-        static let libraryRowTitle = Font.system(size: 15, weight: .medium)
+        static let captionTranslation = Font.title2.weight(.medium)
+        static let captionOriginal = Font.body
+        static let stageTitle = Font.title3.weight(.semibold)
+        static let label = Font.callout.weight(.medium)
+        static let meta = Font.caption
+        static let sectionLabel = Font.caption2.weight(.semibold)
+        static let consolePrimary = Font.body.weight(.semibold)
+        static let settingsTitle = Font.title2.weight(.semibold)
+        static let libraryRowTitle = Font.body.weight(.medium)
     }
 
     enum Spacing {

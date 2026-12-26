@@ -16,11 +16,24 @@ package struct DubbingSpeechProgress {
     private static let rememberedSpeechUnitTTL: TimeInterval = 45
     private static let minimumStreamingSpeechDwell: TimeInterval = 0.9
     private static let nearDuplicateThreshold = 0.72
+    private static let whitespaceRegex = try! NSRegularExpression(pattern: #"\s+"#)
+    private static let speakableCharacterSet = CharacterSet.letters.union(.decimalDigits)
+    private static let allowedNormalizedCharacterSet = CharacterSet.letters
+        .union(.decimalDigits)
+        .union(.whitespacesAndNewlines)
+    private static let terminatorCharacterSet = CharacterSet(charactersIn: ".!?。！？\n")
+
+    private struct RememberedEntry {
+        let key: String
+        let rememberedAt: Date
+    }
 
     private let now: () -> Date
     private var lastSpokenText = ""
-    private var spokenUnitKeys: Set<String> = []
-    private var spokenUnitKeyOrder: [(key: String, rememberedAt: Date)] = []
+    private var spokenUnitRefCounts: [String: Int] = [:]
+    private var spokenUnitBigrams: [String: Set<String>] = [:]
+    private var spokenUnitKeyOrder: [RememberedEntry] = []
+    private var spokenUnitHeadIndex = 0
     private var pendingStreamingUnit: PendingStreamingUnit?
 
     package init(now: @escaping () -> Date = Date.init) {
@@ -29,16 +42,20 @@ package struct DubbingSpeechProgress {
 
     package mutating func reset() {
         lastSpokenText = ""
-        spokenUnitKeys.removeAll()
+        spokenUnitRefCounts.removeAll()
+        spokenUnitBigrams.removeAll()
         spokenUnitKeyOrder.removeAll()
+        spokenUnitHeadIndex = 0
         pendingStreamingUnit = nil
     }
 
     package mutating func prime(with translatedText: String, languageID: String) {
         let currentText = Self.speechReadyText(translatedText)
         lastSpokenText = currentText
-        spokenUnitKeys.removeAll()
+        spokenUnitRefCounts.removeAll()
+        spokenUnitBigrams.removeAll()
         spokenUnitKeyOrder.removeAll()
+        spokenUnitHeadIndex = 0
         pendingStreamingUnit = nil
         rememberSpokenUnits(in: currentText, languageID: languageID, at: now())
     }
@@ -112,10 +129,15 @@ package struct DubbingSpeechProgress {
         return unspokenDelta
     }
 
-    private static func speechReadyText(_ text: String) -> String {
-        text
-            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+    private static func collapseWhitespace(_ text: String) -> String {
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        return whitespaceRegex
+            .stringByReplacingMatches(in: text, range: range, withTemplate: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func speechReadyText(_ text: String) -> String {
+        collapseWhitespace(text)
     }
 
     private static func speechDelta(previous: String, current: String) -> String? {
@@ -140,7 +162,7 @@ package struct DubbingSpeechProgress {
 
     private static func speakableText(_ text: String) -> String? {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmedText.rangeOfCharacter(from: .letters.union(.decimalDigits)) != nil else {
+        guard trimmedText.rangeOfCharacter(from: speakableCharacterSet) != nil else {
             return nil
         }
         return trimmedText
@@ -224,11 +246,10 @@ package struct DubbingSpeechProgress {
     private static func speechUnits(from text: String) -> [SpeechUnit] {
         var units: [SpeechUnit] = []
         var currentUnit = ""
-        let terminators = CharacterSet(charactersIn: ".!?。！？\n")
 
         for scalar in text.unicodeScalars {
             currentUnit.unicodeScalars.append(scalar)
-            if terminators.contains(scalar) {
+            if terminatorCharacterSet.contains(scalar) {
                 let unit = speechReadyText(currentUnit)
                 if !unit.isEmpty {
                     units.append(SpeechUnit(text: unit, isTerminated: true))
@@ -275,40 +296,45 @@ package struct DubbingSpeechProgress {
             options: [.caseInsensitive, .diacriticInsensitive],
             locale: Locale(identifier: languageID)
         )
-        let allowedCharacters = CharacterSet.letters
-            .union(.decimalDigits)
-            .union(.whitespacesAndNewlines)
-        let filteredText = String(foldedText.unicodeScalars.map { scalar in
-            allowedCharacters.contains(scalar) ? Character(scalar) : " "
-        })
-
-        return filteredText
-            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        var filteredScalars = String.UnicodeScalarView()
+        filteredScalars.reserveCapacity(foldedText.unicodeScalars.count)
+        for scalar in foldedText.unicodeScalars {
+            filteredScalars.append(allowedNormalizedCharacterSet.contains(scalar) ? scalar : " ")
+        }
+        return collapseWhitespace(String(filteredScalars))
     }
 
     private func isRecentlySpokenSuffixReplay(_ key: String) -> Bool {
         let tokenCount = key.split(separator: " ").count
         guard (1...3).contains(tokenCount) else { return false }
 
-        return spokenUnitKeyOrder.suffix(8).contains { entry in
+        let activeStart = max(spokenUnitHeadIndex, spokenUnitKeyOrder.count - 8)
+        guard activeStart < spokenUnitKeyOrder.count else { return false }
+        return spokenUnitKeyOrder[activeStart...].contains { entry in
             Self.isWholeTokenSuffix(key, of: entry.key)
         }
     }
 
     private func wasRecentlySpoken(_ key: String) -> Bool {
-        spokenUnitKeys.contains(key) || spokenUnitKeys.contains { spokenKey in
-            Self.bigramSimilarity(spokenKey, key) >= Self.nearDuplicateThreshold
+        if spokenUnitRefCounts[key] != nil {
+            return true
+        }
+        let candidateBigrams = Self.bigrams(key)
+        guard !candidateBigrams.isEmpty else { return false }
+        return spokenUnitBigrams.values.contains { spokenBigrams in
+            Self.bigramSimilarity(spokenBigrams, candidateBigrams) >= Self.nearDuplicateThreshold
         }
     }
 
-    private static func bigramSimilarity(_ lhs: String, _ rhs: String) -> Double {
-        let left = bigrams(lhs)
-        let right = bigrams(rhs)
+    private static func bigramSimilarity(_ left: Set<String>, _ right: Set<String>) -> Double {
         guard !left.isEmpty, !right.isEmpty else { return 0 }
 
         let overlap = left.intersection(right).count
         return (2 * Double(overlap)) / Double(left.count + right.count)
+    }
+
+    private static func bigramSimilarity(_ lhs: String, _ rhs: String) -> Double {
+        bigramSimilarity(bigrams(lhs), bigrams(rhs))
     }
 
     private static func isNearDuplicateRevision(
@@ -357,24 +383,47 @@ package struct DubbingSpeechProgress {
     }
 
     private mutating func rememberSpokenUnitKey(_ key: String, at currentTime: Date) {
-        spokenUnitKeys.insert(key)
-        spokenUnitKeyOrder.append((key, currentTime))
-
-        while spokenUnitKeyOrder.count > Self.maximumRememberedSpeechUnits {
-            let removed = spokenUnitKeyOrder.removeFirst()
-            if !spokenUnitKeyOrder.contains(where: { $0.key == removed.key }) {
-                spokenUnitKeys.remove(removed.key)
-            }
+        if let count = spokenUnitRefCounts[key] {
+            spokenUnitRefCounts[key] = count + 1
+        } else {
+            spokenUnitRefCounts[key] = 1
+            spokenUnitBigrams[key] = Self.bigrams(key)
         }
+        spokenUnitKeyOrder.append(RememberedEntry(key: key, rememberedAt: currentTime))
+
+        while (spokenUnitKeyOrder.count - spokenUnitHeadIndex) > Self.maximumRememberedSpeechUnits {
+            evictHeadEntry()
+        }
+        compactSpokenUnitQueueIfNeeded()
     }
 
     private mutating func expireSpokenUnits(at currentTime: Date) {
-        while let first = spokenUnitKeyOrder.first,
-              currentTime.timeIntervalSince(first.rememberedAt) >= Self.rememberedSpeechUnitTTL {
-            let removed = spokenUnitKeyOrder.removeFirst()
-            if !spokenUnitKeyOrder.contains(where: { $0.key == removed.key }) {
-                spokenUnitKeys.remove(removed.key)
-            }
+        while spokenUnitHeadIndex < spokenUnitKeyOrder.count,
+              currentTime.timeIntervalSince(spokenUnitKeyOrder[spokenUnitHeadIndex].rememberedAt)
+                >= Self.rememberedSpeechUnitTTL {
+            evictHeadEntry()
+        }
+        compactSpokenUnitQueueIfNeeded()
+    }
+
+    private mutating func evictHeadEntry() {
+        let removed = spokenUnitKeyOrder[spokenUnitHeadIndex]
+        spokenUnitHeadIndex += 1
+        if let count = spokenUnitRefCounts[removed.key], count > 1 {
+            spokenUnitRefCounts[removed.key] = count - 1
+        } else {
+            spokenUnitRefCounts.removeValue(forKey: removed.key)
+            spokenUnitBigrams.removeValue(forKey: removed.key)
+        }
+    }
+
+    private mutating func compactSpokenUnitQueueIfNeeded() {
+        if spokenUnitHeadIndex >= spokenUnitKeyOrder.count {
+            spokenUnitKeyOrder.removeAll(keepingCapacity: true)
+            spokenUnitHeadIndex = 0
+        } else if spokenUnitHeadIndex >= Self.maximumRememberedSpeechUnits {
+            spokenUnitKeyOrder.removeFirst(spokenUnitHeadIndex)
+            spokenUnitHeadIndex = 0
         }
     }
 

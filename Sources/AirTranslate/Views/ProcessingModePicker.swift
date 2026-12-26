@@ -70,6 +70,7 @@ struct ProcessingModePicker: View {
                 HStack(spacing: 8) {
                     Text(ModePickerCopy.chooseProviderAndModel)
                         .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
                     Spacer()
                     if session.isRunning || session.isStarting {
                         InlineHelpIcon(symbol: "lock.fill", help: AppText.lockedDuringSession)
@@ -208,6 +209,7 @@ struct ProcessingModePicker: View {
                                 .background(AirTranslateDesign.Palette.accentSoft, in: Capsule())
                         }
                         .buttonStyle(.plain)
+                        .airFocusRing(cornerRadius: 12)
                         .help(ModePickerCopy.manageKeys)
                         .accessibilityLabel(ModePickerCopy.manageKeys)
                     }

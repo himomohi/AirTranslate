@@ -4,6 +4,35 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.31.0 - 2026-12-26
+
+### Changed
+
+- **Full Accessibility & Contrast System (`AirTranslateDesign`, `FloatingCaptionWindowController`, `FloatingCaptionWindowView`, `CaptionMenuControls`, `CaptionBoardView`, `SidebarView`, `MenuBarStatusView`, `TranscriptLibraryView`, `docs/index.html`, `intro.html`):**
+  - Updated Light Mode semantic tokens in `AirTranslateDesign.Palette` so all 21 foreground/background pairs meet WCAG 2.2 AA (`>= 4.5:1`), leaving Dark Mode untouched; exposed `lightHex`/`darkHex` for automated contrast verification.
+  - Enabled keyboard-first floating caption controls: `FloatingCaptionPanel` accepts key focus (`canBecomeKey`), added persistent **Always show overlay controls**, `⌘⌥H` HUD toggle, `⌘⌥K` copy latest caption, `⌘⌥B` cycle backdrop, `.airFocusRing` on HUD actions, and non-color HUD status icons + VoiceOver labels.
+  - Migrated `AirTranslateDesign.Typography` to Dynamic Type font styles and scaled `CaptionBoardView.ScrollableTranscriptText` via `NSFont.preferredFont(forTextStyle: .title2)`.
+  - Added `.accessibilityAddTraits(.isHeader)` on section/page headers, labeled `SidebarView` volume `Slider` with accessible value, gave `TranscriptLibraryView` Writing Tools buttons distinct Original/Translation labels, applied `.airFocusRing` across custom `.buttonStyle(.plain)` / `AirTranslatePressButtonStyle` controls, and kept per-turn copy buttons visible on hover or keyboard focus.
+  - Hardened `docs/index.html` (`scroll-padding-top` `84px`/`176px`, `scroll-margin-top`, `[tabindex="0"]:focus-visible`, `role="group"` on `.checklist`, `aria-live="polite"`, synced `aria-checked`, dynamic `lang` on translated caption) and `intro.html` (`--blue: #0062CC`, higher-contrast closing banner, `min-height: 36px` nav links, accessible mobile nav).
+
+### Performance
+
+- **Async startup Keychain checks (`TranslationSessionStore`):** Initialized all 11 `has*APIKey` flags to `false` and checked Keychain presence asynchronously off `@MainActor` with mutation guards so user or test updates are never overwritten.
+- **Dubbing speech progress caching (`DubbingSpeechProgress`):** Cached static whitespace regex and `CharacterSet` instances, stored per-unit `bigrams` sets, and switched eviction to $O(1)$ reference-counted head-index queue compaction.
+- **Floating caption layout cache (`FloatingCaptionLayoutCache`, `FloatingCaptionWindowView`):** Raised default LRU capacity `2 → 16`, cached `NSFont` descriptor attributes dictionaries, and added lightweight `hasAnyVisibleCaptionText(in:)` for `FloatingWindowConfiguratorBridge`.
+- **Cohere inactive buffer skip (`CohereLiveTranscriber`):** Guarded `active && !paused && !failed` before converting `CMSampleBuffer` samples to `Float32`.
+- **Lock-reduced audio pipeline & streaming (`AudioSamplePipelineRegistry`, `GeminiLiveTranslationService`, `SonioxRealtimeTranslationService`, `MistralRealtimeTranscriber`):** Released locks before PCM conversion, Base64 encoding, and WebSocket enqueue while preserving safe teardown draining via `NSCondition`.
+- **Model store manifest cache & bounded downloads (`EmbeddingGemmaModelStore`, `CohereTranscribeModelStore`):** Added persistent `.airtranslate-verified-manifest.json` fingerprint caching, removed duplicate staging verification in `EmbeddingGemmaModelStore`, and parallelized downloads with `maxConcurrentDownloads = 3`.
+- **Bounded concurrent multi-segment translation (`TranslationSessionStore`):** Parallelized concurrent-safe multi-segment paragraphs (`maxConcurrentSegments = 4`) preserving exact order and contiguous progress updates while keeping Hy-MT and streaming OpenAI serial.
+- **Linear-time prefix scan (`TranscriptTextProcessor`):** Rewrote `originalIndex(in:afterNormalizedPrefix:)` to strict $O(N)$ / $O(1)$-space cursor traversal.
+- **Coalesced & single-key settings writes (`TranslationSessionStore`, `AirTranslateApp`):** Switched continuous sliders/color fields to `persistSingleSetting(_:)` and added 150 ms debounced `persistSelectedSettingsCoalesced()` for OpenAI noise-reduction strength with flush on discrete saves and quit.
+- **Off-MainActor transcript library & signature-skipped autosave (`TranslationSessionStore`, `TranscriptLibraryView`):** Skipped unchanged 30 s autosave checkpoints, moved dirty autosave writes to a background serial queue (drained on final save/library access), added preview metadata caching, and introduced `refreshSavedTranscriptsAsync()`.
+
+### Security
+
+- **Gemini Live header auth (`GeminiLiveTranslationService`):** Switched WebSocket startup to `liveWebSocketRequest(apiKey:)` using the `x-goog-api-key` HTTP header instead of `?key=` query parameters.
+- **Qwen result URL SSRF protection & streaming size cap (`QwenAudioFileTranscriptionService`):** Added `validatedResultURL(_:)` allowlisting `.aliyuncs.com`, `.qwencloudapi.com`, and `.qwencloud.com` HTTPS endpoints (blocking IP literals, `localhost`, non-443 ports, and userinfo) and switched fetches to `session.bytes(for:)` bounded by `maximumTranscriptBytes`.
+
 ## 1.30.2 - 2026-12-26
 
 ### Changed

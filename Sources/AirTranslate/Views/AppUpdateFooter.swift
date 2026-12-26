@@ -56,6 +56,7 @@ struct AppUpdateFooter: View {
             .padding(.vertical, 3)
         }
         .buttonStyle(.plain)
+        .airFocusRing(cornerRadius: 6)
         .accessibilityIdentifier("appUpdate")
         .help(AppUpdateCopy.softwareUpdate)
         .accessibilityLabel(AppUpdateCopy.softwareUpdate)

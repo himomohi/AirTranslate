@@ -499,6 +499,7 @@ struct OpenAISettingsView: View {
                                         .foregroundStyle(AirTranslateDesign.Palette.textTertiary)
                                 }
                                 .buttonStyle(.plain)
+                                .airFocusRing(cornerRadius: 6)
                                 .disabled(isLocked)
                                 .accessibilityLabel(OpenAIUICopy.removeKeyword(keyword))
                             }

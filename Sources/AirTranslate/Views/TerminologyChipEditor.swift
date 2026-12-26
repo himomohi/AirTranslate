@@ -57,6 +57,7 @@ struct TerminologyChipEditor: View {
                     .font(AirTranslateDesign.Typography.meta)
                 }
                 .buttonStyle(.plain)
+                .airFocusRing(cornerRadius: 6)
                 .foregroundStyle(AirTranslateDesign.Palette.accent)
             }
 
@@ -107,6 +108,7 @@ struct TerminologyChipEditor: View {
                                                 .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
                                         }
                                         .buttonStyle(.plain)
+                                        .airFocusRing(cornerRadius: 6)
                                         .accessibilityLabel("\(AppText.delete) \(term)")
                                     }
                                 }

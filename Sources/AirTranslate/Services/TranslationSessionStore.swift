@@ -132,6 +132,7 @@ private enum SettingsKey {
     static let floatingCaptionTextSize = "floatingCaptionTextSize"
     static let floatingCaptionLineCount = "floatingCaptionLineCount"
     static let keepsFloatingCaptionAboveOtherWindows = "keepsFloatingCaptionAboveOtherWindows"
+    static let alwaysShowFloatingCaptionControls = "alwaysShowFloatingCaptionControls"
     static let floatingCaptionStability = "floatingCaptionStability"
     static let floatingCaptionTextAlignment = "floatingCaptionTextAlignment"
     static let floatingCaptionCustomPointSize = "floatingCaptionCustomPointSize"
@@ -485,8 +486,9 @@ private final class AudioSamplePipelineRegistry: @unchecked Sendable {
         let cohereTranscriber: CohereLiveTranscriber
     }
 
-    private let lock = NSLock()
+    private let condition = NSCondition()
     private var pipeline: Pipeline?
+    private var inFlightAppendCount = 0
 
     func publish(
         generation: UInt64,
@@ -502,7 +504,7 @@ private final class AudioSamplePipelineRegistry: @unchecked Sendable {
         qwenTranslator: QwenRealtimeTranslationService,
         cohereTranscriber: CohereLiveTranscriber
     ) {
-        lock.lock()
+        condition.lock()
         pipeline = Pipeline(
             generation: generation,
             transcriber: transcriber,
@@ -517,22 +519,37 @@ private final class AudioSamplePipelineRegistry: @unchecked Sendable {
             qwenTranslator: qwenTranslator,
             cohereTranscriber: cohereTranscriber
         )
-        lock.unlock()
+        condition.unlock()
     }
 
     func clear() {
-        lock.lock()
+        condition.lock()
         pipeline = nil
-        lock.unlock()
+        while inFlightAppendCount > 0 {
+            condition.wait()
+        }
+        condition.unlock()
     }
 
     func append(_ sampleBuffer: CMSampleBuffer, generation: UInt64) {
-        lock.lock()
-        defer { lock.unlock() }
-        guard let pipeline, pipeline.generation == generation else { return }
+        condition.lock()
+        guard let pipeline, pipeline.generation == generation else {
+            condition.unlock()
+            return
+        }
+        inFlightAppendCount += 1
+        condition.unlock()
+        defer {
+            condition.lock()
+            inFlightAppendCount -= 1
+            if inFlightAppendCount == 0 {
+                condition.broadcast()
+            }
+            condition.unlock()
+        }
 
-        // clear() waits for any in-flight append to finish before the MainActor
-        // stops or replaces these backends.
+        // Release the lock before PCM/Base64/JSON/WebSocket work so capture callbacks do not stall
+        // teardown checks or other writers, while clear() still waits for active appends to drain.
         pipeline.transcriber.append(sampleBuffer)
         pipeline.openAITranscriber.append(sampleBuffer)
         pipeline.geminiLiveTranslator.append(sampleBuffer)
@@ -678,7 +695,7 @@ final class TranslationSessionStore {
                 return
             }
 
-            persistSelectedSettings()
+            persistSingleSetting { $0.set(translatedVoiceVolume, forKey: SettingsKey.translatedVoiceVolume) }
             applyTranslatedVoiceVolume()
         }
     }
@@ -1101,16 +1118,36 @@ final class TranslationSessionStore {
         }
     }
 
-    var hasOpenAIAPIKey = OpenAIAPIKeyStore.hasAPIKey()
-    var hasGeminiAPIKey = GeminiAPIKeyStore.hasAPIKey()
-    var hasAzureSpeechAPIKey = AzureSpeechAPIKeyStore.hasAPIKey()
-    var hasOpenRouterAPIKey = OpenRouterAPIKeyStore.hasAPIKey()
-    var hasJevAPIKey = JevAPIKeyStore.hasAPIKey()
+    @ObservationIgnored private var isApplyingAsyncKeychainSnapshot = false
+    @ObservationIgnored private var mutatedAPIKeyProperties: Set<String> = []
+    @ObservationIgnored private var pendingCoalescedSettingsPersistTask: Task<Void, Never>?
+    @ObservationIgnored private let transcriptAutosaveQueue = DispatchQueue(label: "AirTranslate.TranscriptAutosave", qos: .utility)
+    @ObservationIgnored private var lastAutosaveSignature: (baseFileName: String, source: String, translation: String)?
+    @ObservationIgnored private var cachedTranscriptPreviews: [String: (date: Date, size: Int64, preview: String)] = [:]
+    @ObservationIgnored private var savedTranscriptLoadGeneration: UInt64 = 0
+
+    var hasOpenAIAPIKey = false {
+        didSet { if !isApplyingAsyncKeychainSnapshot { mutatedAPIKeyProperties.insert("openAI") } }
+    }
+    var hasGeminiAPIKey = false {
+        didSet { if !isApplyingAsyncKeychainSnapshot { mutatedAPIKeyProperties.insert("gemini") } }
+    }
+    var hasAzureSpeechAPIKey = false {
+        didSet { if !isApplyingAsyncKeychainSnapshot { mutatedAPIKeyProperties.insert("azure") } }
+    }
+    var hasOpenRouterAPIKey = false {
+        didSet { if !isApplyingAsyncKeychainSnapshot { mutatedAPIKeyProperties.insert("openRouter") } }
+    }
+    var hasJevAPIKey = false {
+        didSet { if !isApplyingAsyncKeychainSnapshot { mutatedAPIKeyProperties.insert("jev") } }
+    }
     var jevSelectionStatus = JevCopy.ready
     @ObservationIgnored private let jevSelector = JevTranscriptSelector()
     // 이미 큐에 있던 확정 요청의 판단만 다음 번역까지 보관한다. 다른 세션이나 입력에 재사용하지 않는다.
     @ObservationIgnored private var bufferedJevSelections: [UUID: JevTranscriptSelection] = [:]
-    var hasNariAPIKey = NariAPIKeyStore.hasAPIKey()
+    var hasNariAPIKey = false {
+        didSet { if !isApplyingAsyncKeychainSnapshot { mutatedAPIKeyProperties.insert("nari") } }
+    }
     var nariTranscriptionModel = NariTranscriptionModel.off {
         didSet {
             guard nariTranscriptionModel != oldValue else { return }
@@ -1144,7 +1181,9 @@ final class TranslationSessionStore {
     private var nariFinalizedItemIDs: Set<String> = []
     private var nariItemOrder: [String] = []
     private var nariSavedTranscriptText = ""
-    var hasQwenAPIKey = QwenAPIKeyStore.hasAPIKey()
+    var hasQwenAPIKey = false {
+        didSet { if !isApplyingAsyncKeychainSnapshot { mutatedAPIKeyProperties.insert("qwen") } }
+    }
     var qwenWorkspaceID = "" {
         didSet { persistSelectedSettings() }
     }
@@ -1197,7 +1236,9 @@ final class TranslationSessionStore {
         return hasQwenAPIKey && hasRequiredWorkspace
     }
 
-    var hasSonioxAPIKey = SonioxAPIKeyStore.hasAPIKey()
+    var hasSonioxAPIKey = false {
+        didSet { if !isApplyingAsyncKeychainSnapshot { mutatedAPIKeyProperties.insert("soniox") } }
+    }
     var sonioxTranslationModel = SonioxTranslationModel.off {
         didSet {
             guard sonioxTranslationModel != oldValue else { return }
@@ -1239,7 +1280,9 @@ final class TranslationSessionStore {
     private var sonioxSavedSourceText = ""
     private var sonioxSavedTranslationText = ""
 
-    var hasMistralAPIKey = MistralAPIKeyStore.hasAPIKey()
+    var hasMistralAPIKey = false {
+        didSet { if !isApplyingAsyncKeychainSnapshot { mutatedAPIKeyProperties.insert("mistral") } }
+    }
     var mistralTranscriptionModel = MistralTranscriptionModel.off {
         didSet {
             guard mistralTranscriptionModel != oldValue else { return }
@@ -1276,7 +1319,9 @@ final class TranslationSessionStore {
     private var mistralItemOrder: [String] = []
     private var mistralSavedTranscriptText = ""
 
-    var hasGrokAPIKey = GrokAPIKeyStore.hasAPIKey()
+    var hasGrokAPIKey = false {
+        didSet { if !isApplyingAsyncKeychainSnapshot { mutatedAPIKeyProperties.insert("grok") } }
+    }
     var grokTranscriptionModel = GrokTranscriptionModel.off {
         didSet {
             guard grokTranscriptionModel != oldValue else { return }
@@ -1378,7 +1423,9 @@ final class TranslationSessionStore {
 #if DEBUG
     var azureTranslationForTesting: (@MainActor (String) async throws -> String)?
 #endif
-    var hasMetaAPIKey = MetaAPIKeyStore.hasAPIKey()
+    var hasMetaAPIKey = false {
+        didSet { if !isApplyingAsyncKeychainSnapshot { mutatedAPIKeyProperties.insert("meta") } }
+    }
     var requestedSettingsCategoryID: String?
     var requestedAPIKeyProvider: CredentialProvider?
     private(set) var preferredOpenAIOutputMode = LiveOutputMode.translation {
@@ -1406,7 +1453,13 @@ final class TranslationSessionStore {
     var openAIRealtimeOptions = OpenAIRealtimeSessionOptions() {
         didSet {
             guard openAIRealtimeOptions != oldValue else { return }
-            persistSelectedSettings()
+            var withoutStrength = openAIRealtimeOptions
+            withoutStrength.noiseReductionStrength = oldValue.noiseReductionStrength
+            if withoutStrength == oldValue {
+                persistSelectedSettingsCoalesced()
+            } else {
+                persistSelectedSettings()
+            }
         }
     }
 
@@ -1642,6 +1695,7 @@ final class TranslationSessionStore {
             activeAutosaveSourceText = ""
             activeAutosaveTranslatedText = ""
             activeAutosaveBaseFileName = nil
+            lastAutosaveSignature = nil
         }
     }
     var floatingCaptionDisplayMode = FloatingCaptionDisplayMode.originalAndTranslation {
@@ -1664,7 +1718,7 @@ final class TranslationSessionStore {
                 floatingCaptionCustomPointSize = clamped
                 return
             }
-            persistSelectedSettings()
+            persistSingleSetting { $0.set(Double(floatingCaptionCustomPointSize), forKey: SettingsKey.floatingCaptionCustomPointSize) }
         }
     }
     var floatingCaptionLineCount = FloatingCaptionLineCount.three {
@@ -1672,6 +1726,24 @@ final class TranslationSessionStore {
     }
     var keepsFloatingCaptionAboveOtherWindows = true {
         didSet { persistSelectedSettings() }
+    }
+    var alwaysShowFloatingCaptionControls = false {
+        didSet { persistSelectedSettings() }
+    }
+    var isFloatingCaptionHUDVisible = false
+    func copyLatestFloatingCaption() -> Bool {
+        let primary = floatingCaptionDisplayMode == .original
+            ? floatingSourceText
+            : (!floatingTranslationText.isEmpty ? floatingTranslationText : floatingSourceText)
+        let trimmed = primary.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != AppText.translating else { return false }
+        NSPasteboard.general.clearContents()
+        return NSPasteboard.general.setString(trimmed, forType: .string)
+    }
+    func cycleFloatingCaptionBackdrop() {
+        let cases = FloatingCaptionBackdrop.allCases
+        guard let index = cases.firstIndex(of: floatingCaptionStyle.backdrop), !cases.isEmpty else { return }
+        floatingCaptionStyle.backdrop = cases[(index + 1) % cases.count]
     }
     var floatingCaptionStability = FloatingCaptionStability.balanced {
         didSet { persistSelectedSettings() }
@@ -1688,10 +1760,10 @@ final class TranslationSessionStore {
         }
     }
     var floatingCaptionTextColorHex = FloatingCaptionAppearance.defaultTextColorHex {
-        didSet { persistSelectedSettings() }
+        didSet { persistSingleSetting { $0.set(floatingCaptionTextColorHex, forKey: SettingsKey.floatingCaptionTextColorHex) } }
     }
     var floatingCaptionBackgroundColorHex = FloatingCaptionAppearance.defaultBackgroundColorHex {
-        didSet { persistSelectedSettings() }
+        didSet { persistSingleSetting { $0.set(floatingCaptionBackgroundColorHex, forKey: SettingsKey.floatingCaptionBackgroundColorHex) } }
     }
     var floatingCaptionBackgroundOpacity = FloatingCaptionAppearance.defaultBackgroundOpacity {
         didSet {
@@ -1700,7 +1772,7 @@ final class TranslationSessionStore {
                 floatingCaptionBackgroundOpacity = clamped
                 return
             }
-            persistSelectedSettings()
+            persistSingleSetting { $0.set(floatingCaptionBackgroundOpacity, forKey: SettingsKey.floatingCaptionBackgroundOpacity) }
         }
     }
     /// Text width the floating window currently offers, reported by the view so
@@ -2167,10 +2239,48 @@ final class TranslationSessionStore {
         } catch {
             transcriptLibraryError = error.localizedDescription
         }
-        if screenshotDemoEnabled { loadProductHuntScreenshotDemo() }
+        if screenshotDemoEnabled {
+            loadProductHuntScreenshotDemo()
+        } else {
+            startAsyncAPIKeyPresenceRefresh()
+        }
         refreshModelAvailability()
         if isUsingHyMT { refreshHyMTModel() }
         if isUsingCohere { refreshCohereModel() }
+    }
+
+    private func startAsyncAPIKeyPresenceRefresh() {
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let snapshot = (
+                openAI: OpenAIAPIKeyStore.hasAPIKey(),
+                gemini: GeminiAPIKeyStore.hasAPIKey(),
+                azure: AzureSpeechAPIKeyStore.hasAPIKey(),
+                openRouter: OpenRouterAPIKeyStore.hasAPIKey(),
+                jev: JevAPIKeyStore.hasAPIKey(),
+                nari: NariAPIKeyStore.hasAPIKey(),
+                qwen: QwenAPIKeyStore.hasAPIKey(),
+                soniox: SonioxAPIKeyStore.hasAPIKey(),
+                mistral: MistralAPIKeyStore.hasAPIKey(),
+                grok: GrokAPIKeyStore.hasAPIKey(),
+                meta: MetaAPIKeyStore.hasAPIKey()
+            )
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.isApplyingAsyncKeychainSnapshot = true
+                defer { self.isApplyingAsyncKeychainSnapshot = false }
+                if !self.mutatedAPIKeyProperties.contains("openAI") { self.hasOpenAIAPIKey = snapshot.openAI }
+                if !self.mutatedAPIKeyProperties.contains("gemini") { self.hasGeminiAPIKey = snapshot.gemini }
+                if !self.mutatedAPIKeyProperties.contains("azure") { self.hasAzureSpeechAPIKey = snapshot.azure }
+                if !self.mutatedAPIKeyProperties.contains("openRouter") { self.hasOpenRouterAPIKey = snapshot.openRouter }
+                if !self.mutatedAPIKeyProperties.contains("jev") { self.hasJevAPIKey = snapshot.jev }
+                if !self.mutatedAPIKeyProperties.contains("nari") { self.hasNariAPIKey = snapshot.nari }
+                if !self.mutatedAPIKeyProperties.contains("qwen") { self.hasQwenAPIKey = snapshot.qwen }
+                if !self.mutatedAPIKeyProperties.contains("soniox") { self.hasSonioxAPIKey = snapshot.soniox }
+                if !self.mutatedAPIKeyProperties.contains("mistral") { self.hasMistralAPIKey = snapshot.mistral }
+                if !self.mutatedAPIKeyProperties.contains("grok") { self.hasGrokAPIKey = snapshot.grok }
+                if !self.mutatedAPIKeyProperties.contains("meta") { self.hasMetaAPIKey = snapshot.meta }
+            }
+        }
     }
 
     private func loadProductHuntScreenshotDemo() {
@@ -3144,7 +3254,7 @@ final class TranslationSessionStore {
         transcriptCleanupTask = nil
         commitCurrentPartial()
         organizeCurrentTranscript(sourceTextOverride: visibleTranscript())
-        _ = checkpointPendingTranscriptSave()
+        _ = checkpointPendingTranscriptSave(synchronously: true)
         setCaptionersPaused(true)
         stopSpeaking()
         isPaused = true
@@ -4616,6 +4726,7 @@ final class TranslationSessionStore {
             activeAutosaveSourceText = ""
             activeAutosaveTranslatedText = ""
             activeAutosaveBaseFileName = nil
+            lastAutosaveSignature = nil
         } catch {
             refreshAfterDeletionFailure(error)
         }
@@ -6189,6 +6300,7 @@ final class TranslationSessionStore {
         activeAutosaveSourceText = ""
         activeAutosaveTranslatedText = ""
         activeAutosaveBaseFileName = nil
+        lastAutosaveSignature = nil
         transcriptCheckpointTask?.cancel()
         transcriptCheckpointTask = nil
         stopSpeaking()
@@ -6460,6 +6572,9 @@ final class TranslationSessionStore {
         if defaults.object(forKey: SettingsKey.keepsFloatingCaptionAboveOtherWindows) != nil {
             keepsFloatingCaptionAboveOtherWindows = defaults.bool(forKey: SettingsKey.keepsFloatingCaptionAboveOtherWindows)
         }
+        if defaults.object(forKey: SettingsKey.alwaysShowFloatingCaptionControls) != nil {
+            alwaysShowFloatingCaptionControls = defaults.bool(forKey: SettingsKey.alwaysShowFloatingCaptionControls)
+        }
         if let stabilityID = defaults.string(forKey: SettingsKey.floatingCaptionStability),
            let stability = FloatingCaptionStability(rawValue: stabilityID) {
             floatingCaptionStability = stability
@@ -6645,8 +6760,33 @@ final class TranslationSessionStore {
         }
     }
 
+    private func persistSingleSetting(_ write: (UserDefaults) -> Void) {
+        guard !isRestoringSelectedSettings, !screenshotDemoEnabled else { return }
+        write(settingsDefaults)
+    }
+
+    func persistSelectedSettingsCoalesced() {
+        guard !isRestoringSelectedSettings, !screenshotDemoEnabled else { return }
+        pendingCoalescedSettingsPersistTask?.cancel()
+        pendingCoalescedSettingsPersistTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled, let self else { return }
+            self.pendingCoalescedSettingsPersistTask = nil
+            self.persistSelectedSettings()
+        }
+    }
+
+    func flushPendingSettingsPersist() {
+        guard pendingCoalescedSettingsPersistTask != nil else { return }
+        pendingCoalescedSettingsPersistTask?.cancel()
+        pendingCoalescedSettingsPersistTask = nil
+        persistSelectedSettings()
+    }
+
     private func persistSelectedSettings() {
         guard !isRestoringSelectedSettings else { return }
+        pendingCoalescedSettingsPersistTask?.cancel()
+        pendingCoalescedSettingsPersistTask = nil
         if settingsBatchDepth > 0 {
             batchNeedsPersistSettings = true
             return
@@ -6732,6 +6872,7 @@ final class TranslationSessionStore {
         defaults.set(floatingCaptionTextSize.id, forKey: SettingsKey.floatingCaptionTextSize)
         defaults.set(floatingCaptionLineCount.id, forKey: SettingsKey.floatingCaptionLineCount)
         defaults.set(keepsFloatingCaptionAboveOtherWindows, forKey: SettingsKey.keepsFloatingCaptionAboveOtherWindows)
+        defaults.set(alwaysShowFloatingCaptionControls, forKey: SettingsKey.alwaysShowFloatingCaptionControls)
         defaults.set(floatingCaptionStability.id, forKey: SettingsKey.floatingCaptionStability)
         defaults.set(floatingCaptionTextAlignment.id, forKey: SettingsKey.floatingCaptionTextAlignment)
         if let data = try? JSONEncoder().encode(floatingCaptionStyle) {
@@ -6823,23 +6964,85 @@ final class TranslationSessionStore {
     }
 
     private func loadSavedTranscripts() {
+        transcriptAutosaveQueue.sync {}
         do {
-            let transcriptFiles = try transcriptFileURLs().map { fileURL in
-                let values = try fileURL.resourceValues(forKeys: [.contentModificationDateKey])
-                return SavedTranscriptFile(
-                    fileName: fileURL.lastPathComponent,
-                    previewText: transcriptPreview(fileURL: fileURL),
-                    updatedAt: values.contentModificationDate ?? Date.distantPast
-                )
-            }
-            savedTranscripts = groupedSavedTranscripts(from: transcriptFiles)
-            sortSavedTranscripts()
+            let fileURLs = try transcriptFileURLs()
+            let (transcripts, nextCache) = Self.readSavedTranscriptFiles(
+                fileURLs: fileURLs,
+                existingCache: cachedTranscriptPreviews
+            )
+            cachedTranscriptPreviews = nextCache
+            savedTranscripts = Self.groupedSavedTranscripts(from: transcripts).sorted { $0.updatedAt > $1.updatedAt }
         } catch {
             transcriptLibraryError = error.localizedDescription
         }
     }
 
-    private func transcriptPreview(fileURL: URL) -> String {
+    func refreshSavedTranscriptsAsync() async {
+        savedTranscriptLoadGeneration &+= 1
+        let generation = savedTranscriptLoadGeneration
+        let directory = transcriptsDirectoryURL
+        let existingCache = cachedTranscriptPreviews
+        let autosaveQueue = transcriptAutosaveQueue
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<([SavedTranscript], [String: (date: Date, size: Int64, preview: String)]), Error> in
+            autosaveQueue.sync {}
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey, .fileSizeKey]
+                let urls = try FileManager.default.contentsOfDirectory(
+                    at: directory,
+                    includingPropertiesForKeys: Array(keys),
+                    options: [.skipsHiddenFiles]
+                )
+                let filtered = try urls.filter { url in
+                    guard url.pathExtension == "txt" else { return false }
+                    let values = try url.resourceValues(forKeys: keys)
+                    return values.isRegularFile == true && values.isSymbolicLink == false
+                }
+                let (files, nextCache) = Self.readSavedTranscriptFiles(fileURLs: filtered, existingCache: existingCache)
+                let grouped = Self.groupedSavedTranscripts(from: files).sorted { $0.updatedAt > $1.updatedAt }
+                return .success((grouped, nextCache))
+            } catch {
+                return .failure(error)
+            }
+        }.value
+        guard savedTranscriptLoadGeneration == generation else { return }
+        switch result {
+        case let .success((grouped, nextCache)):
+            cachedTranscriptPreviews = nextCache
+            savedTranscripts = grouped
+        case let .failure(error):
+            transcriptLibraryError = error.localizedDescription
+        }
+    }
+
+    nonisolated private static func readSavedTranscriptFiles(
+        fileURLs: [URL],
+        existingCache: [String: (date: Date, size: Int64, preview: String)]
+    ) -> ([SavedTranscriptFile], [String: (date: Date, size: Int64, preview: String)]) {
+        var nextCache: [String: (date: Date, size: Int64, preview: String)] = [:]
+        let files: [SavedTranscriptFile] = fileURLs.map { fileURL in
+            let name = fileURL.lastPathComponent
+            let values = try? fileURL.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+            let updatedAt = values?.contentModificationDate ?? Date.distantPast
+            let fileSize = Int64(values?.fileSize ?? -1)
+            let preview: String
+            if let cached = existingCache[name], cached.date == updatedAt, cached.size == fileSize {
+                preview = cached.preview
+            } else {
+                preview = transcriptPreview(fileURL: fileURL)
+            }
+            nextCache[name] = (date: updatedAt, size: fileSize, preview: preview)
+            return SavedTranscriptFile(
+                fileName: name,
+                previewText: preview,
+                updatedAt: updatedAt
+            )
+        }
+        return (files, nextCache)
+    }
+
+    nonisolated private static func transcriptPreview(fileURL: URL) -> String {
         guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return "" }
         defer { try? handle.close() }
 
@@ -6870,7 +7073,7 @@ final class TranslationSessionStore {
         return bytes
     }
 
-    private func groupedSavedTranscripts(from files: [SavedTranscriptFile]) -> [SavedTranscript] {
+    nonisolated private static func groupedSavedTranscripts(from files: [SavedTranscriptFile]) -> [SavedTranscript] {
         var standaloneTranscripts: [SavedTranscript] = []
         var partialTranscripts: [String: PartialSavedTranscript] = [:]
 
@@ -6962,21 +7165,26 @@ final class TranslationSessionStore {
     }
 
     @discardableResult
-    private func checkpointPendingTranscriptSave() -> Bool {
+    private func checkpointPendingTranscriptSave(synchronously: Bool = false) -> Bool {
         guard isTranscriptPersistenceEnabled else { return false }
-        return persistPendingTranscriptSave(clearsStagedText: false, reloadsLibrary: false)
+        return persistPendingTranscriptSave(
+            clearsStagedText: false,
+            reloadsLibrary: false,
+            synchronously: synchronously
+        )
     }
 
     @discardableResult
     private func flushPendingTranscriptSave() -> Bool {
         guard isTranscriptPersistenceEnabled else { return false }
-        return persistPendingTranscriptSave(clearsStagedText: true, reloadsLibrary: true)
+        return persistPendingTranscriptSave(clearsStagedText: true, reloadsLibrary: true, synchronously: true)
     }
 
     @discardableResult
     private func persistPendingTranscriptSave(
         clearsStagedText: Bool,
-        reloadsLibrary: Bool
+        reloadsLibrary: Bool,
+        synchronously: Bool = false
     ) -> Bool {
         guard isTranscriptPersistenceEnabled else { return false }
 
@@ -7025,10 +7233,18 @@ final class TranslationSessionStore {
             activeAutosaveTranslatedText = qwenTranslationTranscript.completed
         }
 
-        return persistStagedTranscriptSave(clearsStagedText: clearsStagedText, reloadsLibrary: reloadsLibrary)
+        return persistStagedTranscriptSave(
+            clearsStagedText: clearsStagedText,
+            reloadsLibrary: reloadsLibrary,
+            synchronously: synchronously
+        )
     }
 
-    private func persistStagedTranscriptSave(clearsStagedText: Bool, reloadsLibrary: Bool) -> Bool {
+    private func persistStagedTranscriptSave(
+        clearsStagedText: Bool,
+        reloadsLibrary: Bool,
+        synchronously: Bool = false
+    ) -> Bool {
         guard isTranscriptPersistenceEnabled else { return false }
         let sourceText = activeAutosaveSourceText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !sourceText.isEmpty else { return false }
@@ -7037,22 +7253,60 @@ final class TranslationSessionStore {
         let baseFileName = activeAutosaveBaseFileName
             ?? makeTranscriptFileName(for: sourceText, date: updatedAt)
         activeAutosaveBaseFileName = baseFileName
+        let signature = (baseFileName: baseFileName, source: sourceText, translation: activeAutosaveTranslatedText)
+        if !clearsStagedText,
+           let previous = lastAutosaveSignature,
+           previous.baseFileName == signature.baseFileName,
+           previous.source == signature.source,
+           previous.translation == signature.translation {
+            return true
+        }
+
         let savedFiles = savedTranscriptFiles(
             sourceText: sourceText,
             translatedText: activeAutosaveTranslatedText,
             baseFileName: baseFileName
         )
 
+        if !clearsStagedText && !synchronously {
+            let directory = transcriptsDirectoryURL
+            let writes = savedFiles.map { (url: transcriptURL(fileName: $0.fileName), text: $0.text) }
+            lastAutosaveSignature = signature
+            transcriptAutosaveQueue.async { [weak self] in
+                do {
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    for write in writes {
+                        try write.text.write(to: write.url, atomically: true, encoding: .utf8)
+                    }
+                    if reloadsLibrary {
+                        Task { @MainActor [weak self] in
+                            guard let self, self.isTranscriptLibraryPresented else { return }
+                            await self.refreshSavedTranscriptsAsync()
+                        }
+                    }
+                } catch {
+                    let message = error.localizedDescription
+                    Task { @MainActor [weak self] in
+                        self?.statusMessage = AppText.saveLibraryFailed(message)
+                    }
+                }
+            }
+            return true
+        }
+
+        transcriptAutosaveQueue.sync {}
         for savedFile in savedFiles {
             guard writeTranscriptText(savedFile.text, fileName: savedFile.fileName) else {
                 return false
             }
         }
-
         if clearsStagedText {
             activeAutosaveSourceText = ""
             activeAutosaveTranslatedText = ""
             activeAutosaveBaseFileName = nil
+            lastAutosaveSignature = nil
+        } else {
+            lastAutosaveSignature = signature
         }
         if reloadsLibrary && isTranscriptLibraryPresented {
             loadSavedTranscripts()
@@ -7224,7 +7478,7 @@ final class TranslationSessionStore {
         return "\(stem)-\(suffix).txt"
     }
 
-    private func transcriptVariantInfo(_ fileName: String) -> (baseFileName: String, part: SavedTranscriptPart)? {
+    nonisolated private static func transcriptVariantInfo(_ fileName: String) -> (baseFileName: String, part: SavedTranscriptPart)? {
         let variants: [(suffix: String, part: SavedTranscriptPart)] = [
             ("_original.txt", .original),
             ("_translation.txt", .translation),
@@ -8855,12 +9109,16 @@ final class TranslationSessionStore {
             options: translationOptions,
             hyMTOptions: hyMTOptions
         )
+        let isStreamingOpenAIText = openAITranslationModel.isEnabled && !openAITranslationModel.usesRealtimeAudioTranslation
+        let usesBoundedConcurrency = !isUsingHyMT && !isStreamingOpenAIText
+        let maxConcurrentSegments = 4
         var translatedParagraphs: [String] = []
         var consecutiveCacheHitCount = 0
         for segments in paragraphSegments {
-            var translatedSegments: [String] = []
+            var resolvedSegments = Array<String?>(repeating: nil, count: segments.count)
+            var uncachedIndices: [Int] = []
 
-            for segment in segments {
+            for (index, segment) in segments.enumerated() {
                 try Task.checkCancellation()
                 let cacheKey = cacheKeyPrefix + segment
                 if !isUsingHyMT, let cachedSegment = translationSegmentCache.value(forKey: cacheKey) {
@@ -8869,10 +9127,104 @@ final class TranslationSessionStore {
                         await Task.yield()
                         try Task.checkCancellation()
                     }
+                    resolvedSegments[index] = cachedSegment
+                } else {
+                    consecutiveCacheHitCount = 0
+                    uncachedIndices.append(index)
+                }
+            }
+
+            if usesBoundedConcurrency && uncachedIndices.count > 1 {
+                let translatorService = translator
+                let model = selectedModel
+                let completedParagraphs = translatedParagraphs
+                var nextPublishIndex = 0
+                var sawFallback = false
+                var sawKeptOriginal = false
+
+                try await withThrowingTaskGroup(of: (Int, String, Bool, Bool).self) { group in
+                    var nextOffset = 0
+                    func enqueueNext() {
+                        guard nextOffset < uncachedIndices.count else { return }
+                        let segmentIndex = uncachedIndices[nextOffset]
+                        let segment = segments[segmentIndex]
+                        nextOffset += 1
+                        group.addTask {
+                            try Task.checkCancellation()
+                            let translated = try await translatorService.translate(
+                                segment,
+                                source: source,
+                                target: target,
+                                model: model,
+                                options: translationOptions
+                            )
+                            let fellBack = await translatorService.usesRealtimeFallback(source: source, target: target)
+                            let keptOriginal = await translatorService.didKeepOriginalForProtectedTerms
+                            return (segmentIndex, translated, fellBack, keptOriginal)
+                        }
+                    }
+
+                    let initialBatch = min(maxConcurrentSegments, uncachedIndices.count)
+                    for _ in 0..<initialBatch {
+                        enqueueNext()
+                    }
+
+                    while let (segmentIndex, translatedSegment, fellBack, keptOriginal) = try await group.next() {
+                        try Task.checkCancellation()
+                        sawFallback = sawFallback || fellBack
+                        if keptOriginal {
+                            sawKeptOriginal = true
+                            if !Task.isCancelled, source == sourceLanguage, target == targetLanguage,
+                               translationOptions == appleTranslationOptions {
+                                isUsingAppleRealtimeFallback = sawFallback
+                                didKeepOriginalForAppleProtectedTerms = true
+                                statusMessage = AppleTranslationCopy.termsFallback
+                            }
+                            group.cancelAll()
+                            throw TranslationServiceError.protectedTermsNotPreserved
+                        }
+                        let organizedSegment = Self.organizedTranslationSegment(
+                            translatedSegment, language: target, options: segmentationOptions
+                        )
+                        cacheTranslatedSegment(organizedSegment, forKey: cacheKeyPrefix + segments[segmentIndex])
+                        resolvedSegments[segmentIndex] = organizedSegment
+
+                        while nextPublishIndex < resolvedSegments.count, resolvedSegments[nextPublishIndex] != nil {
+                            nextPublishIndex += 1
+                        }
+                        if nextPublishIndex > 0 {
+                            let prefix = resolvedSegments[..<nextPublishIndex].compactMap { $0 }
+                            let partialText = (completedParagraphs + [prefix.joined(separator: "\n")])
+                                .joined(separator: "\n\n")
+                                .trimmingCharacters(in: .whitespacesAndNewlines)
+                            if !partialText.isEmpty {
+                                progress(partialText)
+                            }
+                        }
+                        enqueueNext()
+                    }
+                }
+
+                if !Task.isCancelled, source == sourceLanguage, target == targetLanguage,
+                   translationOptions == appleTranslationOptions {
+                    isUsingAppleRealtimeFallback = sawFallback
+                    if sawKeptOriginal {
+                        didKeepOriginalForAppleProtectedTerms = true
+                        statusMessage = AppleTranslationCopy.termsFallback
+                    }
+                }
+                translatedParagraphs.append(resolvedSegments.compactMap { $0 }.joined(separator: "\n"))
+                continue
+            }
+
+            var translatedSegments: [String] = []
+            for (index, segment) in segments.enumerated() {
+                if let cachedSegment = resolvedSegments[index] {
                     translatedSegments.append(cachedSegment)
                     continue
                 }
-                consecutiveCacheHitCount = 0
+                try Task.checkCancellation()
+                let cacheKey = cacheKeyPrefix + segment
 
                 let translatedSegment: String
                 if isUsingHyMT {
@@ -8892,7 +9244,7 @@ final class TranslationSessionStore {
 #else
                     translatedSegment = try await hyMTTranslator.translate(segment, source: source, target: target, options: hyMTOptions, model: selectedHyMTModel, progress: publishPartial)
 #endif
-                } else if openAITranslationModel.isEnabled && !openAITranslationModel.usesRealtimeAudioTranslation {
+                } else if isStreamingOpenAIText {
                     let completedParagraphs = translatedParagraphs
                     let completedSegments = translatedSegments
                     translatedSegment = try await openAITranslator.translate(

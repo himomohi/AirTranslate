@@ -92,6 +92,7 @@ struct StageHeaderView: View {
                 SessionStatusPill(session: session)
             }
             .buttonStyle(.plain)
+            .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
             .accessibilityIdentifier("sessionTiming")
             .accessibilityHint(DiagnosticsCopy.title)
             .help(session.statusMessage + " · " + DiagnosticsCopy.title)
@@ -735,6 +736,8 @@ struct ConsoleBarView: View {
                     .frame(width: 180)
                     .allowsHitTesting(isConfigurationAvailable)
                     .accessibilityRespondsToUserInteraction(isConfigurationAvailable)
+                    .accessibilityLabel(AppText.volume)
+                    .accessibilityValue(volumePercent)
                 Text(volumePercent)
                     .font(AirTranslateDesign.Typography.meta.monospacedDigit())
                     .foregroundStyle(AirTranslateDesign.Palette.textSecondary)

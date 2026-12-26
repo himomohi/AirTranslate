@@ -92,7 +92,7 @@ private actor QwenAudioFileTranscriptionTestClient: QwenFileTranscriptionHTTPCli
         self.taskStatus = taskStatus
     }
 
-    func send(_ request: URLRequest) async throws -> (Data, Int) {
+    func send(_ request: URLRequest, maximumBytes: Int) async throws -> (Data, Int) {
         guard let url = request.url else { return (Data(), 400) }
         if url == QwenAudioFileTranscriptionService.endpoint {
             if let body = request.httpBody,
@@ -110,12 +110,12 @@ private actor QwenAudioFileTranscriptionTestClient: QwenFileTranscriptionHTTPCli
             if status == "SUCCEEDED" {
                 output["results"] = [[
                     "subtask_status": "SUCCEEDED",
-                    "transcription_url": "https://results.qwencloud.example/transcript.json",
+                    "transcription_url": "https://dashscope-result-sgp.oss-ap-southeast-1.aliyuncs.com/transcript.json",
                 ]]
             }
             return (try JSONSerialization.data(withJSONObject: ["output": output]), 200)
         }
-        if url.host == "results.qwencloud.example" {
+        if url.host == "dashscope-result-sgp.oss-ap-southeast-1.aliyuncs.com" {
             didAvoidKeyOnTranscriptFetch = request.value(forHTTPHeaderField: "Authorization") == nil
             return (try JSONSerialization.data(withJSONObject: [
                 "transcripts": [[
@@ -124,5 +124,40 @@ private actor QwenAudioFileTranscriptionTestClient: QwenFileTranscriptionHTTPCli
             ]), 200)
         }
         return (Data(), 404)
+    }
+}
+
+@Suite("Qwen result URL SSRF validation")
+struct QwenResultURLValidationTests {
+    @Test
+    func allowsTrustedProviderHosts() throws {
+        let allowed = [
+            "https://dashscope-result-sgp.oss-ap-southeast-1.aliyuncs.com/transcript.json",
+            "https://results.qwencloudapi.com/v1/file.json",
+            "https://cdn.qwencloud.com/out.json",
+        ]
+        for raw in allowed {
+            let url = try QwenAudioFileTranscriptionService.validatedResultURL(raw)
+            #expect(url.scheme == "https")
+        }
+    }
+
+    @Test
+    func rejectsUntrustedHostsSchemesPortsAndIPLiterals() {
+        let rejected = [
+            "http://dashscope-result-sgp.oss-ap-southeast-1.aliyuncs.com/transcript.json",
+            "https://results.qwencloud.example/transcript.json",
+            "https://evil.aliyuncs.com.attacker.com/transcript.json",
+            "https://aliyuncs.com/transcript.json",
+            "https://127.0.0.1/transcript.json",
+            "https://localhost/transcript.json",
+            "https://dashscope-result-sgp.oss-ap-southeast-1.aliyuncs.com:8443/transcript.json",
+            "https://user:pass@dashscope-result-sgp.oss-ap-southeast-1.aliyuncs.com/transcript.json",
+        ]
+        for raw in rejected {
+            #expect(throws: QwenFileTranscriptionError.self) {
+                _ = try QwenAudioFileTranscriptionService.validatedResultURL(raw)
+            }
+        }
     }
 }

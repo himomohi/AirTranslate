@@ -59,6 +59,7 @@ struct ProviderCredentialRow<Configuration: View>: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
                 .help(CredentialsCopy.edit(name))
                 .accessibilityLabel(CredentialsCopy.edit(name))
                 .accessibilityValue("\(isCurrent ? CredentialsCopy.inUse + ", " : "")\(status), \(isExpanded ? CredentialsCopy.expanded : CredentialsCopy.collapsed)")

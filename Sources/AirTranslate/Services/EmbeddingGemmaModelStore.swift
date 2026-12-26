@@ -7,6 +7,70 @@ struct EmbeddingGemmaModelFile: Equatable, Sendable {
     let sha256: String
 }
 
+struct VerifiedModelFileFingerprint: Codable, Equatable, Sendable {
+    let sha256: String
+    let size: Int64
+    let modificationTime: TimeInterval
+    let inode: UInt64
+    let device: UInt64
+
+    static let manifestFileName = ".airtranslate-verified-manifest.json"
+
+    static func loadCache(in directory: URL) -> [String: VerifiedModelFileFingerprint] {
+        let url = directory.appendingPathComponent(manifestFileName)
+        guard let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode([String: VerifiedModelFileFingerprint].self, from: data) else {
+            return [:]
+        }
+        return decoded
+    }
+
+    static func saveCache(_ cache: [String: VerifiedModelFileFingerprint], in directory: URL) {
+        let url = directory.appendingPathComponent(manifestFileName)
+        guard let data = try? JSONEncoder().encode(cache) else { return }
+        try? data.write(to: url, options: .atomic)
+    }
+
+    static func capture(at url: URL, expectedSize: Int64, sha256: String) throws -> VerifiedModelFileFingerprint {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        guard attributes[.type] as? FileAttributeType == .typeRegular,
+              let size = (attributes[.size] as? NSNumber)?.int64Value, size == expectedSize,
+              let date = attributes[.modificationDate] as? Date,
+              let inode = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value,
+              let device = (attributes[.systemNumber] as? NSNumber)?.uint64Value else {
+            throw EmbeddingGemmaModelStoreError.invalidSize(url.lastPathComponent)
+        }
+        return VerifiedModelFileFingerprint(
+            sha256: sha256,
+            size: size,
+            modificationTime: date.timeIntervalSince1970,
+            inode: inode,
+            device: device
+        )
+    }
+}
+
+final class ModelDownloadProgressTracker: @unchecked Sendable {
+    private let lock = NSLock()
+    private let total: Int64
+    private let progress: @Sendable (Double) -> Void
+    private var perFileReceived: [String: Int64] = [:]
+
+    init(total: Int64, progress: @escaping @Sendable (Double) -> Void) {
+        self.total = max(1, total)
+        self.progress = progress
+    }
+
+    func update(file: String, received: Int64, expected: Int64) {
+        let fraction = lock.withLock { () -> Double in
+            perFileReceived[file] = max(0, min(received, expected))
+            let sum = perFileReceived.values.reduce(Int64(0), +)
+            return min(0.99, Double(sum) / Double(total))
+        }
+        progress(fraction)
+    }
+}
+
 protocol EmbeddingGemmaModelDownloadClient: Sendable {
     func download(
         _ request: URLRequest, to destination: URL, expectedByteCount: Int64,
@@ -42,12 +106,14 @@ actor EmbeddingGemmaModelStore {
     ]
     nonisolated static let totalBytes = manifest.reduce(Int64(0)) { $0 + $1.byteCount }
     nonisolated static let minimumFreeDiskBytes: Int64 = 2_147_483_648
+    nonisolated static let maxConcurrentDownloads = 3
 
     private let directory: URL
     private let files: [EmbeddingGemmaModelFile]
     private let client: any EmbeddingGemmaModelDownloadClient
     private let availableCapacity: @Sendable (URL) throws -> Int64
     private var isInstalling = false
+    private var verifiedFingerprints: [String: VerifiedModelFileFingerprint] = [:]
 
     init(
         directory: URL = EmbeddingGemmaModelStore.modelDirectory,
@@ -68,11 +134,33 @@ actor EmbeddingGemmaModelStore {
 
     func installedDirectory() async throws -> URL? {
         do {
-            try verifyDirectory(directory)
+            try Task.checkCancellation()
+            try validateManifest()
+            if verifiedFingerprints.isEmpty {
+                verifiedFingerprints = VerifiedModelFileFingerprint.loadCache(in: directory)
+            }
+            var nextFingerprints: [String: VerifiedModelFileFingerprint] = [:]
+            var didRehash = false
+            for file in files {
+                try Task.checkCancellation()
+                let url = try Self.fileURL(for: file.relativePath, inside: directory)
+                try Self.rejectSymbolicLinks(between: directory, and: url)
+                let current = try VerifiedModelFileFingerprint.capture(at: url, expectedSize: file.byteCount, sha256: file.sha256)
+                if verifiedFingerprints[file.relativePath] != current {
+                    try Self.verify(file, inside: directory)
+                    didRehash = true
+                }
+                nextFingerprints[file.relativePath] = current
+            }
+            verifiedFingerprints = nextFingerprints
+            if didRehash {
+                VerifiedModelFileFingerprint.saveCache(nextFingerprints, in: directory)
+            }
             return directory
         } catch is CancellationError {
             throw CancellationError()
         } catch {
+            verifiedFingerprints.removeAll()
             return nil
         }
     }
@@ -114,24 +202,55 @@ actor EmbeddingGemmaModelStore {
         try manager.createDirectory(at: staging, withIntermediateDirectories: false)
         defer { try? manager.removeItem(at: staging) }
         let total = files.reduce(Int64(0)) { $0 + $1.byteCount }
-        var completed: Int64 = 0
+        let tracker = ModelDownloadProgressTracker(total: total, progress: progress)
+        let client = self.client
         progress(0)
 
-        for file in files {
-            try Task.checkCancellation()
-            let destination = try Self.fileURL(for: file.relativePath, inside: staging)
-            try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let base = completed
-            let request = try Self.downloadRequest(for: file.relativePath)
-            try await client.download(request, to: destination, expectedByteCount: file.byteCount) { received in
-                progress(min(0.99, Double(base + max(0, min(received, file.byteCount))) / Double(total)))
+        var stagedFingerprints: [String: VerifiedModelFileFingerprint] = [:]
+        var nextFileIndex = 0
+        try await withThrowingTaskGroup(of: (String, VerifiedModelFileFingerprint).self) { group in
+            let initialBatch = min(Self.maxConcurrentDownloads, files.count)
+            for _ in 0..<initialBatch {
+                let file = files[nextFileIndex]
+                nextFileIndex += 1
+                group.addTask {
+                    try Task.checkCancellation()
+                    let destination = try Self.fileURL(for: file.relativePath, inside: staging)
+                    try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    let request = try Self.downloadRequest(for: file.relativePath)
+                    try await client.download(request, to: destination, expectedByteCount: file.byteCount) { received in
+                        tracker.update(file: file.relativePath, received: received, expected: file.byteCount)
+                    }
+                    try Task.checkCancellation()
+                    try Self.verify(file, inside: staging)
+                    tracker.update(file: file.relativePath, received: file.byteCount, expected: file.byteCount)
+                    let fp = try VerifiedModelFileFingerprint.capture(at: destination, expectedSize: file.byteCount, sha256: file.sha256)
+                    return (file.relativePath, fp)
+                }
             }
-            try Task.checkCancellation()
-            try Self.verify(file, inside: staging)
-            completed += file.byteCount
-            progress(min(0.99, Double(completed) / Double(total)))
+
+            while let (relativePath, fp) = try await group.next() {
+                stagedFingerprints[relativePath] = fp
+                if nextFileIndex < files.count {
+                    let file = files[nextFileIndex]
+                    nextFileIndex += 1
+                    group.addTask {
+                        try Task.checkCancellation()
+                        let destination = try Self.fileURL(for: file.relativePath, inside: staging)
+                        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        let request = try Self.downloadRequest(for: file.relativePath)
+                        try await client.download(request, to: destination, expectedByteCount: file.byteCount) { received in
+                            tracker.update(file: file.relativePath, received: received, expected: file.byteCount)
+                        }
+                        try Task.checkCancellation()
+                        try Self.verify(file, inside: staging)
+                        tracker.update(file: file.relativePath, received: file.byteCount, expected: file.byteCount)
+                        let fp = try VerifiedModelFileFingerprint.capture(at: destination, expectedSize: file.byteCount, sha256: file.sha256)
+                        return (file.relativePath, fp)
+                    }
+                }
+            }
         }
-        try verifyDirectory(staging)
         try Task.checkCancellation()
 
         // 기존 설치는 새 파일이 모두 검증될 때까지 보존하고 이동 실패 시 복원한다.
@@ -145,6 +264,8 @@ actor EmbeddingGemmaModelStore {
             throw error
         }
         if hadPrevious { try? manager.removeItem(at: backup) }
+        verifiedFingerprints = stagedFingerprints
+        VerifiedModelFileFingerprint.saveCache(stagedFingerprints, in: directory)
         progress(1)
         return directory
     }

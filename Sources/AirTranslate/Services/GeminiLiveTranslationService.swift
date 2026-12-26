@@ -120,6 +120,20 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
     private var preSetupAudioItems: [PreSetupAudioItem] = []
     private var preSetupAudioByteCount = 0
 
+    static let liveWebSocketEndpoint = URL(
+        string: "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
+    )!
+
+    static func liveWebSocketRequest(apiKey: String) throws -> URLRequest {
+        let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.utf8.allSatisfy({ $0 >= 0x21 && $0 <= 0x7E }) else {
+            throw GeminiLiveTranslationError.missingAPIKey
+        }
+        var request = URLRequest(url: liveWebSocketEndpoint)
+        request.setValue(trimmed, forHTTPHeaderField: "x-goog-api-key")
+        return request
+    }
+
     func start(
         targetLanguage: LanguageOption,
         model: GeminiTranslationModel,
@@ -132,15 +146,7 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
         guard let apiKey = try GeminiAPIKeyStore.readAPIKey(), !apiKey.isEmpty else {
             throw GeminiLiveTranslationError.missingAPIKey
         }
-        guard var components = URLComponents(
-            string: "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
-        ) else {
-            throw GeminiLiveTranslationError.invalidResponse
-        }
-        components.queryItems = [URLQueryItem(name: "key", value: apiKey)]
-        guard let url = components.url else {
-            throw GeminiLiveTranslationError.invalidResponse
-        }
+        let request = try Self.liveWebSocketRequest(apiKey: apiKey)
 
         let connectionObserver = GeminiLiveWebSocketConnectionObserver()
         let configuration = URLSessionConfiguration.ephemeral
@@ -149,7 +155,7 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
         configuration.httpShouldSetCookies = false
         configuration.urlCredentialStorage = nil
         let urlSession = URLSession(configuration: configuration, delegate: connectionObserver, delegateQueue: nil)
-        let webSocketTask = urlSession.webSocketTask(with: url)
+        let webSocketTask = urlSession.webSocketTask(with: request)
         let installation: (
             generation: UInt64,
             receiveTask: Task<Void, Never>?,
@@ -278,11 +284,11 @@ final class GeminiLiveTranslationService: @unchecked Sendable {
             return
         }
         let connectionGeneration = self.connectionGeneration
-        let encodedPayloads = items.map { (base64: $0.base64String, byteCount: $0.byteCount) }
+        stateLock.unlock()
         sendQueue.async { [weak self] in
+            let encodedPayloads = items.map { (base64: $0.base64String, byteCount: $0.byteCount) }
             self?.sendAudioPayloads(encodedPayloads, over: webSocketTask, connectionGeneration: connectionGeneration)
         }
-        stateLock.unlock()
     }
 
     private func sendAudioPayloads(

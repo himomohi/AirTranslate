@@ -83,6 +83,7 @@ struct MenuBarStatusView: View {
                     )
                 }
                 .buttonStyle(AirTranslatePressButtonStyle())
+                .airFocusRing(cornerRadius: AirTranslateDesign.Radius.surface)
                 .disabled(!session.captureControlState.canToggleCapture)
                 .help(capturePhase.actionTitle)
                 .accessibilityLabel(capturePhase.actionTitle)
@@ -102,6 +103,7 @@ struct MenuBarStatusView: View {
                     )
                 }
                 .buttonStyle(AirTranslatePressButtonStyle())
+                .airFocusRing(cornerRadius: AirTranslateDesign.Radius.surface)
                 .help(isFloatingCaptionVisible ? AppText.hideFloatingCaptions : AppText.showFloatingCaptions)
                 .accessibilityLabel(isFloatingCaptionVisible ? AppText.hideFloatingCaptions : AppText.showFloatingCaptions)
                 .accessibilityValue(isFloatingCaptionVisible ? AppText.floatingCaptionPowerOn : AppText.floatingCaptionPowerOff)
@@ -117,6 +119,7 @@ struct MenuBarStatusView: View {
                     )
                 }
                 .buttonStyle(AirTranslatePressButtonStyle())
+                .airFocusRing(cornerRadius: AirTranslateDesign.Radius.surface)
                 .accessibilityLabel(AppText.showCaptionsOnly)
                 .accessibilityHint(AppText.showCaptionsOnlyDetail)
                 .disabled(session.captureControlState.phase == .finishing)
@@ -133,6 +136,7 @@ struct MenuBarStatusView: View {
                     )
                 }
                 .buttonStyle(AirTranslatePressButtonStyle())
+                .airFocusRing(cornerRadius: AirTranslateDesign.Radius.surface)
                 .disabled(!canSwitchAudioInput)
                 .help(canSwitchAudioInput ? AppText.audioInputSource : AppText.lockedDuringSession)
                 .accessibilityLabel(AppText.audioInputSource)
@@ -157,6 +161,7 @@ struct MenuBarStatusView: View {
                     )
                 }
                 .buttonStyle(AirTranslatePressButtonStyle())
+                .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
                 .disabled(!session.captureControlState.canTogglePause)
             }
         }
@@ -210,6 +215,7 @@ struct MenuBarStatusView: View {
                 }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
+                .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
                 .help(AppText.floatingTextSize)
 
                 Menu {
@@ -227,6 +233,7 @@ struct MenuBarStatusView: View {
                 }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
+                .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
                 .help(AppText.floatingLineCount)
 
                 Menu {
@@ -244,6 +251,7 @@ struct MenuBarStatusView: View {
                 }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
+                .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
                 .help(AppText.captionStabilityDescription)
             }
         }
@@ -263,6 +271,7 @@ struct MenuBarStatusView: View {
                 )
             }
             .buttonStyle(.plain)
+            .airFocusRing(cornerRadius: 12)
             .help(AppText.openMainWindow)
 
             Button {
@@ -275,6 +284,7 @@ struct MenuBarStatusView: View {
                 )
             }
             .buttonStyle(.plain)
+            .airFocusRing(cornerRadius: 12)
             .help(AppText.openSettings)
 
             Spacer(minLength: 0)
@@ -289,6 +299,7 @@ struct MenuBarStatusView: View {
                 )
             }
             .buttonStyle(.plain)
+            .airFocusRing(cornerRadius: 12)
             .help(AppText.quitAirTranslate)
         }
     }
@@ -440,6 +451,7 @@ private struct ControlSectionHeader: View {
             .tracking(0.6)
             .textCase(.uppercase)
             .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

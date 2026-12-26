@@ -14,7 +14,7 @@
       --line: #2c3542;
       --panel: #151b24;
       --panel-strong: #1c2531;
-      --blue: #1686ff;
+      --blue: #0062CC;
       --green: #44d071;
       --yellow: #ffd15c;
       --red: #ff5b6d;
@@ -85,10 +85,24 @@
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 18px;
+      gap: 12px;
       color: var(--muted);
       font-size: 14px;
       font-weight: 700;
+    }
+
+    .nav-links a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 36px;
+      padding: 0 6px;
+    }
+
+    .nav-links a:focus-visible,
+    .button:focus-visible,
+    .brand:focus-visible {
+      outline: 2px solid var(--yellow);
+      outline-offset: 2px;
     }
 
     .nav-links a:hover {
@@ -556,7 +570,7 @@
       font-size: 18px;
       line-height: 1.5;
       font-weight: 700;
-      color: rgba(255,255,255,0.86);
+      color: rgba(255,255,255,0.95);
     }
 
     @media (max-width: 900px) {
@@ -576,10 +590,15 @@
     @media (max-width: 640px) {
       .nav {
         position: static;
+        flex-wrap: wrap;
+        gap: 10px 16px;
       }
 
       .nav-links {
-        display: none;
+        display: flex;
+        flex-wrap: wrap;
+        width: 100%;
+        gap: 6px 14px;
       }
 
       .hero {

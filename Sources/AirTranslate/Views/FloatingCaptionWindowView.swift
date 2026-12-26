@@ -135,10 +135,16 @@ private struct FloatingCaptionInteractiveShell<Content: View>: View {
     @State private var isHovering = false
     @State private var isCopyFeedbackVisible = false
     @State private var copyFeedbackToken = 0
+    @FocusState private var isHUDFocused: Bool
 
     init(session: TranslationSessionStore, @ViewBuilder content: () -> Content) {
         self.session = session
         self.content = content()
+    }
+
+    private var showsHUD: Bool {
+        (isHovering || session.alwaysShowFloatingCaptionControls || session.isFloatingCaptionHUDVisible || isHUDFocused)
+            && hasVisibleCaption(in: session)
     }
 
     var body: some View {
@@ -147,7 +153,7 @@ private struct FloatingCaptionInteractiveShell<Content: View>: View {
             .allowsWindowActivationEvents(true)
             .onHover { isHovering = $0 }
             .overlay(alignment: .topTrailing) {
-                if isHovering && hasVisibleCaption(in: session) {
+                if showsHUD {
                     FloatingCaptionHoverHUD(
                         session: session,
                         isCopyFeedbackVisible: isCopyFeedbackVisible,
@@ -160,12 +166,13 @@ private struct FloatingCaptionInteractiveShell<Content: View>: View {
                             }
                         }
                     )
+                    .focused($isHUDFocused)
                     .padding(.top, 12)
                     .padding(.trailing, 20)
                     .transition(.opacity)
                 }
             }
-            .animation(reduceMotion ? nil : AirTranslateDesign.Motion.quick, value: isHovering)
+            .animation(reduceMotion ? nil : AirTranslateDesign.Motion.quick, value: showsHUD)
             .task(id: copyFeedbackToken) {
                 guard isCopyFeedbackVisible else { return }
                 try? await Task.sleep(for: .milliseconds(900))
@@ -177,13 +184,7 @@ private struct FloatingCaptionInteractiveShell<Content: View>: View {
     }
 
     private func copyLatestText() -> Bool {
-        let snapshot = currentSnapshot(for: session)
-        let primary = !snapshot.translation.isEmpty ? snapshot.translation : snapshot.source
-        let trimmed = primary.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed != AppText.translating else { return false }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(trimmed, forType: .string)
-        return true
+        session.copyLatestFloatingCaption()
     }
 }
 
@@ -406,7 +407,7 @@ private struct FloatingWindowConfiguratorBridge: View {
             preferredContentHeight: session.floatingCaptionPreferredWindowHeight,
             minimumWindowSize: session.floatingCaptionMinimumWindowSize,
             keepsAboveOtherWindows: session.keepsFloatingCaptionAboveOtherWindows,
-            hasCaptionText: hasVisibleCaption(in: session)
+            hasCaptionText: hasAnyVisibleCaptionText(in: session)
         )
         .equatable()
     }
@@ -453,8 +454,20 @@ private func hasVisibleHistory(in session: TranslationSessionStore) -> Bool {
 }
 
 @MainActor
+private func hasAnyVisibleCaptionText(in session: TranslationSessionStore) -> Bool {
+    if session.isPreviewingFloatingCaptions {
+        return true
+    }
+    let showsSource = session.floatingCaptionDisplayMode != .translation
+    let showsTranslation = session.floatingCaptionDisplayMode != .original
+    if showsSource && !session.floatingSourceText.isEmpty { return true }
+    if showsTranslation && !session.floatingTranslationText.isEmpty { return true }
+    return hasVisibleHistory(in: session)
+}
+
+@MainActor
 private func hasVisibleCaption(in session: TranslationSessionStore) -> Bool {
-    currentSnapshot(for: session).hasVisibleText || hasVisibleHistory(in: session)
+    hasAnyVisibleCaptionText(in: session)
 }
 
 private struct FloatingCaptionHoverHUD: View {
@@ -464,10 +477,11 @@ private struct FloatingCaptionHoverHUD: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Circle()
-                .fill(statusDotColor)
-                .frame(width: 7, height: 7)
-                .accessibilityHidden(true)
+            Image(systemName: statusSymbolName)
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(statusDotColor)
+                .frame(width: 14, height: 14)
+                .accessibilityLabel(statusAccessibilityLabel)
 
             if session.isRunning {
                 Button {
@@ -476,6 +490,7 @@ private struct FloatingCaptionHoverHUD: View {
                     Image(systemName: session.isPaused ? "play.fill" : "pause.fill")
                         .frame(width: 24, height: 22)
                 }
+                .airFocusRing(cornerRadius: 6)
                 .disabled(!session.captureControlState.canTogglePause)
                 .help(session.isPaused ? AppText.resume : AppText.pause)
                 .accessibilityLabel(session.isPaused ? AppText.resume : AppText.pause)
@@ -486,6 +501,7 @@ private struct FloatingCaptionHoverHUD: View {
                     .foregroundStyle(isCopyFeedbackVisible ? AirTranslateDesign.Palette.accent : Color.white.opacity(0.9))
                     .frame(width: 24, height: 22)
             }
+            .airFocusRing(cornerRadius: 6)
             .help(isCopyFeedbackVisible ? AppText.copied : AppText.copy)
             .accessibilityLabel(AppText.copy)
 
@@ -500,6 +516,7 @@ private struct FloatingCaptionHoverHUD: View {
                         .background(AirTranslateDesign.Palette.accent.opacity(0.24), in: Capsule())
                         .foregroundStyle(AirTranslateDesign.Palette.accentBright)
                 }
+                .airFocusRing(cornerRadius: 10)
                 .help(AppText.captionDisplayMode)
                 .accessibilityLabel(AppText.captionDisplayMode)
                 .accessibilityValue(session.floatingCaptionDisplayMode.title)
@@ -512,6 +529,7 @@ private struct FloatingCaptionHoverHUD: View {
                     .font(.system(size: 11, weight: .semibold))
                     .frame(width: 22, height: 22)
             }
+            .airFocusRing(cornerRadius: 6)
             .disabled(session.floatingCaptionPrimaryPointSize <= FloatingCaptionAppearance.customPointSizeRange.lowerBound)
             .help(AppText.makeCaptionTextSmaller)
             .accessibilityLabel(AppText.makeCaptionTextSmaller)
@@ -523,6 +541,7 @@ private struct FloatingCaptionHoverHUD: View {
                     .font(.system(size: 11, weight: .semibold))
                     .frame(width: 22, height: 22)
             }
+            .airFocusRing(cornerRadius: 6)
             .disabled(session.floatingCaptionPrimaryPointSize >= FloatingCaptionAppearance.customPointSizeRange.upperBound)
             .help(AppText.makeCaptionTextLarger)
             .accessibilityLabel(AppText.makeCaptionTextLarger)
@@ -533,6 +552,7 @@ private struct FloatingCaptionHoverHUD: View {
                 Image(systemName: session.floatingCaptionStyle.backdrop == .none ? "rectangle.dashed" : "rectangle.fill")
                     .frame(width: 24, height: 22)
             }
+            .airFocusRing(cornerRadius: 6)
             .help(CaptionStyleCopy.backdrop)
             .accessibilityLabel(CaptionStyleCopy.backdrop)
             .accessibilityValue(session.floatingCaptionStyle.backdrop.title)
@@ -543,6 +563,7 @@ private struct FloatingCaptionHoverHUD: View {
                 Image(systemName: "xmark")
                     .frame(width: 22, height: 22)
             }
+            .airFocusRing(cornerRadius: 6)
             .help(CaptionStyleCopy.closeWindow)
             .accessibilityLabel(CaptionStyleCopy.closeWindow)
         }
@@ -555,6 +576,18 @@ private struct FloatingCaptionHoverHUD: View {
         .overlay {
             Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
         }
+    }
+
+    private var statusSymbolName: String {
+        if session.isPaused { return "pause.fill" }
+        if session.isRunning { return "waveform" }
+        return "captions.bubble.fill"
+    }
+
+    private var statusAccessibilityLabel: String {
+        if session.isPaused { return CaptionStyleCopy.paused }
+        if session.isRunning { return CaptionStyleCopy.listening }
+        return AppText.ready
     }
 
     private var statusDotColor: Color {

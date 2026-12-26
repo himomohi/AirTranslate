@@ -224,6 +224,8 @@ final class CohereLiveTranscriber: @unchecked Sendable {
     }
 
     func append(_ sampleBuffer: CMSampleBuffer) {
+        let shouldProcess = lock.withLock { active && !paused && !failed }
+        guard shouldProcess else { return }
         guard let samples = Self.float32Samples(from: sampleBuffer) else {
             lock.withLock {
                 guard active, !paused, !failed else { return }

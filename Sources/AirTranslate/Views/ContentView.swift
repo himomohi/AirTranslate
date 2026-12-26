@@ -247,6 +247,7 @@ private struct CaptureStartFailureView: View {
                 Image(systemName: "xmark")
             }
             .buttonStyle(.plain)
+            .airFocusRing(cornerRadius: 6)
             .accessibilityLabel(AppText.dismissStartFailure)
         }
         .padding(.horizontal, AirTranslateDesign.Spacing.md)

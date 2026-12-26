@@ -183,10 +183,13 @@ final class MistralRealtimeTranscriber: @unchecked Sendable {
     }
 
     func append(_ sampleBuffer: CMSampleBuffer) {
+        let shouldProcess = lock.withLock { phase == .streaming && !paused }
+        guard shouldProcess else { return }
+        let pcm = AzureMAITranscriber.pcm16(sampleBuffer)
         var failure: (MistralTranscriptionError, UUID)?
         lock.withLock {
             guard phase == .streaming, !paused else { return }
-            guard let pcm = AzureMAITranscriber.pcm16(sampleBuffer), pcm.count.isMultiple(of: 2) else {
+            guard let pcm, pcm.count.isMultiple(of: 2) else {
                 failure = (.audioFormat, generation)
                 paused = true
                 return

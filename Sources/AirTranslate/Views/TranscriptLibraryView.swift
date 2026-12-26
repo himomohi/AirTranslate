@@ -100,6 +100,10 @@ struct TranscriptLibraryView: View {
             session.setTranscriptLibraryPresented(true)
             ensureSelection()
         }
+        .task {
+            await session.refreshSavedTranscriptsAsync()
+            ensureSelection()
+        }
         .onDisappear {
             session.setTranscriptLibraryPresented(false)
         }
@@ -182,6 +186,7 @@ struct TranscriptLibraryView: View {
                                 .foregroundStyle(AirTranslateDesign.Palette.textTertiary)
                         }
                         .buttonStyle(.plain)
+                        .airFocusRing(cornerRadius: 10)
                         .accessibilityLabel(AppText.localized(english: "Clear search", korean: "검색어 지우기", japanese: "検索をクリア", chineseSimplified: "清除搜索"))
                     }
                 }
@@ -380,6 +385,7 @@ struct TranscriptLibraryView: View {
                         .contentShape(RoundedRectangle(cornerRadius: AirTranslateDesign.controlRadius, style: .continuous))
                     }
                     .buttonStyle(.plain)
+                    .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -397,6 +403,7 @@ struct TranscriptLibraryView: View {
                     Text(AppText.editSaved)
                         .font(AirTranslateDesign.Typography.stageTitle)
                         .foregroundStyle(AirTranslateDesign.Palette.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
 
                     Spacer(minLength: 0)
 
@@ -439,6 +446,7 @@ struct TranscriptLibraryView: View {
                             .airTranslateInteractiveSurface(isSelected: isCopyFeedbackVisible)
                     }
                     .buttonStyle(AirTranslatePressButtonStyle())
+                    .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
                     .help(isCopyFeedbackVisible ? AppText.copied : AppText.copy)
                     .accessibilityLabel(AppText.copy)
                     .disabled(!canCopyDraft)
@@ -527,6 +535,7 @@ struct TranscriptLibraryView: View {
                     .tracking(0.6)
                     .textCase(.uppercase)
                     .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
+                    .accessibilityAddTraits(.isHeader)
 
                 Spacer(minLength: 0)
 
@@ -564,7 +573,9 @@ struct TranscriptLibraryView: View {
     }
 
     private func writingToolsButton(for field: DraftEditorField) -> some View {
-        Button {
+        let fieldTitle = field == .source ? AppText.original : AppText.translation
+        let label = "\(fieldTitle) · \(AppText.appleIntelligenceWritingTools)"
+        return Button {
             showWritingTools(for: field)
         } label: {
             Image(systemName: "pencil.and.outline")
@@ -574,8 +585,9 @@ struct TranscriptLibraryView: View {
                 .airTranslateInteractiveSurface()
         }
         .buttonStyle(AirTranslatePressButtonStyle())
-        .help(AppText.appleIntelligenceWritingTools)
-        .accessibilityLabel(AppText.appleIntelligenceWritingTools)
+        .airFocusRing(cornerRadius: AirTranslateDesign.Radius.control)
+        .help(label)
+        .accessibilityLabel(label)
     }
 
     private func exportSelectedTranscript(asMarkdown: Bool) {

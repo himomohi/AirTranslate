@@ -17,6 +17,7 @@ struct FloatingCaptionSettingsView: View {
                     .font(AirTranslateDesign.Typography.sectionLabel)
                     .textCase(.uppercase)
                     .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
+                    .accessibilityAddTraits(.isHeader)
 
                 Picker(AppText.floatingDisplay, selection: $session.floatingCaptionDisplayMode) {
                     ForEach(session.availableFloatingCaptionDisplayModes) { Text($0.title).tag($0) }
@@ -77,9 +78,16 @@ struct FloatingCaptionSettingsView: View {
                     .font(AirTranslateDesign.Typography.sectionLabel)
                     .textCase(.uppercase)
                     .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
+                    .accessibilityAddTraits(.isHeader)
 
                 Text(CaptionStyleCopy.captionOnlyHint).font(.caption).foregroundStyle(.secondary)
                 Toggle(CaptionStyleCopy.keepOnTop, isOn: $session.keepsFloatingCaptionAboveOtherWindows)
+                Toggle(CaptionStyleCopy.alwaysShowControls, isOn: $session.alwaysShowFloatingCaptionControls)
+                    .accessibilityIdentifier("floatingCaptionAlwaysShowControls")
+                Text(CaptionStyleCopy.controlsHint)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text(CaptionStyleCopy.width)
@@ -150,7 +158,9 @@ struct FloatingCaptionSettingsView: View {
     private var presetPicker: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(CaptionStyleCopy.presets).font(.headline)
+                Text(CaptionStyleCopy.presets)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text(session.selectedFloatingCaptionPreset?.title ?? CaptionStyleCopy.custom)
                     .font(.caption.weight(.medium)).foregroundStyle(.secondary)
@@ -236,6 +246,7 @@ private struct CaptionPresetButton: View {
             .contentShape(RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
+        .airFocusRing(cornerRadius: 10)
         .help(preset.detail)
         .accessibilityLabel(preset.title)
         .accessibilityValue(isSelected ? AppText.localized(english: "Selected", korean: "선택됨", japanese: "選択中", chineseSimplified: "已选择") : "")
@@ -252,7 +263,9 @@ private struct FloatingCaptionStylePreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(CaptionStyleCopy.preview).font(.headline)
+                Text(CaptionStyleCopy.preview)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Picker(CaptionStyleCopy.scene, selection: $lightScene) {
                     Text(CaptionStyleCopy.darkScene).tag(false)

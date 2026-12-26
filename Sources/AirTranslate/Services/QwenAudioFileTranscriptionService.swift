@@ -1,7 +1,13 @@
 import Foundation
 
 protocol QwenFileTranscriptionHTTPClient: Sendable {
-    func send(_ request: URLRequest) async throws -> (Data, Int)
+    func send(_ request: URLRequest, maximumBytes: Int) async throws -> (Data, Int)
+}
+
+extension QwenFileTranscriptionHTTPClient {
+    func send(_ request: URLRequest) async throws -> (Data, Int) {
+        try await send(request, maximumBytes: QwenAudioFileTranscriptionService.maximumTranscriptBytes)
+    }
 }
 
 private final class QwenFileTranscriptionURLSession: QwenFileTranscriptionHTTPClient, @unchecked Sendable {
@@ -16,10 +22,24 @@ private final class QwenFileTranscriptionURLSession: QwenFileTranscriptionHTTPCl
         session = URLSession(configuration: configuration, delegate: QwenFileTranscriptionRejectRedirects(), delegateQueue: nil)
     }
 
-    func send(_ request: URLRequest) async throws -> (Data, Int) {
-        let (data, response) = try await session.data(for: request)
+    func send(_ request: URLRequest, maximumBytes: Int) async throws -> (Data, Int) {
+        let (bytes, response) = try await session.bytes(for: request)
         guard let response = response as? HTTPURLResponse else {
             throw QwenFileTranscriptionError.invalidResponse
+        }
+        if response.expectedContentLength > Int64(maximumBytes) {
+            throw QwenFileTranscriptionError.transcriptTooLarge
+        }
+        var data = Data()
+        let initialCapacity = response.expectedContentLength > 0
+            ? min(Int(response.expectedContentLength), maximumBytes)
+            : 4_096
+        data.reserveCapacity(initialCapacity)
+        for try await byte in bytes {
+            if data.count >= maximumBytes {
+                throw QwenFileTranscriptionError.transcriptTooLarge
+            }
+            data.append(byte)
         }
         return (data, response.statusCode)
     }
@@ -82,7 +102,11 @@ final class QwenAudioFileTranscriptionService: Sendable {
                 var transcripts: [String] = []
                 for resultURL in task.resultURLs {
                     try Task.checkCancellation()
-                    let (data, status) = try await httpClient.send(URLRequest(url: resultURL))
+                    let safeURL = try Self.validatedResultURL(resultURL.absoluteString)
+                    let (data, status) = try await httpClient.send(
+                        URLRequest(url: safeURL),
+                        maximumBytes: Self.maximumTranscriptBytes
+                    )
                     guard (200..<300).contains(status) else { throw QwenFileTranscriptionError.serviceUnavailable }
                     transcripts.append(try Self.transcriptText(from: data))
                 }
@@ -97,6 +121,21 @@ final class QwenAudioFileTranscriptionService: Sendable {
             }
         }
         throw QwenFileTranscriptionError.timeout
+    }
+
+    static let allowedResultHostSuffixes = [
+        ".aliyuncs.com",
+        ".qwencloudapi.com",
+        ".qwencloud.com",
+    ]
+
+    static func validatedResultURL(_ value: String) throws -> URL {
+        let url = try publicAudioURL(value)
+        guard let host = url.host?.lowercased(),
+              allowedResultHostSuffixes.contains(where: { host.hasSuffix($0) && host.count > $0.count }) else {
+            throw QwenFileTranscriptionError.invalidResponse
+        }
+        return url
     }
 
     static func publicAudioURL(_ value: String) throws -> URL {
@@ -175,12 +214,10 @@ final class QwenAudioFileTranscriptionService: Sendable {
         }
         let resultURLs = try results.map { result -> URL in
             guard result["subtask_status"] as? String == "SUCCEEDED",
-                  let value = result["transcription_url"] as? String,
-                  let url = URL(string: value), url.scheme?.lowercased() == "https",
-                  url.host != nil, url.user == nil, url.password == nil else {
+                  let value = result["transcription_url"] as? String else {
                 throw QwenFileTranscriptionError.transcriptionFailed
             }
-            return url
+            return try Self.validatedResultURL(value)
         }
         return TaskResult(status: taskStatus, resultURLs: resultURLs)
     }

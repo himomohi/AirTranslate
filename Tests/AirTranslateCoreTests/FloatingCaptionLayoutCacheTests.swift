@@ -113,7 +113,7 @@ struct FloatingCaptionLayoutCacheTests {
 
     @Test
     func leastRecentlyUsedEntryIsEvictedAndClearRemovesEverything() {
-        let cache = FloatingCaptionLayoutCache()
+        let cache = FloatingCaptionLayoutCache(maximumEntryCount: 2)
         let font = NSFont.systemFont(ofSize: 24)
         func read(_ text: String) {
             _ = cache.text(text, maxLines: 2, availableWidth: 320, font: font, fallbackWidthUnits: 32)
@@ -124,17 +124,30 @@ struct FloatingCaptionLayoutCacheTests {
         #expect(cache.didReuseLastResult)
         read("next source")
         #expect(!cache.didReuseLastResult)
-        #expect(cache.entryCount == FloatingCaptionLayoutCache.maximumEntryCount)
+        #expect(cache.entryCount == 2)
         read("source")
         #expect(cache.didReuseLastResult)
         read("translation")
         #expect(!cache.didReuseLastResult)
-        #expect(cache.entryCount == FloatingCaptionLayoutCache.maximumEntryCount)
+        #expect(cache.entryCount == 2)
         cache.removeAll()
         #expect(cache.entryCount == 0)
         #expect(!cache.didReuseLastResult)
         read("source")
         #expect(!cache.didReuseLastResult)
+    }
+
+    @Test
+    func defaultCacheCapacityRetainsSixteenEntries() {
+        #expect(FloatingCaptionLayoutCache.maximumEntryCount == 16)
+        let cache = FloatingCaptionLayoutCache()
+        let font = NSFont.systemFont(ofSize: 22)
+        for idx in 0..<16 {
+            _ = cache.text("Line \(idx)", maxLines: 2, availableWidth: 420, font: font, fallbackWidthUnits: 32)
+        }
+        #expect(cache.entryCount == 16)
+        _ = cache.text("Line 0", maxLines: 2, availableWidth: 420, font: font, fallbackWidthUnits: 32)
+        #expect(cache.didReuseLastResult)
     }
 
     @Test

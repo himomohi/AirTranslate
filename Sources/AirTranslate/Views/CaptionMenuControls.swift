@@ -156,6 +156,23 @@ struct CaptionCommands: Commands {
             }
 
             Divider()
+            Button(CaptionStyleCopy.toggleControls) {
+                session.isFloatingCaptionHUDVisible.toggle()
+            }
+            .keyboardShortcut("h", modifiers: [.command, .option])
+            .disabled(!session.isFloatingCaptionPresentationActive)
+
+            Button(CaptionStyleCopy.copyLatestCaption) {
+                _ = session.copyLatestFloatingCaption()
+            }
+            .keyboardShortcut("k", modifiers: [.command, .option])
+
+            Button(CaptionStyleCopy.cycleBackdrop) {
+                session.cycleFloatingCaptionBackdrop()
+            }
+            .keyboardShortcut("b", modifiers: [.command, .option])
+
+            Divider()
             Button(AppText.openSettings) {
                 CaptionControlActions.showSettings(using: openSettings)
             }

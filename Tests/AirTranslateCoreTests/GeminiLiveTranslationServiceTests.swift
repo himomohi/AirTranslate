@@ -309,6 +309,15 @@ struct GeminiLiveTranslationServiceTests {
     }
 
     @Test
+    func liveWebSocketRequestUsesHeaderAuthWithoutQueryKey() throws {
+        let request = try GeminiLiveTranslationService.liveWebSocketRequest(apiKey: "test-api-key-value")
+        #expect(request.url?.query == nil)
+        #expect(request.url?.absoluteString.contains("key=") == false)
+        #expect(request.url?.absoluteString.contains("test-api-key-value") == false)
+        #expect(request.value(forHTTPHeaderField: "x-goog-api-key") == "test-api-key-value")
+    }
+
+    @Test
     func connectionErrorsDoNotExposeAuthenticatedWebSocketURL() {
         let secret = "test-secret-key"
         let authenticatedURL = URL(

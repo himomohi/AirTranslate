@@ -40,8 +40,14 @@
 
     html {
       scroll-behavior: smooth;
+      scroll-padding-top: 84px;
       background: var(--canvas);
       overflow-x: clip;
+    }
+
+    section[id],
+    main[id] {
+      scroll-margin-top: 84px;
     }
 
     body {
@@ -63,6 +69,7 @@
 
     a:focus-visible,
     button:focus-visible,
+    [tabindex="0"]:focus-visible,
     input:focus-visible + label {
       outline: 2px solid var(--accent);
       outline-offset: 2px;
@@ -818,6 +825,15 @@
     }
 
     @media (max-width: 600px) {
+      html {
+        scroll-padding-top: 176px;
+      }
+
+      section[id],
+      main[id] {
+        scroll-margin-top: 176px;
+      }
+
       .hero {
         padding: 46px 18px 54px;
       }
@@ -912,14 +928,14 @@
 
         <aside class="stage" aria-label="Interactive Focus Stage preview">
           <div class="stage-top">
-            <div class="stage-status">
+            <div class="stage-status" role="status" aria-live="polite" aria-atomic="true">
               <span class="dot" id="wb-dot" aria-hidden="true"></span>
               <span id="wb-status-text" data-i18n="wb.statusReady">Ready to capture Mac playback</span>
             </div>
             <span class="stage-meta" id="wb-cost">Free · On-device</span>
           </div>
 
-          <div class="checklist" aria-label="Workspace readiness checklist">
+          <div class="checklist" role="group" aria-label="Workspace readiness checklist">
             <div class="check-item" data-check="audio" tabindex="0" role="checkbox" aria-checked="true">
               <div class="check-title">
                 <span class="dot" id="chk-audio-dot" aria-hidden="true"></span>
@@ -967,12 +983,12 @@
             </div>
             <div class="caption-row">
               <span class="caption-label" id="wb-target-label">Translation · Korean live caption</span>
-              <p class="caption-target" id="wb-target-text">"여러분이 만드는 모든 것을 뒷받침하는 모델과 API를 계속 발전시켜 나가겠습니다."</p>
+              <p class="caption-target" id="wb-target-text" lang="ko">"여러분이 만드는 모든 것을 뒷받침하는 모델과 API를 계속 발전시켜 나가겠습니다."</p>
             </div>
           </div>
 
           <div class="stage-foot">
-            <span id="wb-foot-hint" data-i18n="wb.footDefault">Click a checklist item above to simulate missing permissions or API keys.</span>
+            <span id="wb-foot-hint" role="status" aria-live="polite" aria-atomic="true" data-i18n="wb.footDefault">Click a checklist item above to simulate missing permissions or API keys.</span>
             <span class="stage-action-text" id="wb-foot-cta" data-i18n="wb.ctaStart">Primary action: Start Capture</span>
           </div>
         </aside>
@@ -1716,12 +1732,18 @@ shasum -a 256 AirTranslate.dmg</pre>
       document.getElementById("wb-source-label").textContent = item.sourceLabel[state.lang] || item.sourceLabel.en;
       document.getElementById("wb-target-label").textContent = item.targetLabel[state.lang] || item.targetLabel.en;
       document.getElementById("wb-source-text").textContent = item.source;
-      document.getElementById("wb-target-text").textContent = item.target[state.lang] || item.target.en;
+      const targetTextEl = document.getElementById("wb-target-text");
+      targetTextEl.textContent = item.target[state.lang] || item.target.en;
+      targetTextEl.setAttribute("lang", state.lang === "en" ? "ko" : state.lang);
 
       audioDot.className = state.audioReady ? "dot" : "dot warn";
       audioDetail.textContent = state.audioReady ? strings["wb.checkAudioOk"] : strings["wb.checkAudioBlocked"];
+      const audioCheck = document.querySelector('.check-item[data-check="audio"]');
+      if (audioCheck) audioCheck.setAttribute("aria-checked", String(state.audioReady));
 
       engineDot.className = keyBlocked ? "dot warn" : "dot";
+      const engineCheck = document.querySelector('.check-item[data-check="engine"]');
+      if (engineCheck) engineCheck.setAttribute("aria-checked", String(!keyBlocked));
       if (keyBlocked) {
         engineDetail.textContent = strings["wb.checkEngineMissing"];
       } else {
@@ -1730,6 +1752,8 @@ shasum -a 256 AirTranslate.dmg</pre>
 
       overlayDot.className = state.overlayOn ? "dot" : "dot warn";
       overlayDetail.textContent = state.overlayOn ? strings["wb.checkOverlayOk"] : strings["wb.checkOverlayOff"];
+      const overlayCheck = document.querySelector('.check-item[data-check="overlay"]');
+      if (overlayCheck) overlayCheck.setAttribute("aria-checked", String(state.overlayOn));
 
       if (!state.audioReady) {
         dot.className = "dot warn";

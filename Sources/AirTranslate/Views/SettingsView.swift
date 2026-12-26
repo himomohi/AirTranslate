@@ -2040,6 +2040,7 @@ private struct SettingsPageHeader: View {
                 Text(category.title)
                     .font(AirTranslateDesign.Typography.settingsTitle)
                     .foregroundStyle(AirTranslateDesign.Palette.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
 
                 Text(category.detail)
                     .font(AirTranslateDesign.Typography.label)
@@ -2212,6 +2213,7 @@ struct SettingsGroup<Content: View>: View {
                 .tracking(0.6)
                 .textCase(.uppercase)
                 .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
+                .accessibilityAddTraits(.isHeader)
 
             VStack(spacing: 0) {
                 content

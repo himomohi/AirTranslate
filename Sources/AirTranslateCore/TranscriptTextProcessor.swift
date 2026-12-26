@@ -606,7 +606,7 @@ package enum TranscriptTextProcessor {
     ) -> String.Index? {
         guard !normalizedPrefix.isEmpty else { return text.startIndex }
 
-        var normalizedText = ""
+        var prefixIndex = normalizedPrefix.startIndex
         var previousWasWhitespace = true
 
         for index in text.indices {
@@ -616,17 +616,15 @@ package enum TranscriptTextProcessor {
             if character.isWhitespace {
                 guard !previousWasWhitespace else { continue }
                 previousWasWhitespace = true
-                normalizedText.append(" ")
+                guard normalizedPrefix[prefixIndex] == " " else { return nil }
+                prefixIndex = normalizedPrefix.index(after: prefixIndex)
             } else {
                 previousWasWhitespace = false
-                normalizedText.append(character)
+                guard normalizedPrefix[prefixIndex] == character else { return nil }
+                prefixIndex = normalizedPrefix.index(after: prefixIndex)
             }
 
-            guard normalizedPrefix.hasPrefix(normalizedText) else {
-                return nil
-            }
-
-            if normalizedText == normalizedPrefix {
+            if prefixIndex == normalizedPrefix.endIndex {
                 return nextIndex
             }
         }

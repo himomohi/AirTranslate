@@ -452,6 +452,7 @@ private struct CaptionLineView: View, Equatable {
     @State private var isHoveringCard = false
     @State private var isCopyFeedbackVisible = false
     @State private var copyFeedbackToken = 0
+    @FocusState private var isCopyFocused: Bool
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.line.id == rhs.line.id
@@ -509,6 +510,7 @@ private struct CaptionLineView: View, Equatable {
                             .frame(width: 24, height: 22)
                     }
                     .buttonStyle(AirTranslatePressButtonStyle())
+                    .airFocusRing(cornerRadius: 6)
                     .opacity(isReplaying || isHoveringCard ? 1 : 0.65)
                     .help(title)
                     .accessibilityLabel(title)
@@ -530,7 +532,8 @@ private struct CaptionLineView: View, Equatable {
                             .frame(width: 24, height: 22)
                     }
                     .buttonStyle(AirTranslatePressButtonStyle())
-                    .opacity(isHoveringCard || isCopyFeedbackVisible ? 1 : 0)
+                    .airFocusRing(cornerRadius: 6, focus: $isCopyFocused)
+                    .opacity(isHoveringCard || isCopyFeedbackVisible || isCopyFocused ? 1 : 0)
                     .help(isCopyFeedbackVisible ? AppText.copied : AppText.copy)
                     .accessibilityLabel(AppText.copy)
                     .accessibilityValue(isCopyFeedbackVisible ? AppText.copied : "")
@@ -812,7 +815,7 @@ private struct ScrollableTranscriptText: NSViewRepresentable {
         textView.importsGraphics = false
         textView.drawsBackground = false
         textView.textColor = .labelColor
-        textView.font = NSFont.systemFont(ofSize: pointSize, weight: weight)
+        textView.font = scaledTranscriptFont(pointSize: pointSize, weight: weight)
         textView.textContainerInset = NSSize(width: 0, height: 0)
         textView.textContainer?.lineFragmentPadding = 0
         textView.textContainer?.widthTracksTextView = true
@@ -844,7 +847,7 @@ private struct ScrollableTranscriptText: NSViewRepresentable {
             textView.string = text
         }
 
-        textView.font = NSFont.systemFont(ofSize: pointSize, weight: weight)
+        textView.font = scaledTranscriptFont(pointSize: pointSize, weight: weight)
         textView.textColor = .labelColor
         scrollView.setAccessibilityLabel(accessibilityLabel)
         textView.setAccessibilityLabel(accessibilityLabel)
@@ -867,6 +870,12 @@ private struct ScrollableTranscriptText: NSViewRepresentable {
             textView.scrollToEndOfDocument(nil)
             context.coordinator.updateState(isOverflowing: isOverflowing, isReadingBack: false)
         }
+    }
+
+    private func scaledTranscriptFont(pointSize: CGFloat, weight: NSFont.Weight) -> NSFont {
+        let preferred = NSFont.preferredFont(forTextStyle: .title2)
+        let scaledSize = max(14, round(preferred.pointSize * (pointSize / 22)))
+        return NSFont.systemFont(ofSize: scaledSize, weight: weight)
     }
 
     private func updateDocumentSize(_ textView: NSTextView, in scrollView: NSScrollView) -> CGFloat {

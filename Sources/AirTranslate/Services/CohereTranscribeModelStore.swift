@@ -15,12 +15,14 @@ actor CohereTranscribeModelStore {
             .appendingPathComponent(model.revision, isDirectory: true)
     }
 
+    nonisolated static let maxConcurrentDownloads = 3
+
     private let model: CohereTranscribeModel
     private let directory: URL
     private let files: [EmbeddingGemmaModelFile]
     private let client: any EmbeddingGemmaModelDownloadClient
     private let availableCapacity: @Sendable (URL) throws -> Int64
-    private var verifiedFingerprints: [String: FileFingerprint] = [:]
+    private var verifiedFingerprints: [String: VerifiedModelFileFingerprint] = [:]
 
     init(
         model: CohereTranscribeModel,
@@ -46,21 +48,29 @@ actor CohereTranscribeModelStore {
             try Task.checkCancellation()
             try validateManifest()
             try Self.rejectSymbolicLinks(in: directory)
+            if verifiedFingerprints.isEmpty {
+                verifiedFingerprints = VerifiedModelFileFingerprint.loadCache(in: directory)
+            }
 
-            var nextFingerprints: [String: FileFingerprint] = [:]
+            var nextFingerprints: [String: VerifiedModelFileFingerprint] = [:]
+            var didRehash = false
             for file in files {
                 try Task.checkCancellation()
                 let url = try Self.fileURL(for: file.relativePath, inside: directory)
-                let fingerprint = try Self.fingerprint(of: url, expectedSize: file.byteCount)
+                let fingerprint = try Self.verifiedFingerprint(of: url, expectedSize: file.byteCount, sha256: file.sha256)
                 if verifiedFingerprints[file.relativePath] != fingerprint {
                     try Self.verify(file, inside: directory)
-                    guard try Self.fingerprint(of: url, expectedSize: file.byteCount) == fingerprint else {
+                    guard try Self.verifiedFingerprint(of: url, expectedSize: file.byteCount, sha256: file.sha256) == fingerprint else {
                         throw CohereModelStoreError.verificationFailed(file.relativePath)
                     }
+                    didRehash = true
                 }
                 nextFingerprints[file.relativePath] = fingerprint
             }
             verifiedFingerprints = nextFingerprints
+            if didRehash {
+                VerifiedModelFileFingerprint.saveCache(nextFingerprints, in: directory)
+            }
             return directory
         } catch is CancellationError {
             throw CancellationError()
@@ -129,22 +139,54 @@ actor CohereTranscribeModelStore {
         defer { try? manager.removeItem(at: staging) }
 
         let total = files.reduce(Int64(0)) { $0 + $1.byteCount }
-        var completed: Int64 = 0
+        let tracker = ModelDownloadProgressTracker(total: total, progress: progress)
+        let client = self.client
+        let model = self.model
         progress(0)
 
-        for file in files {
-            try Task.checkCancellation()
-            let destination = try Self.fileURL(for: file.relativePath, inside: staging)
-            try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let base = completed
-            let request = try Self.downloadRequest(for: file.relativePath, model: model)
-            try await client.download(request, to: destination, expectedByteCount: file.byteCount) { received in
-                progress(min(0.99, Double(base + max(0, min(received, file.byteCount))) / Double(total)))
+        var nextFileIndex = 0
+        var stagedFingerprints: [String: VerifiedModelFileFingerprint] = [:]
+        try await withThrowingTaskGroup(of: (String, VerifiedModelFileFingerprint).self) { group in
+            let initialBatch = min(Self.maxConcurrentDownloads, files.count)
+            for _ in 0..<initialBatch {
+                let file = files[nextFileIndex]
+                nextFileIndex += 1
+                group.addTask {
+                    try Task.checkCancellation()
+                    let destination = try Self.fileURL(for: file.relativePath, inside: staging)
+                    try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    let request = try Self.downloadRequest(for: file.relativePath, model: model)
+                    try await client.download(request, to: destination, expectedByteCount: file.byteCount) { received in
+                        tracker.update(file: file.relativePath, received: received, expected: file.byteCount)
+                    }
+                    try Task.checkCancellation()
+                    try Self.verify(file, inside: staging)
+                    tracker.update(file: file.relativePath, received: file.byteCount, expected: file.byteCount)
+                    let fp = try Self.verifiedFingerprint(of: destination, expectedSize: file.byteCount, sha256: file.sha256)
+                    return (file.relativePath, fp)
+                }
             }
-            try Task.checkCancellation()
-            try Self.verify(file, inside: staging)
-            completed += file.byteCount
-            progress(min(0.99, Double(completed) / Double(total)))
+            while let (relativePath, fp) = try await group.next() {
+                stagedFingerprints[relativePath] = fp
+                if nextFileIndex < files.count {
+                    let file = files[nextFileIndex]
+                    nextFileIndex += 1
+                    group.addTask {
+                        try Task.checkCancellation()
+                        let destination = try Self.fileURL(for: file.relativePath, inside: staging)
+                        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        let request = try Self.downloadRequest(for: file.relativePath, model: model)
+                        try await client.download(request, to: destination, expectedByteCount: file.byteCount) { received in
+                            tracker.update(file: file.relativePath, received: received, expected: file.byteCount)
+                        }
+                        try Task.checkCancellation()
+                        try Self.verify(file, inside: staging)
+                        tracker.update(file: file.relativePath, received: file.byteCount, expected: file.byteCount)
+                        let fp = try Self.verifiedFingerprint(of: destination, expectedSize: file.byteCount, sha256: file.sha256)
+                        return (file.relativePath, fp)
+                    }
+                }
+            }
         }
 
         try Task.checkCancellation()
@@ -161,12 +203,8 @@ actor CohereTranscribeModelStore {
         }
         if hadPrevious { try? manager.removeItem(at: backup) }
 
-        var nextFingerprints: [String: FileFingerprint] = [:]
-        for file in files {
-            let url = try Self.fileURL(for: file.relativePath, inside: directory)
-            nextFingerprints[file.relativePath] = try Self.fingerprint(of: url, expectedSize: file.byteCount)
-        }
-        verifiedFingerprints = nextFingerprints
+        verifiedFingerprints = stagedFingerprints
+        VerifiedModelFileFingerprint.saveCache(stagedFingerprints, in: directory)
         progress(1)
         return directory
     }
@@ -241,6 +279,17 @@ actor CohereTranscribeModelStore {
                 // 아직 없는 설치 디렉터리도 기존 상위 경로는 끝까지 확인한다.
             }
         }
+    }
+
+    nonisolated private static func verifiedFingerprint(of url: URL, expectedSize: Int64, sha256: String) throws -> VerifiedModelFileFingerprint {
+        let fp = try fingerprint(of: url, expectedSize: expectedSize)
+        return VerifiedModelFileFingerprint(
+            sha256: sha256,
+            size: fp.size,
+            modificationTime: fp.modificationDate.timeIntervalSince1970,
+            inode: fp.inode,
+            device: fp.device
+        )
     }
 
     nonisolated private static func fingerprint(of url: URL, expectedSize: Int64) throws -> FileFingerprint {

@@ -112,6 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        session.flushPendingSettingsPersist()
         session.appUpdate.finishTermination()
     }
 }

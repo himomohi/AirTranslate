@@ -48,6 +48,10 @@ enum FloatingCaptionMoveDirection: String, CaseIterable, Identifiable, Sendable 
     }
 }
 
+final class FloatingCaptionPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+}
+
 @MainActor
 final class FloatingCaptionWindowController: NSObject, NSWindowDelegate {
     static let visibilityDidChangeNotification = Notification.Name("AirTranslateFloatingCaptionVisibilityDidChange")
@@ -185,7 +189,7 @@ final class FloatingCaptionWindowController: NSObject, NSWindowDelegate {
     }
 
     private func makeWindow(session: TranslationSessionStore) -> NSPanel {
-        let panel = NSPanel(
+        let panel = FloatingCaptionPanel(
             contentRect: NSRect(origin: .zero, size: Self.defaultWindowSize),
             styleMask: [.borderless, .nonactivatingPanel, .resizable],
             backing: .buffered,

@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.31.0 - 2026-12-26
+
+Build **1310** completes all 20 remaining Stitch Loop accessibility, performance, and security improvements: WCAG 2.2 AA Light Mode contrast tokens, Dynamic Type typography, `.airFocusRing` keyboard navigation, VoiceOver headers/labels, hover-free floating caption controls (`⌘⌥H`, `⌘⌥K`, `⌘⌥B`, persistent Always show overlay controls, `FloatingCaptionPanel` key focus), `docs/index.html` and `intro.html` web accessibility fixes, async startup Keychain checks, cached `DubbingSpeechProgress` bigrams and O(1) eviction, 16-entry `FloatingCaptionLayoutCache`, inactive Cohere buffer skipping, lock-reduced audio callbacks, persistent model manifest caching with bounded 3-way downloads, bounded 4-way multi-segment translation, O(N) `TranscriptTextProcessor.originalIndex`, single-key/coalesced settings persistence, signature-skipped background autosave and async library refresh, Gemini Live `x-goog-api-key` header auth, and Qwen SSRF allowlist with streaming byte cap.
+
 ## 1.30.2 - 2026-12-26
 
 Build **1302** applies all five accessibility and performance improvements from the latest Stitch Loop review: non-color OpenAI active rate pills with inline keyword validation feedback and full-width header, pointer-free floating caption repositioning (5 presets, 4-way nudge buttons, `⌘⌥` + Arrow / `⌘⌥0` menu shortcuts), non-color readiness checklist badges (`key.slash.fill` + visible status text), batched provider switches (`<= 1` persist/refresh per switch, `0` on re-selection), and vectorized Accelerate Cohere mel spectrogram extraction (`59.6×–68.4×` faster in local Debug benchmarks).
