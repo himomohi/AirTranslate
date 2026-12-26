@@ -767,6 +767,25 @@ struct SettingsView: View {
 
     private var permissionSettings: some View {
         SettingsGroup(title: AppText.permissions) {
+            if screenRecordingPermission != .allowed {
+                ScreenRecordingDragDropGuideView(
+                    isAllowed: false,
+                    openSettings: { session.openPrivacySettings(.screenRecording) }
+                )
+                .padding(.vertical, AirTranslateDesign.Spacing.sm)
+                .settingsRowSeparator()
+            } else {
+                DisclosureGroup(PermissionSetupCopy.guideDisclosureTitle) {
+                    ScreenRecordingDragDropGuideView(
+                        isAllowed: true,
+                        openSettings: { session.openPrivacySettings(.screenRecording) }
+                    )
+                    .padding(.top, AirTranslateDesign.Spacing.xs)
+                }
+                .padding(.vertical, AirTranslateDesign.Spacing.sm)
+                .settingsRowSeparator()
+            }
+
             SettingsControlRow(
                 title: PermissionSetupCopy.title,
                 detail: session.capturePermissionSteps.map(permissionTitle).joined(separator: " · "),

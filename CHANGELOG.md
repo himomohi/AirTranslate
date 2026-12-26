@@ -33,6 +33,11 @@ Former README release highlights: [English](Release/README-HISTORY/README.md), [
 - **Gemini Live header auth (`GeminiLiveTranslationService`):** Switched WebSocket startup to `liveWebSocketRequest(apiKey:)` using the `x-goog-api-key` HTTP header instead of `?key=` query parameters.
 - **Qwen result URL SSRF protection & streaming size cap (`QwenAudioFileTranscriptionService`):** Added `validatedResultURL(_:)` allowlisting `.aliyuncs.com`, `.qwencloudapi.com`, and `.qwencloud.com` HTTPS endpoints (blocking IP literals, `localhost`, non-443 ports, and userinfo) and switched fetches to `session.bytes(for:)` bounded by `maximumTranscriptBytes`.
 
+### Added
+
+- **Drag-and-drop Screen Recording permission guide (`ScreenRecordingDragDropGuideView`, `PermissionSetupCopy`, `SettingsView`):** Added a 3-column interactive onboarding stage inside **Settings > Permissions** featuring a Finder-identical native `NSDraggingSource` (`public.file-url`) `AirTranslate.app` tile, animated directional flow (respects Reduce Motion), miniature macOS System Settings drop-target preview card (click-to-open `Privacy_ScreenCapture`), and a keyboard-first 3-step action bar (**Open System Settings**, **Show in Finder**, **Relaunch**), localized in all four languages.
+- **Persistent code signing continuity & runtime status (`script/signing_identity.sh`, `script/install_local_app.sh`, `AppSigningStatus`, `Release/build_open_source_release.sh`):** Added shared signing identity resolution (`--local` auto-selects `Developer ID Application` → `Apple Development` → `AirTranslate Local Signing` → ad-hoc so local updates keep macOS TCC permissions; `--release` only auto-selects `Developer ID Application` or ad-hoc without leaking personal dev certs). Added `AppSigningStatus` (`Security.framework`) to display whether the running app preserves permissions across updates and warn when running from `/Volumes/`, plus clearer signing-change wording in `AppUpdateCopy.signingIdentityChanged`.
+
 ## 1.30.2 - 2026-12-26
 
 ### Changed

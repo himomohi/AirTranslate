@@ -46,4 +46,87 @@ enum PermissionSetupCopy {
             chineseSimplified: "macOS 限制了\(permission)权限。"
         )
     }
+
+    static let dragDropTitle = AppText.localized(
+        english: "Drag AirTranslate into System Settings",
+        korean: "AirTranslate를 시스템 설정으로 끌어다 놓으세요",
+        japanese: "AirTranslate をシステム設定にドラッグ",
+        chineseSimplified: "将 AirTranslate 拖入系统设置"
+    )
+    static let dragDropSubtitle = AppText.localized(
+        english: "Open Screen & System Audio Recording, then drag the app icon below into the list (or use Show in Finder) and turn it on.",
+        korean: "‘화면 및 시스템 오디오 기록’ 창을 연 뒤, 아래 앱 아이콘을 목록에 끌어다 놓고(또는 Finder에서 보기) 스위치를 켜세요.",
+        japanese: "「画面とシステムオーディオ録音」を開き、下のアイコンを一覧にドラッグ（または Finder で表示）してオンにします。",
+        chineseSimplified: "打开“屏幕与系统音频录制”，将下方应用图标拖入列表（或在访达中显示）并开启开关。"
+    )
+    static let dragMePill = AppText.localized(
+        english: "Drag me", korean: "끌어서 놓기",
+        japanese: "ドラッグ", chineseSimplified: "拖动此处"
+    )
+    static let dropHereSlot = AppText.localized(
+        english: "Drop AirTranslate here", korean: "여기에 놓기",
+        japanese: "ここにドロップ", chineseSimplified: "拖放到此处"
+    )
+    static let mockSettingsTitle = AppText.localized(
+        english: "Screen & System Audio Recording", korean: "화면 및 시스템 오디오 기록",
+        japanese: "画面とシステムオーディオ録音", chineseSimplified: "屏幕与系统音频录制"
+    )
+    static let mockSettingsHint = AppText.localized(
+        english: "Click to open this pane", korean: "클릭해서 설정 열기",
+        japanese: "クリックして開く", chineseSimplified: "点击打开设置"
+    )
+    static let stepOpenSettings = AppText.localized(
+        english: "1. Open System Settings", korean: "1. 시스템 설정 열기",
+        japanese: "1. システム設定を開く", chineseSimplified: "1. 打开系统设置"
+    )
+    static let stepShowInFinder = AppText.localized(
+        english: "Show in Finder", korean: "Finder에서 보기",
+        japanese: "Finder で表示", chineseSimplified: "在访达中显示"
+    )
+    static let stepRelaunch = AppText.localized(
+        english: "Relaunch", korean: "앱 재실행",
+        japanese: "再起動", chineseSimplified: "重新启动"
+    )
+    static let guideDisclosureTitle = AppText.localized(
+        english: "Drag-and-drop guide & signing status",
+        korean: "드래그 앤 드랍 권한 안내 및 서명 상태",
+        japanese: "ドラッグガイドと署名状態",
+        chineseSimplified: "拖放权限指南与签名状态"
+    )
+    static let dragIconAccessibilityHint = AppText.localized(
+        english: "Drag this AirTranslate app icon into System Settings → Screen & System Audio Recording. For keyboard access, use Show in Finder.",
+        korean: "이 AirTranslate 아이콘을 시스템 설정 → 화면 및 시스템 오디오 기록 목록에 끌어다 놓으세요. 키보드를 쓰려면 ‘Finder에서 보기’를 누르세요.",
+        japanese: "このアイコンをシステム設定の「画面とシステムオーディオ録音」にドラッグしてください。キーボード操作では「Finder で表示」を使えます。",
+        chineseSimplified: "将此 AirTranslate 图标拖到系统设置 → 屏幕与系统音频录制列表中。键盘用户可使用“在访达中显示”。"
+    )
+    static let signingPersistentTitle = AppText.localized(
+        english: "Certificate-signed · Permissions persist across updates",
+        korean: "인증서 서명됨 · 업데이트 후 권한 유지",
+        japanese: "証明書署名済み・更新後も権限を維持",
+        chineseSimplified: "已证书签名 · 更新后保留权限"
+    )
+    static let signingAdHocTitle = AppText.localized(
+        english: "Ad-hoc signed · Updates may ask for permissions again",
+        korean: "임시 서명(ad-hoc) · 업데이트 시 권한 재승인 필요",
+        japanese: "アドホック署名・更新時に再許可が必要な場合があります",
+        chineseSimplified: "临时签名（ad-hoc）· 更新时可能需要重新授权"
+    )
+    static let signingUnknownTitle = AppText.localized(
+        english: "Signing status unavailable",
+        korean: "서명 상태를 확인할 수 없습니다",
+        japanese: "署名状態を確認できません",
+        chineseSimplified: "无法确认签名状态"
+    )
+    static let mountedVolumeWarning = AppText.localized(
+        english: "Running from a disk image. Copy AirTranslate to Applications before granting permissions.",
+        korean: "디스크 이미지(/Volumes)에서 실행 중입니다. 권한 설정 전에 응용 프로그램 폴더로 먼저 옮기세요.",
+        japanese: "ディスクイメージから実行中です。権限設定の前に「アプリケーション」へ移動してください。",
+        chineseSimplified: "正在从磁盘映像运行。授权前请先将 AirTranslate 移至“应用程序”文件夹。"
+    )
+    static let dragStatusActive = AppText.localized(
+        english: "Drop into System Settings → Screen & System Audio Recording",
+        korean: "시스템 설정 → 화면 및 시스템 오디오 기록 목록에 놓으세요",
+        japanese: "システム設定 → 画面とシステムオーディオ録音にドロップ",
+        chineseSimplified: "请松开至系统设置 → 屏幕与系统音频录制"
+    )
 }

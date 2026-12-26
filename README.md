@@ -87,7 +87,7 @@ AirTranslate keeps the source transcript and translated text in one workspace, w
 | Caption board (`↓ · 🗑 · 🔊`) | Save visible captions to transcripts, clear the screen (keeping saved files), or replay finalized translations. |
 | Settings → Audio | Optional **System-Wide Audio Tap (Includes Calls)** (off by default) captures FaceTime and iPhone calls answered on this Mac, excluding AirTranslate’s own sound. |
 | Settings → Output | Choose a **Speaker** output device for translated speech, with automatic fallback when disconnected. |
-| Settings → Permissions | Locate the running app in Finder and check whether audio is arriving. |
+| Settings → Permissions | Drag AirTranslate directly into System Settings using the interactive guide (or Show in Finder), inspect certificate vs ad-hoc signing persistence across updates, and check whether audio is arriving. |
 | Settings → Transcript | Show 12 turns per page by default, 30, 60 or all. Browse earlier turns and jump back to live captions. |
 | Library | Resize the window or stack editors by narrowing it. Enable **Include text** to search saved source and translated text, then use ⌘G in the selected record. |
 | Floating captions | For a film, choose **Translation** for translated dialogue alone or **Original + Translation** for both languages. **Balanced** keeps the current line visible while you wait. In Apple Realtime, two short replies can stay above the next line when there’s room. |

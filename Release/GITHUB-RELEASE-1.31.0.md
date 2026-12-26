@@ -30,6 +30,10 @@
 - **Gemini Live Header Authentication:** Switched WebSocket connections to `x-goog-api-key` HTTP header authentication via `liveWebSocketRequest(apiKey:)` instead of `?key=` URL query parameters.
 - **Qwen Result URL SSRF Protection & Streaming Byte Cap:** Added `validatedResultURL(_:)` allowlisting `.aliyuncs.com`, `.qwencloudapi.com`, and `.qwencloud.com` HTTPS hosts and switched fetches to `session.bytes(for:)` bounded by `maximumTranscriptBytes`.
 
+### Permissions & Signing Continuity
+- **Drag-and-Drop Screen Recording Permission Guide:** Added an interactive 3-column onboarding stage in **Settings > Permissions** with a native Finder-identical `NSDraggingSource` `AirTranslate.app` tile, miniature System Settings drop-target preview card (click to open `Privacy_ScreenCapture`), Reduce Motion support, and keyboard-first actions (**Open System Settings**, **Show in Finder**, **Relaunch**).
+- **Persistent Code Signing Helpers & Status Badge:** Added `script/signing_identity.sh` (`--local` preserves macOS TCC permissions using your local certificate; `--release` auto-selects `Developer ID Application` when available and otherwise ad-hoc), `script/install_local_app.sh` for safe certificate-signed local installs, and the in-app `AppSigningStatus` badge showing whether updates preserve permissions.
+
 ## 한국어 안내
 
 **Stitch Loop 점검에서 남은 20가지 접근성·성능·보안 개선을 모두 반영한 `1.31.0` 업데이트입니다.** 메뉴 막대의 **AirTranslate > 업데이트 확인…** 또는 왼쪽 아래 버전 배지에서 바로 업데이트할 수 있습니다.

@@ -273,10 +273,10 @@ enum AppUpdateCopy {
         chineseSimplified: "无法准备更新。请重试或打开安装文件手动更新。"
     )
     static let signingIdentityChanged = AppText.localized(
-        english: "The signing identity will change. macOS may ask for permissions again. The current app is still installed.",
-        korean: "앱의 서명이 달라져 macOS가 권한을 다시 요청할 수 있습니다. 아직 교체하지 않았습니다.",
-        japanese: "署名が変わるため、再度許可を求められる場合があります。まだ更新していません。",
-        chineseSimplified: "签名身份将更改，macOS 可能会再次请求权限。当前应用尚未替换。"
+        english: "This update uses a different signing identity (or ad-hoc signature). Replacing your certificate-signed copy may require granting Screen Recording permission again. The current app is still installed.",
+        korean: "이 업데이트는 서명이 다르거나 임시(ad-hoc) 서명입니다. 인증서 서명 앱을 교체하면 화면 기록 권한을 다시 허용해야 할 수 있습니다. 아직 교체하지 않았습니다.",
+        japanese: "この更新は署名が異なるかアドホック署名です。証明書署名版を置き換えると画面収録の再許可が必要になる場合があります。まだ更新していません。",
+        chineseSimplified: "此更新使用了不同的签名身份（或临时签名）。替换证书签名版本后可能需要重新授予屏幕录制权限。当前应用尚未替换。"
     )
     static let keepCurrent = AppText.localized(
         english: "Keep Current Version", korean: "현재 버전 유지", japanese: "現在のバージョンを維持", chineseSimplified: "保留当前版本"

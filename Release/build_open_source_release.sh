@@ -51,7 +51,7 @@ case "$MODE" in
     ;;
 esac
 
-SIGNING_IDENTITY="${SIGNING_IDENTITY:--}"
+SIGNING_IDENTITY="${SIGNING_IDENTITY:-$(bash "$SCRIPT_DIR/signing_identity.sh" --release)}"
 
 cd "$ROOT_DIR"
 
