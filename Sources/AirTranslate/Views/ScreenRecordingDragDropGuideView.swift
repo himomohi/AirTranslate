@@ -2,6 +2,19 @@ import AppKit
 import SwiftUI
 
 struct ScreenRecordingDragDropGuideView: View {
+    @MainActor private static var iconCache: [String: NSImage] = [:]
+
+    @MainActor
+    private static func cachedIcon(for bundleURL: URL) -> NSImage {
+        let path = bundleURL.path
+        if let cached = iconCache[path] {
+            return cached
+        }
+        let icon = NSWorkspace.shared.icon(forFile: path)
+        iconCache[path] = icon
+        return icon
+    }
+
     let signingStatus: AppSigningStatus
     let isAllowed: Bool
     let openSettings: () -> Void
@@ -138,35 +151,20 @@ struct ScreenRecordingDragDropGuideView: View {
     }
 
     private var interactiveStage: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: AirTranslateDesign.Spacing.sm) {
-                draggableAppTile
-                    .frame(width: 170)
+        HStack(spacing: AirTranslateDesign.Spacing.sm) {
+            draggableAppTile
+                .frame(width: 170)
 
-                flowConnector
-                    .frame(width: 56)
+            flowConnector
+                .frame(width: 56)
 
-                systemSettingsPreviewCard
-                    .frame(maxWidth: .infinity)
-            }
-
-            VStack(spacing: AirTranslateDesign.Spacing.sm) {
-                draggableAppTile
-                    .frame(maxWidth: .infinity)
-
-                Image(systemName: "arrow.down")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(AirTranslateDesign.Palette.accent)
-                    .accessibilityHidden(true)
-
-                systemSettingsPreviewCard
-                    .frame(maxWidth: .infinity)
-            }
+            systemSettingsPreviewCard
+                .frame(maxWidth: .infinity)
         }
     }
 
     private var draggableAppTile: some View {
-        let appIcon = NSWorkspace.shared.icon(forFile: signingStatus.bundleURL.path)
+        let appIcon = Self.cachedIcon(for: signingStatus.bundleURL)
         return ZStack {
             VStack(spacing: AirTranslateDesign.Spacing.xs) {
                 Image(nsImage: appIcon)
@@ -222,20 +220,17 @@ struct ScreenRecordingDragDropGuideView: View {
     }
 
     private var flowConnector: some View {
-        TimelineView(.animation(minimumInterval: 0.08, paused: reduceMotion)) { context in
-            let phase = reduceMotion ? 0 : CGFloat(context.date.timeIntervalSinceReferenceDate * 18)
-            HStack(spacing: 2) {
-                DashedFlowLine(phase: phase)
-                    .stroke(
-                        AirTranslateDesign.Palette.accent,
-                        style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [5, 5], dashPhase: -phase)
-                    )
-                    .frame(height: 2)
+        HStack(spacing: 2) {
+            DashedFlowLine()
+                .stroke(
+                    isDragging ? AirTranslateDesign.Palette.accentBright : AirTranslateDesign.Palette.accent,
+                    style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [5, 5])
+                )
+                .frame(height: 2)
 
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(AirTranslateDesign.Palette.accent)
-            }
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(isDragging ? AirTranslateDesign.Palette.accentBright : AirTranslateDesign.Palette.accent)
         }
         .accessibilityHidden(true)
     }
@@ -284,7 +279,7 @@ struct ScreenRecordingDragDropGuideView: View {
                 }
 
                 HStack(spacing: 8) {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: signingStatus.bundleURL.path))
+                    Image(nsImage: Self.cachedIcon(for: signingStatus.bundleURL))
                         .resizable()
                         .frame(width: 20, height: 20)
                     Text("AirTranslate")
@@ -338,15 +333,9 @@ struct ScreenRecordingDragDropGuideView: View {
     }
 
     private var actionBar: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: AirTranslateDesign.Spacing.xs) {
-                actionButtons
-                Spacer(minLength: 0)
-            }
-
-            VStack(alignment: .leading, spacing: AirTranslateDesign.Spacing.xs) {
-                actionButtons
-            }
+        HStack(spacing: AirTranslateDesign.Spacing.xs) {
+            actionButtons
+            Spacer(minLength: 0)
         }
     }
 
@@ -378,8 +367,6 @@ struct ScreenRecordingDragDropGuideView: View {
 }
 
 private struct DashedFlowLine: Shape {
-    var phase: CGFloat
-
     func path(in rect: CGRect) -> Path {
         var path = Path()
         path.move(to: CGPoint(x: rect.minX, y: rect.midY))
@@ -402,8 +389,10 @@ private struct AppBundleDragSourceView: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NativeBundleDragView, context: Context) {
-        nsView.bundleURL = bundleURL
-        nsView.dragImage = dragImage
+        if nsView.bundleURL != bundleURL {
+            nsView.bundleURL = bundleURL
+            nsView.dragImage = dragImage
+        }
         nsView.onDraggingChanged = onDraggingChanged
     }
 }
@@ -413,9 +402,12 @@ private final class NativeBundleDragView: NSView, NSDraggingSource {
     var dragImage: NSImage?
     var onDraggingChanged: ((Bool) -> Void)?
     private var trackingArea: NSTrackingArea?
+    private var lastTrackingBounds: NSRect = .zero
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
+        guard bounds != lastTrackingBounds else { return }
+        lastTrackingBounds = bounds
         if let trackingArea {
             removeTrackingArea(trackingArea)
         }

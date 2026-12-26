@@ -30,8 +30,10 @@ struct AppSigningStatus: Equatable, Sendable {
         return nil
     }
 
+    private static let cachedCurrent: AppSigningStatus = inspect(bundleURL: Bundle.main.bundleURL)
+
     static func current() -> AppSigningStatus {
-        inspect(bundleURL: Bundle.main.bundleURL)
+        cachedCurrent
     }
 
     static func inspect(bundleURL: URL) -> AppSigningStatus {

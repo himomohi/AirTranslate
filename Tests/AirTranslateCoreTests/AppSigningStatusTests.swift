@@ -65,4 +65,11 @@ struct AppSigningStatusTests {
         #expect(appsStatus.preservesPermissionsAcrossUpdates)
         #expect(appsStatus.authorityName == "Test Cert")
     }
+
+    @Test
+    func currentStatusIsCachedAndDeterministic() {
+        let first = AppSigningStatus.current()
+        let second = AppSigningStatus.current()
+        #expect(first == second)
+    }
 }

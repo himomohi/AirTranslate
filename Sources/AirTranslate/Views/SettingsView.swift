@@ -1290,9 +1290,18 @@ struct SettingsView: View {
     }
 
     private func refreshPermissionStatuses() {
-        screenRecordingPermission = .read(.screenRecording)
-        microphonePermission = .read(.microphone)
-        speechRecognitionPermission = .read(.speechRecognition)
+        let nextScreenRecording = CapturePermissionStatus.read(.screenRecording)
+        if screenRecordingPermission != nextScreenRecording {
+            screenRecordingPermission = nextScreenRecording
+        }
+        let nextMicrophone = CapturePermissionStatus.read(.microphone)
+        if microphonePermission != nextMicrophone {
+            microphonePermission = nextMicrophone
+        }
+        let nextSpeech = CapturePermissionStatus.read(.speechRecognition)
+        if speechRecognitionPermission != nextSpeech {
+            speechRecognitionPermission = nextSpeech
+        }
     }
 
     private var savedAPIKeyBadge: String {
