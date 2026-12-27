@@ -101,7 +101,7 @@ API 驱动的引擎在 **Settings > API Keys** 中配置密钥后即可使用。
 | 引擎 | 作用 | 需要 |
 | --- | --- | --- |
 | Apple Mode | 在设备上转写和翻译。默认为实时模式，请手动指定输入语言。 | 无 |
-| Cohere Transcribe 2.0（本地） | 支持 14 种语言的实时音频和本地文件转写。实时输入语言可自动检测或手动选择。可选择快速字幕或仅显示最终字幕，文件转写可单独设置 Clean 或 Verbatim。实时字幕支持 Apple 设备端翻译。 使用固定输入语言和快速字幕时，可开启 **翻译预览** 提前翻译稳定的片段。此功能默认关闭，仅保存和朗读已确认的译文。 | 在设置 > 通用中下载模型（无需 API 密钥）。[模型与文件转写指南](docs/cohere-transcribe-2.md) |
+| Cohere Transcribe 2.0（本地） | 支持 14 种语言的实时音频和本地文件转写，并可选用针对韩语及韩英混说优化的 **KoASR Nano 450M**。实时输入语言可自动检测或手动选择。可选择快速字幕或仅显示最终字幕，文件转写可单独设置 Clean 或 Verbatim。实时字幕支持 Apple 设备端翻译。 使用固定输入语言和快速字幕时，可开启 **翻译预览** 提前翻译稳定的片段。此功能默认关闭，仅保存和朗读已确认的译文。 | 在设置 > 通用中下载模型（无需 API 密钥）。[模型与文件转写指南](docs/cohere-transcribe-2.md) |
 | Hy-MT（本地） | 通过内置 `llama.cpp` 运行时在本地翻译 Apple Speech 字幕（**Hy-MT3 1.8B / 7B** 与 **Hy-MT2 1.8B**）。 | 在设置 > 通用中下载模型（无需 API 密钥）。[本地翻译指南](docs/hymt-local-translation.md) |
 | OpenAI 语音 | 可选择实时翻译（`gpt-realtime-translate`）、流式转写（`gpt-live-transcribe`）或提交轮次转写（`gpt-transcribe`，支持 Semantic/Server VAD）。支持按输入源自动调整降噪、流式延迟、多语言自动检测、主题提示词与关键词标签，并仅显示白名单内的错误代码和参数名，隐藏服务器原始消息。 | OpenAI。[OpenAI 实时指南](docs/openai-realtime.md) |
 | Gemini Live | 使用 Gemini 4 Live Translate 进行实时语音翻译（默认实时说话人声音复刻，可在设置中选择预设语音），或选择支持自动语音语言检测的原文转写模型。 源语音转写使用 `gemini-transcribe-live-1`，需要用户自备 Gemini API 密钥。 | Gemini |

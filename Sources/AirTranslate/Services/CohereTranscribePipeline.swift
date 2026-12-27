@@ -439,6 +439,7 @@ actor CohereTranscribePipeline {
         let model: CohereTranscribeModel
         let directory: URL
         let encoder: MLModel
+        let crossKV: MLModel?
         let decoder: MLModel
         let vocabulary: [Int: String]
         let cacheLength: Int
@@ -585,13 +586,17 @@ actor CohereTranscribePipeline {
         // Release previous model before loading a different one to keep RSS bounded.
         loaded = nil
 
-        let modelDir = directory.appendingPathComponent(model.subfolder, isDirectory: true)
-        let encoderURL = modelDir.appendingPathComponent("cohere_encoder.mlmodelc", isDirectory: true)
-        let decoderURL = modelDir.appendingPathComponent("cohere_decoder_cache_external_v3.mlmodelc", isDirectory: true)
+        let modelDir = model.subfolder.isEmpty
+            ? directory
+            : directory.appendingPathComponent(model.subfolder, isDirectory: true)
+        let encoderURL = modelDir.appendingPathComponent(model.encoderBundleName, isDirectory: true)
+        let crossKVURL = model.crossKVBundleName.map { modelDir.appendingPathComponent($0, isDirectory: true) }
+        let decoderURL = modelDir.appendingPathComponent(model.decoderBundleName, isDirectory: true)
         let vocabURL = modelDir.appendingPathComponent("vocab.json", isDirectory: false)
 
         let fm = FileManager.default
         guard fm.fileExists(atPath: encoderURL.path),
+              crossKVURL.map({ fm.fileExists(atPath: $0.path) }) ?? true,
               fm.fileExists(atPath: decoderURL.path),
               fm.fileExists(atPath: vocabURL.path) else {
             throw CohereTranscribeError.modelNotFound("Cohere Core ML model files were not found.")
@@ -604,6 +609,15 @@ actor CohereTranscribePipeline {
 
         let encoder = try await MLModel.load(contentsOf: encoderURL, configuration: encoderConfig)
         try Task.checkCancellation()
+        let crossKV: MLModel?
+        if let crossKVURL {
+            let crossKVConfig = MLModelConfiguration()
+            crossKVConfig.computeUnits = .cpuAndNeuralEngine
+            crossKV = try await MLModel.load(contentsOf: crossKVURL, configuration: crossKVConfig)
+            try Task.checkCancellation()
+        } else {
+            crossKV = nil
+        }
         let decoder = try await MLModel.load(contentsOf: decoderURL, configuration: decoderConfig)
         try Task.checkCancellation()
 
@@ -624,6 +638,20 @@ actor CohereTranscribePipeline {
             throw CohereTranscribeError.decodingFailed(
                 "Installed Cohere decoder layout (\(numLayers) layers, \(numKVHeads) KV heads) does not match \(model.shortTitle)."
             )
+        }
+
+        if crossKV != nil {
+            for layer in 0..<numLayers {
+                guard inputs["cross_k_\(layer)"] != nil, inputs["cross_v_\(layer)"] != nil else {
+                    throw CohereTranscribeError.decodingFailed(
+                        "Cohere split cross-KV decoder is missing cross_k_\(layer)/cross_v_\(layer)."
+                    )
+                }
+            }
+        } else {
+            guard inputs["encoder_hidden_states"] != nil else {
+                throw CohereTranscribeError.decodingFailed("Cohere decoder is missing encoder_hidden_states.")
+            }
         }
 
         guard let maskDesc = inputs["attention_mask"], maskDesc.type == .multiArray,
@@ -647,6 +675,7 @@ actor CohereTranscribePipeline {
             model: model,
             directory: directory,
             encoder: encoder,
+            crossKV: crossKV,
             decoder: decoder,
             vocabulary: vocab,
             cacheLength: cacheLength,
@@ -756,6 +785,29 @@ actor CohereTranscribePipeline {
         )
         let hiddenValue = MLFeatureValue(multiArray: encoderHidden)
         let crossMaskValue = MLFeatureValue(multiArray: crossMask)
+        let precomputedCrossKV: (keys: [MLFeatureValue], values: [MLFeatureValue])?
+        if let crossKVModel = models.crossKV {
+            let crossProvider = try MLDictionaryFeatureProvider(dictionary: [
+                "encoder_hidden_states": hiddenValue,
+            ])
+            let crossOut = try await crossKVModel.prediction(from: crossProvider)
+            var keys: [MLFeatureValue] = []
+            var values: [MLFeatureValue] = []
+            keys.reserveCapacity(models.numDecoderLayers)
+            values.reserveCapacity(models.numDecoderLayers)
+            for i in 0..<models.numDecoderLayers {
+                guard let kVal = crossOut.featureValue(for: "cross_k_\(i)"),
+                      let vVal = crossOut.featureValue(for: "cross_v_\(i)") else {
+                    throw CohereTranscribeError.decodingFailed("Cohere cross-KV output missing layer \(i).")
+                }
+                keys.append(kVal)
+                values.append(vVal)
+            }
+            precomputedCrossKV = (keys, values)
+        } else {
+            precomputedCrossKV = nil
+        }
+
         for step in 0..<effectiveMax {
             try Task.checkCancellation()
             if step < prompt.count { currentToken = prompt[step] }
@@ -766,10 +818,17 @@ actor CohereTranscribePipeline {
             var inputs: [String: MLFeatureValue] = [
                 "input_id": MLFeatureValue(multiArray: inputId),
                 "position_id": MLFeatureValue(multiArray: positionId),
-                "encoder_hidden_states": hiddenValue,
                 "cross_attention_mask": crossMaskValue,
                 "attention_mask": MLFeatureValue(multiArray: selfMask),
             ]
+            if let precomputedCrossKV {
+                for i in 0..<models.numDecoderLayers {
+                    inputs["cross_k_\(i)"] = precomputedCrossKV.keys[i]
+                    inputs["cross_v_\(i)"] = precomputedCrossKV.values[i]
+                }
+            } else {
+                inputs["encoder_hidden_states"] = hiddenValue
+            }
             for i in 0..<models.numDecoderLayers {
                 inputs["k_cache_\(i)"] = MLFeatureValue(multiArray: kCaches[i])
                 inputs["v_cache_\(i)"] = MLFeatureValue(multiArray: vCaches[i])

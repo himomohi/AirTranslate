@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct TerminologyChipEditor: View {
+    static let deleteButtonMinimumTargetSize: CGFloat = 24
+    static let chipSpacing: CGFloat = 8
+
     @Binding var text: String
     let isDisabled: Bool
     let accessibilityLabel: String
@@ -91,9 +94,9 @@ struct TerminologyChipEditor: View {
                         .foregroundStyle(AirTranslateDesign.Palette.textTertiary)
                         .padding(.vertical, 6)
                     } else {
-                        ChipFlowLayout(spacing: 6) {
+                        ChipFlowLayout(spacing: Self.chipSpacing) {
                             ForEach(Array(terms.enumerated()), id: \.offset) { index, term in
-                                HStack(spacing: 5) {
+                                HStack(spacing: 4) {
                                     Text(term)
                                         .font(AirTranslateDesign.Typography.meta.weight(.medium))
                                         .foregroundStyle(AirTranslateDesign.Palette.accentBright)
@@ -104,16 +107,22 @@ struct TerminologyChipEditor: View {
                                             removeTerm(at: index)
                                         } label: {
                                             Image(systemName: "xmark")
-                                                .font(.system(size: 9, weight: .bold))
+                                                .font(.system(size: 10, weight: .bold))
                                                 .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
+                                                .frame(
+                                                    minWidth: Self.deleteButtonMinimumTargetSize,
+                                                    minHeight: Self.deleteButtonMinimumTargetSize
+                                                )
+                                                .contentShape(Circle())
                                         }
                                         .buttonStyle(.plain)
-                                        .airFocusRing(cornerRadius: 6)
+                                        .airFocusRing(cornerRadius: Self.deleteButtonMinimumTargetSize / 2)
                                         .accessibilityLabel("\(AppText.delete) \(term)")
                                     }
                                 }
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 4)
+                                .padding(.leading, 10)
+                                .padding(.trailing, isDisabled ? 10 : 3)
+                                .padding(.vertical, 2)
                                 .background(AirTranslateDesign.Palette.accentSoft, in: Capsule())
                                 .overlay {
                                     Capsule().strokeBorder(AirTranslateDesign.Palette.accent.opacity(0.35))

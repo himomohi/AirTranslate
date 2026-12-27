@@ -43,6 +43,10 @@ Apache License, Version 2.0 from:
 - FluidInference/cohere-transcribe-2.0-nano-coreml, revision
   e662d2c9cf781c4a6303f023d99999e8acfcbe87 (derived from
   CohereLabs/cohere-transcribe-2.0-nano)
+- DictionLabs/koasr-nano-450m-coreml, revision
+  756ff2f3e3d9c7cc71064356d7f67e5cfb89b0e7 (Core ML int8 conversion of
+  minpeter/koasr-nano-450m V5.1.3, derived from
+  CohereLabs/cohere-transcribe-2.0-nano)
 - FluidInference/cohere-transcribe-2.0-coreml, revision
   3e9a4f2e3a86282173b26554533434beae79d29e (derived from
   CohereLabs/cohere-transcribe-2.0)

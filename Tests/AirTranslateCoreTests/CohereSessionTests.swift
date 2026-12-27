@@ -163,9 +163,11 @@ struct CohereSessionTests {
         #expect(session.sourceLanguageChoices.count == CohereLanguage.allCases.count)
         #expect(Set(session.sourceLanguageChoices.compactMap(CohereLanguage.init(languageOption:))) == Set(CohereLanguage.allCases))
         #expect(CohereCaptionPacing.modelDefault.showsPreviews(for: .transcribe2Nano))
+        #expect(CohereCaptionPacing.modelDefault.showsPreviews(for: .koasrNano))
         #expect(!CohereCaptionPacing.modelDefault.showsPreviews(for: .transcribe2))
         #expect(CohereCaptionPacing.fast.showsPreviews(for: .transcribe2))
         #expect(!CohereCaptionPacing.confirmed.showsPreviews(for: .transcribe2Nano))
+        #expect(!CohereCaptionPacing.confirmed.showsPreviews(for: .koasrNano))
 
         session.cohereCaptionPacing = .confirmed
         session.useCohereInputLanguage(italian)

@@ -166,6 +166,13 @@ struct AppleTranslationSettingsTests {
         #expect(unprotected.contains("Dr.\nHouse"))
     }
 
+    @Test func terminologyAndOpenAIChipDeleteButtonsMeetMinimumTargetSize() {
+        #expect(TerminologyChipEditor.deleteButtonMinimumTargetSize >= 24)
+        #expect(TerminologyChipEditor.chipSpacing >= 8)
+        #expect(OpenAISettingsView.keywordDeleteButtonMinimumTargetSize >= 24)
+        #expect(OpenAISettingsView.keywordChipSpacing >= 8)
+    }
+
     @Test func segmentBoundariesNeverSplitRegisteredMultiwordTerms() {
         let whitespaceBoundary = String(repeating: "a ", count: 118) + "New York"
         let sentenceBoundary = String(repeating: "a ", count: 40) + "Dr. House " + String(repeating: "rest ", count: 40)

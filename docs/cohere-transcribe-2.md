@@ -8,6 +8,7 @@ AirTranslate의 **메인 모드 선택기(온디바이스)** 또는 **설정 →
 | 모델 | 파라미터 | 다운로드 크기 | 디코딩 정밀도 | 최소 여유 공간 | 특징 |
 | --- | --- | --- | --- | --- | --- |
 | **Cohere Transcribe 2.0 Nano** *(기본)* | 450M | 약 505 MB (`529,794,507` B) | INT8 인코더 + FP16 디코더 (4층 GQA) | 1.5 GB | 가벼운 모델 |
+| **KoASR Nano 450M** | 450M | 약 455 MB (`454,607,958` B) | Split Cross-KV INT8 인코더/디코더 + FP16 Cross-KV (4층 GQA) | 1.5 GB | 한국어·한영 코드스위칭 특화 (`ko/en/ja/zh/de/fr` 평가) |
 | **Cohere Transcribe 2.0** | 2B | 약 4.1 GB (`4,255,175,806` B) | FP16 인코더 + FP16 디코더 (8층 GQA) | 6.0 GB | 더 큰 모델과 메모리 사용량 |
 
 ## 지원 언어 및 옵션
@@ -28,12 +29,15 @@ AirTranslate의 **메인 모드 선택기(온디바이스)** 또는 **설정 →
 - Cohere 원본 모델의 단어 타임스탬프와 강제 정렬을 사용하려면 정렬 헤드가 포함된 변환본이 필요합니다. 현재 고정한 Nano와 2B Core ML 인코더의 출력은 `hidden_states`입니다.
 - 고정 revision과 SHA-256 검증:
   - `FluidInference/cohere-transcribe-2.0-nano-coreml` (`q8/`, revision `e662d2c9cf781c4a6303f023d99999e8acfcbe87`)
+  - `DictionLabs/koasr-nano-450m-coreml` (`int8` Split Cross-KV, revision `756ff2f3e3d9c7cc71064356d7f67e5cfb89b0e7`, `minpeter/koasr-nano-450m` V5.1.3 변환본)
   - `FluidInference/cohere-transcribe-2.0-coreml` (`f16/`, revision `3e9a4f2e3a86282173b26554533434beae79d29e`)
-- 모델과 Core ML 변환 파이프라인(`CohereLabs/cohere-transcribe-2.0-nano`, `CohereLabs/cohere-transcribe-2.0`, `FluidInference/FluidAudio`)은 모두 **Apache 2.0** 라이선스를 따릅니다.
+- 모델과 Core ML 변환 파이프라인(`CohereLabs/cohere-transcribe-2.0-nano`, `CohereLabs/cohere-transcribe-2.0`, `minpeter/koasr-nano-450m`, `DictionLabs/koasr-nano-450m-coreml`, `FluidInference/FluidAudio`)은 모두 **Apache 2.0** 라이선스를 따릅니다.
 
 ## 참고 링크
 
 - [Cohere Transcribe 2.0 Hugging Face Space](https://huggingface.co/spaces/CohereLabs/cohere-transcribe-2.0)
+- [minpeter/koasr-nano-450m](https://huggingface.co/minpeter/koasr-nano-450m)
+- [DictionLabs/koasr-nano-450m-coreml](https://huggingface.co/DictionLabs/koasr-nano-450m-coreml)
 - [CohereLabs/cohere-transcribe-2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0)
 - [CohereLabs/cohere-transcribe-2.0-nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano)
 - [FluidInference/cohere-transcribe-2.0-nano-coreml](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml)

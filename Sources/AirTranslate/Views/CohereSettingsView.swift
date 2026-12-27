@@ -103,7 +103,10 @@ struct CohereSettingsView: View {
                 CohereFileTranscriptionSection(session: session, includesHeader: true)
             }
 
-            Link(CohereCopy.spaceLinkLabel, destination: URL(string: "https://huggingface.co/spaces/CohereLabs/cohere-transcribe-2.0")!)
+            Link(
+                session.cohereTranscribeModel.referenceLinkLabel,
+                destination: session.cohereTranscribeModel.referenceLinkURL
+            )
                 .font(.caption)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -173,7 +176,10 @@ struct CohereFileTranscriptionToolView: View {
                     CohereFileTranscriptionSection(session: session, includesHeader: false)
                 }
 
-                Link(CohereCopy.spaceLinkLabel, destination: URL(string: "https://huggingface.co/spaces/CohereLabs/cohere-transcribe-2.0")!)
+                Link(
+                    session.cohereTranscribeModel.referenceLinkLabel,
+                    destination: session.cohereTranscribeModel.referenceLinkURL
+                )
             }
             .font(.caption)
             .fixedSize(horizontal: false, vertical: true)

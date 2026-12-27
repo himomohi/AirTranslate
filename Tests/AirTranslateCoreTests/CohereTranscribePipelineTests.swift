@@ -513,6 +513,50 @@ struct CohereTranscribePipelineTests {
         #expect(koAuto.text.contains("동굴"))
     }
 
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["AIRTRANSLATE_COHERE_REAL_TEST"] == "1"))
+    func realCoreMLKoASRNanoInference() async throws {
+        let store = await CohereTranscribeModelStore.shared(for: .koasrNano)
+        let modelDir = try await store.install()
+
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("KoASRRealAudio-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let enURL = tempDir.appendingPathComponent("en.wav")
+        let koURL = tempDir.appendingPathComponent("ko.wav")
+        let (enData, _) = try await URLSession.shared.data(
+            from: URL(string: "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano/resolve/5c711e69110b7a9759876fe2e1ad4d831ab7bdc8/tests/audio/en_us-1671__row_000110.wav")!
+        )
+        let (koData, _) = try await URLSession.shared.data(
+            from: URL(string: "https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano/resolve/5c711e69110b7a9759876fe2e1ad4d831ab7bdc8/tests/audio/ko_kr-1670__row_000138.wav")!
+        )
+        try enData.write(to: enURL)
+        try koData.write(to: koURL)
+
+        let koClean = try await CohereTranscribePipeline.shared.transcribeFile(
+            fileURL: koURL, model: .koasrNano, directory: modelDir, language: .korean, transcriptMode: .clean
+        )
+        let koAuto = try await CohereTranscribePipeline.shared.transcribeFile(
+            fileURL: koURL, model: .koasrNano, directory: modelDir, language: nil, transcriptMode: .clean
+        )
+        let enClean = try await CohereTranscribePipeline.shared.transcribeFile(
+            fileURL: enURL, model: .koasrNano, directory: modelDir, language: .english, transcriptMode: .clean
+        )
+        await CohereTranscribePipeline.shared.unload()
+
+        print("KoASR KO clean (\(String(format: "%.2f", koClean.processingSeconds))s): \(koClean.text)")
+        print("KoASR KO auto (\(String(format: "%.2f", koAuto.processingSeconds))s): \(koAuto.text)")
+        print("KoASR EN clean (\(String(format: "%.2f", enClean.processingSeconds))s): \(enClean.text)")
+
+        #expect(koClean.text.contains("미국"))
+        #expect(koClean.text.contains("동굴"))
+        #expect(koAuto.text.contains("미국"))
+        #expect(koAuto.text.contains("동굴"))
+        #expect(enClean.text.localizedCaseInsensitiveContains("congress"))
+        #expect(enClean.text.localizedCaseInsensitiveContains("fbi"))
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["AIRTRANSLATE_COHERE_LIVE_FIXTURE"] != nil))
     func realDevDayReplayShowsEarlierTextWithoutChangingFinals() async throws {
         let fixturePath = try #require(ProcessInfo.processInfo.environment["AIRTRANSLATE_COHERE_LIVE_FIXTURE"])

@@ -11,12 +11,28 @@ struct CohereTranscribeModelStoreTests {
         #expect(CohereTranscribeModel.transcribe2Nano.expectedDecoderLayers == 4)
         #expect(CohereTranscribeModel.transcribe2Nano.expectedKVHeads == 4)
         #expect(CohereTranscribeModel.transcribe2Nano.revision == "e662d2c9cf781c4a6303f023d99999e8acfcbe87")
+        #expect(CohereTranscribeModel.transcribe2Nano.crossKVBundleName == nil)
+
+        #expect(CohereTranscribeModel.koasrNano.manifest.count == 16)
+        #expect(CohereTranscribeModel.koasrNano.totalBytes == 454_607_958)
+        #expect(CohereTranscribeModel.koasrNano.expectedDecoderLayers == 4)
+        #expect(CohereTranscribeModel.koasrNano.expectedKVHeads == 4)
+        #expect(CohereTranscribeModel.koasrNano.revision == "756ff2f3e3d9c7cc71064356d7f67e5cfb89b0e7")
+        #expect(CohereTranscribeModel.koasrNano.repository == "DictionLabs/koasr-nano-450m-coreml")
+        #expect(CohereTranscribeModel.koasrNano.subfolder.isEmpty)
+        #expect(CohereTranscribeModel.koasrNano.crossKVBundleName == "cohere_cross_kv.mlmodelc")
+        #expect(CohereTranscribeModel.koasrNano.storageDirectoryName != CohereTranscribeModel.transcribe2Nano.storageDirectoryName)
+        #expect(
+            CohereTranscribeModelStore.defaultDirectory(for: .koasrNano)
+                != CohereTranscribeModelStore.defaultDirectory(for: .transcribe2Nano)
+        )
 
         #expect(CohereTranscribeModel.transcribe2.manifest.count == 11)
         #expect(CohereTranscribeModel.transcribe2.totalBytes == 4_255_175_806)
         #expect(CohereTranscribeModel.transcribe2.expectedDecoderLayers == 8)
         #expect(CohereTranscribeModel.transcribe2.expectedKVHeads == 4)
         #expect(CohereTranscribeModel.transcribe2.revision == "3e9a4f2e3a86282173b26554533434beae79d29e")
+        #expect(CohereTranscribeModel.transcribe2.crossKVBundleName == nil)
 
         for model in CohereTranscribeModel.allCases {
             #expect(Set(model.manifest.map(\.relativePath)).count == model.manifest.count)

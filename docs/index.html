@@ -548,6 +548,37 @@
       height: auto;
     }
 
+    .video-transcript {
+      margin-top: 12px;
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      padding: 12px 16px;
+      font-size: 14px;
+      color: var(--ink-secondary);
+    }
+
+    .video-transcript summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--ink);
+      list-style-position: outside;
+    }
+
+    .video-transcript summary:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 4px;
+      border-radius: 4px;
+    }
+
+    .video-transcript ol {
+      margin: 10px 0 0 18px;
+      padding: 0;
+      display: grid;
+      gap: 6px;
+      line-height: 1.55;
+    }
+
     .callout {
       margin-top: 24px;
       padding: 18px 20px;
@@ -626,6 +657,18 @@
       color: var(--muted);
     }
 
+    .mode-table-wrapper {
+      overflow-x: auto;
+      max-inline-size: 100%;
+      container-type: inline-size;
+      border-radius: var(--radius);
+    }
+
+    .mode-table-wrapper:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 4px;
+    }
+
     .mode-table {
       width: 100%;
       border-collapse: collapse;
@@ -633,6 +676,9 @@
       border-radius: var(--radius);
       overflow: hidden;
       background: var(--surface);
+      --col-path: "Path";
+      --col-behavior: "How it runs";
+      --col-cost: "Estimated cost";
     }
 
     .mode-table th,
@@ -645,13 +691,14 @@
       line-height: 1.55;
     }
 
-    .mode-table th {
+    .mode-table thead th {
       font-size: 13px;
       font-weight: 600;
       color: var(--muted);
       background: rgba(255, 255, 255, 0.02);
     }
 
+    .mode-table tr:last-child th,
     .mode-table tr:last-child td {
       border-bottom: 0;
     }
@@ -660,7 +707,7 @@
       display: none;
     }
 
-    .mode-table td:first-child {
+    .mode-table tbody th {
       font-weight: 700;
       color: var(--ink);
       width: 24%;
@@ -680,6 +727,64 @@
       font-weight: 600;
       width: 18%;
       white-space: nowrap;
+    }
+
+    @container (width <= 760px) {
+      .mode-table,
+      .mode-table thead,
+      .mode-table tbody,
+      .mode-table tr,
+      .mode-table th,
+      .mode-table td {
+        display: block;
+        width: 100%;
+      }
+
+      .mode-table thead {
+        display: none;
+      }
+
+      .mode-table tr {
+        border-bottom: 1px solid var(--hairline);
+        padding: 12px 0;
+      }
+
+      .mode-table tbody th {
+        border-bottom: 0;
+        padding: 6px 18px 4px;
+        font-size: 16px;
+      }
+
+      .mode-table td {
+        border-bottom: 0;
+        padding: 5px 18px;
+        width: 100%;
+      }
+
+      .mode-table td::before {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: var(--muted);
+        margin-bottom: 2px;
+      }
+
+      .mode-table td:nth-child(2)::before {
+        content: var(--col-path);
+      }
+
+      .mode-table td:nth-child(3)::before {
+        content: var(--col-behavior);
+      }
+
+      .mode-table td:nth-child(4)::before {
+        content: var(--col-cost);
+      }
+
+      .mode-table td:nth-child(4) {
+        white-space: normal;
+      }
     }
 
     /* Download Panel */
@@ -794,34 +899,6 @@
       .check-item:last-child {
         border-bottom: 0;
       }
-
-      .mode-table,
-      .mode-table thead,
-      .mode-table tbody,
-      .mode-table tr,
-      .mode-table td {
-        display: block;
-        width: 100%;
-      }
-
-      .mode-table thead {
-        display: none;
-      }
-
-      .mode-table tr {
-        border-bottom: 1px solid var(--hairline);
-        padding: 10px 0;
-      }
-
-      .mode-table td {
-        border-bottom: 0;
-        padding: 5px 18px;
-        width: 100%;
-      }
-
-      .mode-table td:nth-child(4) {
-        white-space: normal;
-      }
     }
 
     @media (max-width: 600px) {
@@ -879,7 +956,7 @@
 </head>
 <body>
   <header class="topbar">
-    <nav class="nav" aria-label="Primary navigation">
+    <nav class="nav" aria-label="Primary">
       <a class="brand" href="#top" aria-label="AirTranslate home">
         <span class="brand-mark" aria-hidden="true"></span>
         <span>AirTranslate</span>
@@ -923,7 +1000,7 @@
             </a>
             <a class="text-link" href="https://github.com/himomohi/AirTranslate" data-i18n="cta.github">View source on GitHub</a>
           </div>
-          <p class="spec-line" data-i18n="hero.specs">macOS 26+ · Apple Silicon · Open source (Apache 2.0) · v1.27.0</p>
+          <p class="spec-line" data-i18n="hero.specs">macOS 26+ · Apple Silicon · Open source (Apache 2.0) · v1.32.0</p>
         </div>
 
         <aside class="stage" aria-label="Interactive Focus Stage preview">
@@ -979,7 +1056,7 @@
           <div class="stage-captions">
             <div class="caption-row">
               <span class="caption-label" id="wb-source-label">Source · English playback</span>
-              <p class="caption-source" id="wb-source-text">"We will keep improving the models and APIs behind everything you build."</p>
+              <p class="caption-source" id="wb-source-text" lang="en">"We will keep improving the models and APIs behind everything you build."</p>
             </div>
             <div class="caption-row">
               <span class="caption-label" id="wb-target-label">Translation · Korean live caption</span>
@@ -1030,11 +1107,23 @@
             <p data-i18n="local.body">VoiceOver reads both original and translated caption cards, and AirTranslate supports English, Korean, Japanese, and Simplified Chinese out of the box.</p>
           </div>
         </div>
-        <div class="media-frame">
-          <video controls muted playsinline preload="metadata" poster="assets/airtranslate-readme-hero.png">
-            <source src="assets/airtranslate-readme-demo.mp4" type="video/mp4">
-            <img src="assets/airtranslate-readme-demo.gif" alt="AirTranslate live transcript and translation workspace demo">
-          </video>
+        <div>
+          <div class="media-frame">
+            <span id="demo-video-label" class="sr-only" data-i18n="tour.videoLabel">Silent 10-second walkthrough of the AirTranslate live caption and floating subtitle workspace</span>
+            <video controls muted playsinline preload="metadata" poster="assets/airtranslate-readme-hero.png" aria-labelledby="demo-video-label" aria-details="demo-video-transcript">
+              <source src="assets/airtranslate-readme-demo.mp4" type="video/mp4">
+              <track kind="descriptions" src="assets/airtranslate-readme-demo.vtt" srclang="en" label="English visual descriptions" default>
+              <img src="assets/airtranslate-readme-demo.gif" alt="AirTranslate live transcript and translation workspace demo">
+            </video>
+          </div>
+          <details id="demo-video-transcript" class="video-transcript">
+            <summary data-i18n="tour.transcriptSummary">Read visual walkthrough transcript (10s silent video)</summary>
+            <ol>
+              <li data-i18n="tour.transcriptStep1">0:00–0:03 — Introduces AirTranslate for macOS with direct system audio capture, Apple Mode by default, optional local/cloud models, and the main workspace toggle.</li>
+              <li data-i18n="tour.transcriptStep2">0:03–0:07 — Shows the live workspace updating side-by-side source transcripts and real-time translated captions from system audio.</li>
+              <li data-i18n="tour.transcriptStep3">0:07–0:10 — Demonstrates the compact floating subtitle bar above another app window, followed by DMG download and first-open instructions.</li>
+            </ol>
+          </details>
         </div>
       </div>
     </section>
@@ -1085,60 +1174,63 @@
           </div>
           <span class="modes-note" data-i18n="modes.priceNote">Pricing checked 2026-12-11 · API keys stay on your Mac</span>
         </div>
-        <table class="mode-table">
-          <thead>
-            <tr>
-              <th scope="col" data-i18n="table.engine">Engine</th>
-              <th scope="col" data-i18n="table.path">Path</th>
-              <th scope="col" data-i18n="table.behavior">How it runs</th>
-              <th scope="col" data-i18n="table.cost">Estimated cost</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr data-kind="local">
-              <td>Apple Mode</td>
-              <td data-i18n="mode.apple.path">On-device default</td>
-              <td data-i18n="mode.apple.body">Apple Speech transcription paired with Apple Translation. Supports Quality First and Fast Subtitles pacing.</td>
-              <td data-i18n="mode.free">Free · Local</td>
-            </tr>
-            <tr data-kind="local">
-              <td>Cohere Transcribe 2.0</td>
-              <td data-i18n="mode.cohere.path">Local · 14 languages</td>
-              <td data-i18n="mode.cohere.body">Downloads directly in General Settings for local speech recognition paired with Apple Translation.</td>
-              <td data-i18n="mode.free">Free · Local</td>
-            </tr>
-            <tr data-kind="local">
-              <td>Hy-MT2 1.8B</td>
-              <td data-i18n="mode.hymt.path">Local llama.cpp</td>
-              <td data-i18n="mode.hymt.body">Bundled GGUF translation runtime translating Apple Speech output offline without an API key.</td>
-              <td data-i18n="mode.free">Free · Local</td>
-            </tr>
-            <tr data-kind="cloud">
-              <td>Gemini 4 Live Translate</td>
-              <td data-i18n="mode.geminiLive.path">Gemini Live WebSocket</td>
-              <td data-i18n="mode.geminiLive.body">Low-latency streaming source transcription and translation using your Gemini API key.</td>
-              <td>~US$0.036 / min</td>
-            </tr>
-            <tr data-kind="cloud">
-              <td>Gemini Transcribe Live 1</td>
-              <td data-i18n="mode.geminiTranscribe.path">Realtime source STT</td>
-              <td data-i18n="mode.geminiTranscribe.body">Dedicated audio transcription preview model with auto-detect source speech and ultra-low token cost.</td>
-              <td>~US$0.0064 / min</td>
-            </tr>
-            <tr data-kind="cloud">
-              <td>OpenAI GPT Realtime</td>
-              <td data-i18n="mode.gpt.path">OpenAI Realtime + STT</td>
-              <td data-i18n="mode.gpt.body">GPT-4o Transcribe, gpt-realtime-mini, or direct audio translation using your OpenAI Keychain credential.</td>
-              <td>US$0.003–0.050 / min</td>
-            </tr>
-            <tr data-kind="cloud">
-              <td>Azure MAI / Grok / Nari / Meta</td>
-              <td data-i18n="mode.others.path">Optional providers</td>
-              <td data-i18n="mode.others.body">Configure any supported provider key in API Key Settings and filter with the Ready tab in the Engine Hub.</td>
-              <td data-i18n="mode.varies">Provider BYOK rates</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="mode-table-wrapper" tabindex="0" role="region" aria-labelledby="modes-table-caption">
+          <table class="mode-table" id="modes-table" role="table">
+            <caption id="modes-table-caption" class="sr-only" data-i18n="table.caption">AirTranslate local and cloud engine comparison</caption>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader" data-i18n="table.engine">Engine</th>
+                <th scope="col" role="columnheader" data-i18n="table.path">Path</th>
+                <th scope="col" role="columnheader" data-i18n="table.behavior">How it runs</th>
+                <th scope="col" role="columnheader" data-i18n="table.cost">Estimated cost</th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              <tr data-kind="local" role="row">
+                <th scope="row" role="rowheader">Apple Mode</th>
+                <td role="cell" data-i18n="mode.apple.path">On-device default</td>
+                <td role="cell" data-i18n="mode.apple.body">Apple Speech transcription paired with Apple Translation. Supports Quality First and Fast Subtitles pacing.</td>
+                <td role="cell" data-i18n="mode.free">Free · Local</td>
+              </tr>
+              <tr data-kind="local" role="row">
+                <th scope="row" role="rowheader">Cohere Transcribe 2.0</th>
+                <td role="cell" data-i18n="mode.cohere.path">Local · 14 languages · KoASR Nano</td>
+                <td role="cell" data-i18n="mode.cohere.body">Downloads directly in General Settings (Nano, Korean-tuned KoASR Nano 450M, or 2B) for local speech recognition paired with Apple Translation.</td>
+                <td role="cell" data-i18n="mode.free">Free · Local</td>
+              </tr>
+              <tr data-kind="local" role="row">
+                <th scope="row" role="rowheader">Hy-MT2 1.8B</th>
+                <td role="cell" data-i18n="mode.hymt.path">Local llama.cpp</td>
+                <td role="cell" data-i18n="mode.hymt.body">Bundled GGUF translation runtime translating Apple Speech output offline without an API key.</td>
+                <td role="cell" data-i18n="mode.free">Free · Local</td>
+              </tr>
+              <tr data-kind="cloud" role="row">
+                <th scope="row" role="rowheader">Gemini 4 Live Translate</th>
+                <td role="cell" data-i18n="mode.geminiLive.path">Gemini Live WebSocket</td>
+                <td role="cell" data-i18n="mode.geminiLive.body">Low-latency streaming source transcription and translation using your Gemini API key.</td>
+                <td role="cell">~US$0.036 / min</td>
+              </tr>
+              <tr data-kind="cloud" role="row">
+                <th scope="row" role="rowheader">Gemini Transcribe Live 1</th>
+                <td role="cell" data-i18n="mode.geminiTranscribe.path">Realtime source STT</td>
+                <td role="cell" data-i18n="mode.geminiTranscribe.body">Dedicated audio transcription preview model with auto-detect source speech and ultra-low token cost.</td>
+                <td role="cell">~US$0.0064 / min</td>
+              </tr>
+              <tr data-kind="cloud" role="row">
+                <th scope="row" role="rowheader">OpenAI GPT Realtime</th>
+                <td role="cell" data-i18n="mode.gpt.path">OpenAI Realtime + STT</td>
+                <td role="cell" data-i18n="mode.gpt.body">GPT-4o Transcribe, gpt-realtime-mini, or direct audio translation using your OpenAI Keychain credential.</td>
+                <td role="cell">US$0.003–0.050 / min</td>
+              </tr>
+              <tr data-kind="cloud" role="row">
+                <th scope="row" role="rowheader">Azure MAI / Grok / Nari / Meta</th>
+                <td role="cell" data-i18n="mode.others.path">Optional providers</td>
+                <td role="cell" data-i18n="mode.others.body">Configure any supported provider key in API Key Settings and filter with the Ready tab in the Engine Hub.</td>
+                <td role="cell" data-i18n="mode.varies">Provider BYOK rates</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -1169,7 +1261,7 @@
       <div class="wrap">
         <div class="download-panel">
           <div>
-            <h2 data-i18n="download.title">Download AirTranslate v1.27.0 for macOS.</h2>
+            <h2 data-i18n="download.title">Download AirTranslate v1.32.0 for macOS.</h2>
             <p data-i18n="download.body">Grab the signed DMG to install in Applications, verify its SHA-256 digest, or review all source files and release checksums on GitHub.</p>
             <div class="hero-actions" style="margin-bottom: 12px;">
               <a class="cta-primary" href="https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg" data-i18n="download.primary">Download AirTranslate.dmg</a>
@@ -1218,7 +1310,7 @@ shasum -a 256 AirTranslate.dmg</pre>
         "hero.desc": "Live captions and real-time translation for audio playing on your Mac. Start locally with Apple Mode or switch in one click between Cohere 2.0, Hy-MT2, and cloud realtime models.",
         "cta.download": "Download AirTranslate.dmg",
         "cta.github": "View source on GitHub",
-        "hero.specs": "macOS 26+ · Apple Silicon · Open source (Apache 2.0) · v1.27.0",
+        "hero.specs": "macOS 26+ · Apple Silicon · Open source (Apache 2.0) · v1.32.0",
         "wb.statusReady": "Ready to capture Mac playback",
         "wb.statusNeedsPermission": "Screen Recording permission required",
         "wb.statusNeedsKey": "Provider API key needed before start",
@@ -1246,6 +1338,11 @@ shasum -a 256 AirTranslate.dmg</pre>
         "feature.three.body": "Filter the engine picker to models already ready to run on your Mac, inspect per-minute pricing, and jump straight to Settings when a key or model is missing.",
         "tour.title": "Keep captions above the window you are watching.",
         "tour.body": "Read source transcripts and translations side by side in the main workspace or keep a compact floating subtitle bar above slides, videos, and code editors. Transcripts save locally as plain text files.",
+        "tour.videoLabel": "Silent 10-second walkthrough of the AirTranslate live caption and floating subtitle workspace",
+        "tour.transcriptSummary": "Read visual walkthrough transcript (10s silent video)",
+        "tour.transcriptStep1": "0:00–0:03 — Introduces AirTranslate for macOS with direct system audio capture, Apple Mode by default, optional local/cloud models, and the main workspace toggle.",
+        "tour.transcriptStep2": "0:03–0:07 — Shows the live workspace updating side-by-side source transcripts and real-time translated captions from system audio.",
+        "tour.transcriptStep3": "0:07–0:10 — Demonstrates the compact floating subtitle bar above another app window, followed by DMG download and first-open instructions.",
         "local.title": "VoiceOver and automatic localization",
         "local.body": "VoiceOver reads both original and translated caption cards, and AirTranslate supports English, Korean, Japanese, and Simplified Chinese out of the box.",
         "guide.title": "Setup and recovery without guesswork.",
@@ -1264,14 +1361,15 @@ shasum -a 256 AirTranslate.dmg</pre>
         "modes.filterLocal": "On-device",
         "modes.filterCloud": "Cloud BYOK",
         "modes.priceNote": "Pricing checked 2026-12-11 · API keys stay on your Mac",
+        "table.caption": "AirTranslate local and cloud engine comparison",
         "table.engine": "Engine",
         "table.path": "Path",
         "table.behavior": "How it runs",
         "table.cost": "Estimated cost",
         "mode.apple.path": "On-device default",
         "mode.apple.body": "Apple Speech transcription paired with Apple Translation. Supports Quality First and Fast Subtitles pacing.",
-        "mode.cohere.path": "Local · 14 languages",
-        "mode.cohere.body": "Downloads directly in General Settings for local speech recognition paired with Apple Translation.",
+        "mode.cohere.path": "Local · 14 languages · KoASR Nano",
+        "mode.cohere.body": "Downloads directly in General Settings (Nano, Korean-tuned KoASR Nano 450M, or 2B) for local speech recognition paired with Apple Translation.",
         "mode.hymt.path": "Local llama.cpp",
         "mode.hymt.body": "Bundled GGUF translation runtime translating Apple Speech output offline without an API key.",
         "mode.geminiLive.path": "Gemini Live WebSocket",
@@ -1292,7 +1390,7 @@ shasum -a 256 AirTranslate.dmg</pre>
         "privacy.two.body": "Provider keys are stored locally in macOS Keychain with device-local accessibility rules.",
         "privacy.three.title": "Plain text history",
         "privacy.three.body": "Transcripts and translations are written inside Application Support as standard text files you can inspect, search, or delete.",
-        "download.title": "Download AirTranslate v1.27.0 for macOS.",
+        "download.title": "Download AirTranslate v1.32.0 for macOS.",
         "download.body": "Grab the signed DMG to install in Applications, verify its SHA-256 digest, or review all source files and release checksums on GitHub.",
         "download.primary": "Download AirTranslate.dmg",
         "download.secondary": "All release assets and checksums",
@@ -1312,7 +1410,7 @@ shasum -a 256 AirTranslate.dmg</pre>
         "hero.desc": "Mac에서 재생 중인 소리를 실시간 자막과 번역으로 보여줍니다. Apple 온디바이스 모드로 바로 시작하거나 Cohere 2.0, Hy-MT2, Gemini 실시간 엔진을 원클릭으로 전환하세요.",
         "cta.download": "AirTranslate.dmg 다운로드",
         "cta.github": "GitHub 소스 보기",
-        "hero.specs": "macOS 26+ · Apple Silicon · 오픈소스 (Apache 2.0) · v1.27.0",
+        "hero.specs": "macOS 26+ · Apple Silicon · 오픈소스 (Apache 2.0) · v1.32.0",
         "wb.statusReady": "Mac 오디오 캡처 준비 완료",
         "wb.statusNeedsPermission": "화면 기록 권한 설정이 필요합니다",
         "wb.statusNeedsKey": "시작 전 제공자 API 키 입력이 필요합니다",
@@ -1340,6 +1438,11 @@ shasum -a 256 AirTranslate.dmg</pre>
         "feature.three.body": "현재 내 Mac에서 바로 실행 가능한 엔진만 골라 보고, 분당 예상 요금을 확인하며, 키나 모델이 없으면 설정 창으로 즉시 이동합니다.",
         "tour.title": "보고 있는 화면 위에 자막을 나란히 띄우세요.",
         "tour.body": "메인 작업 공간에서 원문과 번역을 나란히 읽거나 슬라이드, 영상, 에디터 위에 플로팅 자막 바를 띄워둘 수 있습니다. 저장된 기록은 Mac에 일반 텍스트 파일로 남습니다.",
+        "tour.videoLabel": "AirTranslate 실시간 자막 및 플로팅 자막 작업 공간을 보여주는 10초 무음 시연 영상",
+        "tour.transcriptSummary": "영상 시각 설명 및 텍스트 대본 보기 (10초 무음 영상)",
+        "tour.transcriptStep1": "0:00–0:03 — 시스템 오디오 직접 캡처, Apple 기본 모드, 선택형 로컬·클라우드 모델과 플로팅 자막 전환이 포함된 macOS용 AirTranslate를 소개합니다.",
+        "tour.transcriptStep2": "0:03–0:07 — 시스템 오디오 재생에 맞춰 원문 전사와 실시간 번역 자막이 메인 작업 공간에 나란히 갱신되는 장면을 보여줍니다.",
+        "tour.transcriptStep3": "0:07–0:10 — 다른 앱 창 위에 떠 있는 컴팩트 플로팅 자막 바와 DMG 다운로드 및 첫 실행 안내를 보여줍니다.",
         "local.title": "VoiceOver 및 4개 언어 UI 지원",
         "local.body": "VoiceOver가 원문과 번역 자막 카드를 모두 읽어주며, 영어, 한국어, 일본어, 중국어 간체 인터페이스를 지원합니다.",
         "guide.title": "권한 허용부터 재실행까지 막힘없는 초기 설정.",
@@ -1358,14 +1461,15 @@ shasum -a 256 AirTranslate.dmg</pre>
         "modes.filterLocal": "온디바이스",
         "modes.filterCloud": "클라우드 BYOK",
         "modes.priceNote": "요금 확인일: 2026-12-11 · API 키는 Mac 로컬 Keychain에만 저장",
+        "table.caption": "AirTranslate 로컬 및 클라우드 엔진 비교표",
         "table.engine": "엔진",
         "table.path": "경로",
         "table.behavior": "동작 방식",
         "table.cost": "예상 요금",
         "mode.apple.path": "기본 로컬 경로",
         "mode.apple.body": "Apple Speech 전사와 Apple Translation을 결합합니다. 품질 우선과 빠른 자막 전환을 지원합니다.",
-        "mode.cohere.path": "로컬 · 14개 언어",
-        "mode.cohere.body": "일반 설정에서 모델을 내려받아 로컬 음성 인식과 Apple 번역을 조합합니다.",
+        "mode.cohere.path": "로컬 · 14개 언어 · KoASR Nano",
+        "mode.cohere.body": "일반 설정에서 모델(Nano, 한국어·한영 특화 KoASR Nano 450M, 2B)을 내려받아 로컬 음성 인식과 Apple 번역을 조합합니다.",
         "mode.hymt.path": "로컬 llama.cpp",
         "mode.hymt.body": "내장 GGUF 런타임으로 Apple Speech 결과를 API 키 없이 오프라인 번역합니다.",
         "mode.geminiLive.path": "Gemini Live WebSocket",
@@ -1386,7 +1490,7 @@ shasum -a 256 AirTranslate.dmg</pre>
         "privacy.two.body": "저장한 API 키는 기기 로컬 접근성 속성이 적용된 macOS Keychain에 보관됩니다.",
         "privacy.three.title": "일반 텍스트 기록",
         "privacy.three.body": "저장한 원문과 번역문은 Application Support 내부의 일반 텍스트 파일로 보관되어 언제든 열람하거나 삭제할 수 있습니다.",
-        "download.title": "macOS용 AirTranslate v1.27.0 다운로드",
+        "download.title": "macOS용 AirTranslate v1.32.0 다운로드",
         "download.body": "공식 DMG를 내려받아 응용 프로그램 폴더에 설치하거나, SHA-256 해시를 검증하고 GitHub에서 전체 소스를 확인할 수 있습니다.",
         "download.primary": "AirTranslate.dmg 다운로드",
         "download.secondary": "모든 릴리즈 파일 및 체크섬",
@@ -1406,7 +1510,7 @@ shasum -a 256 AirTranslate.dmg</pre>
         "hero.desc": "Macで再生中の音声をリアルタイム字幕と翻訳に。Appleオンデバイスモードで始めて、Cohere 2.0やHy-MT2、クラウドモデルをワンクリックで切り替えられます。",
         "cta.download": "AirTranslate.dmg をダウンロード",
         "cta.github": "GitHub でソースを見る",
-        "hero.specs": "macOS 26+ · Apple Silicon · オープンソース (Apache 2.0) · v1.27.0",
+        "hero.specs": "macOS 26+ · Apple Silicon · オープンソース (Apache 2.0) · v1.32.0",
         "wb.statusReady": "Mac音声キャプチャの準備完了",
         "wb.statusNeedsPermission": "画面収録の権限が必要です",
         "wb.statusNeedsKey": "開始前にAPIキーの入力が必要です",
@@ -1434,6 +1538,11 @@ shasum -a 256 AirTranslate.dmg</pre>
         "feature.three.body": "すぐ実行できるモデルだけを表示し、1分あたりの目安料金を確認しながら、不足時は設定画面へ直接移動できます。",
         "tour.title": "視聴中のウィンドウの上に字幕を表示。",
         "tour.body": "メイン画面で原文と訳文を並べて確認したり、動画やスライドの上にフローティング字幕バーを固定したりできます。保存された履歴は通常のテキストファイルです。",
+        "tour.videoLabel": "AirTranslateのライブ字幕とフローティング字幕ワークスペースを紹介する10秒間の無音デモ動画",
+        "tour.transcriptSummary": "動画の視覚ガイド・テキスト説明を読む（10秒・無音）",
+        "tour.transcriptStep1": "0:00–0:03 — システム音声の直接キャプチャ、標準のAppleモード、任意のローカル/クラウドモデル、フローティング字幕切替を紹介します。",
+        "tour.transcriptStep2": "0:03–0:07 — 再生音声に合わせてメイン画面の原文文字起こしとリアルタイム翻訳が並んで更新される様子を表示します。",
+        "tour.transcriptStep3": "0:07–0:10 — 他アプリの上に重なるコンパクトなフローティング字幕バーと、DMGのダウンロード・初回起動手順を示します。",
         "local.title": "VoiceOverと4言語ローカライズ",
         "local.body": "VoiceOverが原文・訳文カードの両方を読み上げ、英語・日本語・韓国語・簡体字中国語UIに対応しています。",
         "guide.title": "迷わない初期セットアップと復旧。",
@@ -1452,14 +1561,15 @@ shasum -a 256 AirTranslate.dmg</pre>
         "modes.filterLocal": "ローカル",
         "modes.filterCloud": "クラウド BYOK",
         "modes.priceNote": "料金確認日: 2026-12-11 · APIキーはローカルKeychainにのみ保存",
+        "table.caption": "AirTranslate ローカルおよびクラウドエンジン比較表",
         "table.engine": "エンジン",
         "table.path": "経路",
         "table.behavior": "動作",
         "table.cost": "目安料金",
         "mode.apple.path": "標準ローカル経路",
         "mode.apple.body": "Apple Speechの文字起こしとApple Translationを組み合わせ、品質優先・高速字幕の切り替えに対応します。",
-        "mode.cohere.path": "ローカル · 14言語",
-        "mode.cohere.body": "一般設定から直接モデルを取得し、ローカル音声認識とApple翻訳を組み合わせます。",
+        "mode.cohere.path": "ローカル · 14言語 · KoASR Nano",
+        "mode.cohere.body": "一般設定からモデル（Nano、韓国語・韓英特化KoASR Nano 450M、2B）を取得し、ローカル音声認識とApple翻訳を組み合わせます。",
         "mode.hymt.path": "ローカル llama.cpp",
         "mode.hymt.body": "同梱のGGUFランタイムにより、APIキー不要でApple Speech出力をオフライン翻訳します。",
         "mode.geminiLive.path": "Gemini Live WebSocket",
@@ -1480,7 +1590,7 @@ shasum -a 256 AirTranslate.dmg</pre>
         "privacy.two.body": "保存されたキーはデバイスローカル設定のmacOS Keychainに安全に保管されます。",
         "privacy.three.title": "プレーンテキスト履歴",
         "privacy.three.body": "保存された字幕はApplication Support内に通常のテキストファイルとして記録され、自由に確認・削除できます。",
-        "download.title": "macOS版 AirTranslate v1.27.0 をダウンロード",
+        "download.title": "macOS版 AirTranslate v1.32.0 をダウンロード",
         "download.body": "署名済みDMGをインストールしてSHA-256ハッシュを確認するか、GitHubで全ソースとチェックサムをご覧いただけます。",
         "download.primary": "AirTranslate.dmg をダウンロード",
         "download.secondary": "すべてのリリース資産とチェックサム",
@@ -1500,7 +1610,7 @@ shasum -a 256 AirTranslate.dmg</pre>
         "hero.desc": "为 Mac 正在播放的音频提供实时字幕与翻译。默认使用本地 Apple 模式，并可一键在 Cohere 2.0、Hy-MT2 与实时云端模型之间切换。",
         "cta.download": "下载 AirTranslate.dmg",
         "cta.github": "在 GitHub 查看源码",
-        "hero.specs": "macOS 26+ · Apple Silicon · 开源 (Apache 2.0) · v1.27.0",
+        "hero.specs": "macOS 26+ · Apple Silicon · 开源 (Apache 2.0) · v1.32.0",
         "wb.statusReady": "Mac 音频捕获已就绪",
         "wb.statusNeedsPermission": "需要系统屏幕录制权限",
         "wb.statusNeedsKey": "开始前需填写提供方 API 密钥",
@@ -1528,6 +1638,11 @@ shasum -a 256 AirTranslate.dmg</pre>
         "feature.three.body": "一键过滤当前可直接在 Mac 上运行的引擎，查看每分钟预估费用，并在缺少密钥或模型时直达设置页。",
         "tour.title": "让字幕始终停留在正在观看的窗口上方。",
         "tour.body": "既可在主工作区并排阅读原文与译文，也可在幻灯片、视频或代码编辑器上方固定悬浮字幕栏。保存的历史记录为本地纯文本文件。",
+        "tour.videoLabel": "展示 AirTranslate 实时字幕与悬浮字幕工作区的 10 秒静音演示视频",
+        "tour.transcriptSummary": "阅读视频画面文字说明（10 秒静音演示）",
+        "tour.transcriptStep1": "0:00–0:03 — 介绍 macOS 版 AirTranslate 的系统音频直接捕获、默认 Apple 模式、可选本地/云端模型与悬浮字幕切换。",
+        "tour.transcriptStep2": "0:03–0:07 — 展示主工作区随系统音频播放并排更新原文字幕与实时译文的过程。",
+        "tour.transcriptStep3": "0:07–0:10 — 演示悬浮在其他应用窗口上方的紧凑字幕栏，以及 DMG 下载与首次打开指引。",
         "local.title": "旁白支持与多语言界面",
         "local.body": "旁白可朗读原文与译文卡片，界面内置支持英文、韩文、日文和简体中文。",
         "guide.title": "从权限授予到重启的清晰引导。",
@@ -1546,14 +1661,15 @@ shasum -a 256 AirTranslate.dmg</pre>
         "modes.filterLocal": "本地离线",
         "modes.filterCloud": "云端 BYOK",
         "modes.priceNote": "费用核对日期：2026-12-11 · API 密钥仅保存在本地钥匙串",
+        "table.caption": "AirTranslate 本地与云端引擎对比表",
         "table.engine": "引擎",
         "table.path": "路径",
         "table.behavior": "运行方式",
         "table.cost": "预估费用",
         "mode.apple.path": "默认本地路径",
         "mode.apple.body": "结合 Apple Speech 转写与 Apple Translation 翻译，支持「质量优先」与「快速字幕」切换。",
-        "mode.cohere.path": "本地 · 14 种语言",
-        "mode.cohere.body": "直接在通用设置下载模型，实现本地语音识别并搭配 Apple 翻译。",
+        "mode.cohere.path": "本地 · 14 种语言 · KoASR Nano",
+        "mode.cohere.body": "直接在通用设置下载模型（Nano、韩语/韩英优化 KoASR Nano 450M 或 2B），实现本地语音识别并搭配 Apple 翻译。",
         "mode.hymt.path": "本地 llama.cpp",
         "mode.hymt.body": "通过内置 GGUF 运行时离线翻译 Apple Speech 转写内容，无需任何 API 密钥。",
         "mode.geminiLive.path": "Gemini Live WebSocket",
@@ -1574,7 +1690,7 @@ shasum -a 256 AirTranslate.dmg</pre>
         "privacy.two.body": "保存的提供方密钥仅存放在受本机访问策略保护的 macOS 钥匙串中。",
         "privacy.three.title": "纯文本历史",
         "privacy.three.body": "会话记录保存在 Application Support 目录下的标准文本文件中，可随时查阅或删除。",
-        "download.title": "下载 macOS 版 AirTranslate v1.27.0",
+        "download.title": "下载 macOS 版 AirTranslate v1.32.0",
         "download.body": "下载签名版 DMG 安装到应用程序目录，校验 SHA-256 摘要，或在 GitHub 查看全部源码与校验文件。",
         "download.primary": "下载 AirTranslate.dmg",
         "download.secondary": "所有发布文件与校验和",
@@ -1592,6 +1708,8 @@ shasum -a 256 AirTranslate.dmg</pre>
         cost: { en: "Free · On-device", ko: "무료 · 온디바이스", ja: "無料 · オンデバイス", zh: "免费 · 本地" },
         sourceLabel: { en: "Source · English playback", ko: "원문 · 영어 시스템 오디오", ja: "原文 · 英語音声", zh: "原文 · 英语系统音频" },
         targetLabel: { en: "Translation · Korean live caption", ko: "번역 · 한국어 실시간 자막", ja: "翻訳 · 日本語ライブ字幕", zh: "译文 · 中文实时字幕" },
+        sourceLang: "en",
+        targetLang: { en: "ko", ko: "ko", ja: "ja", zh: "zh-Hans" },
         source: "\"Welcome to today's product walkthrough. Let us look at the capture pipeline.\"",
         target: {
           en: "\"오늘 제품 시연에 오신 것을 환영합니다. 캡처 파이프라인을 살펴보겠습니다.\"",
@@ -1606,6 +1724,8 @@ shasum -a 256 AirTranslate.dmg</pre>
         cost: { en: "Free · Local 14 langs", ko: "무료 · 로컬 14개 언어", ja: "無料 · ローカル14言語", zh: "免费 · 本地14种语言" },
         sourceLabel: { en: "Source · Cohere Transcribe 2.0", ko: "원문 · Cohere Transcribe 2.0", ja: "原文 · Cohere Transcribe 2.0", zh: "原文 · Cohere Transcribe 2.0" },
         targetLabel: { en: "Translation · Apple Translation", ko: "번역 · Apple 번역 결합", ja: "翻訳 · Apple 翻訳連携", zh: "译文 · Apple 翻译联动" },
+        sourceLang: "en",
+        targetLang: { en: "ko", ko: "ko", ja: "ja", zh: "zh-Hans" },
         source: "\"Every team member can inspect the local transcript files directly on disk.\"",
         target: {
           en: "\"모든 팀원이 디스크의 로컬 전사 파일을 직접 확인할 수 있습니다.\"",
@@ -1620,6 +1740,8 @@ shasum -a 256 AirTranslate.dmg</pre>
         cost: { en: "Free · Local GGUF", ko: "무료 · 로컬 GGUF", ja: "無料 · ローカル GGUF", zh: "免费 · 本地 GGUF" },
         sourceLabel: { en: "Source · Apple Speech", ko: "원문 · Apple Speech", ja: "原文 · Apple Speech", zh: "原文 · Apple Speech" },
         targetLabel: { en: "Translation · Bundled llama.cpp", ko: "번역 · 내장 llama.cpp", ja: "翻訳 · 同梱 llama.cpp", zh: "译文 · 内置 llama.cpp" },
+        sourceLang: "en",
+        targetLang: { en: "ko", ko: "ko", ja: "ja", zh: "zh-Hans" },
         source: "\"Offline translation stays fast even without an external network connection.\"",
         target: {
           en: "\"외부 네트워크 연결 없이도 오프라인 번역이 빠르게 유지됩니다.\"",
@@ -1634,6 +1756,8 @@ shasum -a 256 AirTranslate.dmg</pre>
         cost: { en: "~US$0.036 / min · BYOK", ko: "~US$0.036/분 · 키 필요", ja: "~US$0.036/分 · BYOK", zh: "~US$0.036/分钟 · BYOK" },
         sourceLabel: { en: "Source · Gemini Live Audio", ko: "원문 · Gemini Live 오디오", ja: "原文 · Gemini Live 音声", zh: "原文 · Gemini Live 音频" },
         targetLabel: { en: "Translation · Gemini Streaming", ko: "번역 · Gemini 실시간 번역", ja: "翻訳 · Gemini リアルタイム翻訳", zh: "译文 · Gemini 实时翻译" },
+        sourceLang: "en",
+        targetLang: { en: "ko", ko: "ko", ja: "ja", zh: "zh-Hans" },
         source: "\"And underneath all of this, we give you faster updates across models and APIs.\"",
         target: {
           en: "\"이 모든 기반 아래에서 모델과 API 전반에 걸친 빠른 업데이트를 제공합니다.\"",
@@ -1648,6 +1772,8 @@ shasum -a 256 AirTranslate.dmg</pre>
         cost: { en: "~US$0.0064 / min · Auto-detect", ko: "~US$0.0064/분 · 자동 감지", ja: "~US$0.0064/分 · 自動検出", zh: "~US$0.0064/分钟 · 自动检测" },
         sourceLabel: { en: "Source · Auto-detected playback", ko: "원문 · 입력 언어 자동 감지", ja: "原文 · 言語自動検出", zh: "原文 · 自动检测输入语言" },
         targetLabel: { en: "Output · Low-cost source transcript", ko: "출력 · 초저비용 원문 전사", ja: "出力 · 低コスト原文字幕", zh: "输出 · 超低成本原文字幕" },
+        sourceLang: "en",
+        targetLang: { en: "en", ko: "ko", ja: "ja", zh: "zh-Hans" },
         source: "\"Write software by focusing on systems and creativity rather than repetitive boilerplate.\"",
         target: {
           en: "\"Write software by focusing on systems and creativity rather than repetitive boilerplate.\"",
@@ -1706,6 +1832,13 @@ shasum -a 256 AirTranslate.dmg</pre>
         }
       });
 
+      const modesTable = document.getElementById("modes-table");
+      if (modesTable) {
+        modesTable.style.setProperty("--col-path", JSON.stringify(strings["table.path"] || "Path"));
+        modesTable.style.setProperty("--col-behavior", JSON.stringify(strings["table.behavior"] || "How it runs"));
+        modesTable.style.setProperty("--col-cost", JSON.stringify(strings["table.cost"] || "Estimated cost"));
+      }
+
       const radio = document.querySelector(`input[name="site-lang"][value="${lang}"]`);
       if (radio) radio.checked = true;
       renderWorkbench();
@@ -1731,10 +1864,12 @@ shasum -a 256 AirTranslate.dmg</pre>
       document.getElementById("wb-cost").textContent = item.cost[state.lang] || item.cost.en;
       document.getElementById("wb-source-label").textContent = item.sourceLabel[state.lang] || item.sourceLabel.en;
       document.getElementById("wb-target-label").textContent = item.targetLabel[state.lang] || item.targetLabel.en;
-      document.getElementById("wb-source-text").textContent = item.source;
+      const sourceTextEl = document.getElementById("wb-source-text");
       const targetTextEl = document.getElementById("wb-target-text");
+      sourceTextEl.textContent = item.source;
+      sourceTextEl.setAttribute("lang", item.sourceLang || "en");
       targetTextEl.textContent = item.target[state.lang] || item.target.en;
-      targetTextEl.setAttribute("lang", state.lang === "en" ? "ko" : state.lang);
+      targetTextEl.setAttribute("lang", (item.targetLang && item.targetLang[state.lang]) || (state.lang === "zh" ? "zh-Hans" : state.lang));
 
       audioDot.className = state.audioReady ? "dot" : "dot warn";
       audioDetail.textContent = state.audioReady ? strings["wb.checkAudioOk"] : strings["wb.checkAudioBlocked"];

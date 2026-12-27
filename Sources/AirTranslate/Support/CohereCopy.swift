@@ -29,6 +29,13 @@ enum CohereCopy {
                 japanese: "オンデバイスASR (450M) · 14言語 · Apache 2.0",
                 chineseSimplified: "本地语音转写 (450M) · 14种语言 · Apache 2.0"
             )
+        case .koasrNano:
+            AppText.localized(
+                english: "On-device Korean/EN ASR (450M) · ko/en/ja/zh/de/fr · Apache 2.0",
+                korean: "온디바이스 한국어·한영 전사 (450M) · ko/en/ja/zh/de/fr · Apache 2.0",
+                japanese: "オンデバイス韓国語・韓英ASR (450M) · ko/en/ja/zh/de/fr · Apache 2.0",
+                chineseSimplified: "本地韩语/韩英语音转写 (450M) · ko/en/ja/zh/de/fr · Apache 2.0"
+            )
         case .transcribe2:
             AppText.localized(
                 english: "On-device ASR (2B) · 14 languages · Apache 2.0",
@@ -54,10 +61,10 @@ enum CohereCopy {
     )
 
     static let modelDetail = AppText.localized(
-        english: "Use Nano for lightweight transcription. The 2B model is better suited to speech that frequently switches languages.",
-        korean: "Nano는 가볍고 빠릅니다. 발화 중 언어가 자주 바뀌면 2B 모델이 더 적합합니다.",
-        japanese: "軽さと速度には Nano を、会話中に言語が頻繁に切り替わる場合は 2B モデルを選べます。",
-        chineseSimplified: "Nano 轻量快速。语音中频繁切换语言时，2B 模型更合适。"
+        english: "Use Nano for lightweight 14-language transcription, KoASR Nano 450M for Korean and Korean–English speech, or 2B when speech frequently switches languages.",
+        korean: "Nano는 가벼운 14개 언어 전사, KoASR Nano 450M은 한국어·한영 혼용 발화, 2B는 다국어 전환이 잦은 발화에 적합합니다.",
+        japanese: "Nanoは軽量な14言語対応、KoASR Nano 450Mは韓国語・韓英混在発話、2Bは言語切替が多い会話に適しています。",
+        chineseSimplified: "Nano 适合轻量 14 语种转写，KoASR Nano 450M 针对韩语及韩英混说优化，2B 适合频繁切换多语言的场景。"
     )
 
     static let captionPacingLabel = AppText.localized(

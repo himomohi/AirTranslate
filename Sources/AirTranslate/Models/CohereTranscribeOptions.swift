@@ -2,6 +2,7 @@ import Foundation
 
 enum CohereTranscribeModel: String, CaseIterable, Identifiable, Sendable {
     case transcribe2Nano = "cohere-transcribe-2.0-nano"
+    case koasrNano = "koasr-nano-450m"
     case transcribe2 = "cohere-transcribe-2.0"
 
     var id: String { rawValue }
@@ -14,6 +15,13 @@ enum CohereTranscribeModel: String, CaseIterable, Identifiable, Sendable {
                 korean: "Cohere Transcribe 2.0 Nano (450M · 약 505 MB)",
                 japanese: "Cohere Transcribe 2.0 Nano (450M · 約505 MB)",
                 chineseSimplified: "Cohere Transcribe 2.0 Nano (450M · 约 505 MB)"
+            )
+        case .koasrNano:
+            AppText.localized(
+                english: "KoASR Nano 450M (Korean/EN · ~455 MB)",
+                korean: "KoASR Nano 450M (한국어·한영 특화 · 약 455 MB)",
+                japanese: "KoASR Nano 450M (韓国語・韓英特化 · 約455 MB)",
+                chineseSimplified: "KoASR Nano 450M (韩语/韩英优化 · 约 455 MB)"
             )
         case .transcribe2:
             AppText.localized(
@@ -28,6 +36,7 @@ enum CohereTranscribeModel: String, CaseIterable, Identifiable, Sendable {
     var shortTitle: String {
         switch self {
         case .transcribe2Nano: "Cohere 2.0 Nano"
+        case .koasrNano: "KoASR Nano 450M"
         case .transcribe2: "Cohere 2.0 (2B)"
         }
     }
@@ -35,6 +44,7 @@ enum CohereTranscribeModel: String, CaseIterable, Identifiable, Sendable {
     var downloadSizeLabel: String {
         switch self {
         case .transcribe2Nano: "~505 MB"
+        case .koasrNano: "~455 MB"
         case .transcribe2: "~4.1 GB"
         }
     }
@@ -42,6 +52,7 @@ enum CohereTranscribeModel: String, CaseIterable, Identifiable, Sendable {
     var repository: String {
         switch self {
         case .transcribe2Nano: "FluidInference/cohere-transcribe-2.0-nano-coreml"
+        case .koasrNano: "DictionLabs/koasr-nano-450m-coreml"
         case .transcribe2: "FluidInference/cohere-transcribe-2.0-coreml"
         }
     }
@@ -49,6 +60,7 @@ enum CohereTranscribeModel: String, CaseIterable, Identifiable, Sendable {
     var revision: String {
         switch self {
         case .transcribe2Nano: "e662d2c9cf781c4a6303f023d99999e8acfcbe87"
+        case .koasrNano: "756ff2f3e3d9c7cc71064356d7f67e5cfb89b0e7"
         case .transcribe2: "3e9a4f2e3a86282173b26554533434beae79d29e"
         }
     }
@@ -56,6 +68,7 @@ enum CohereTranscribeModel: String, CaseIterable, Identifiable, Sendable {
     var subfolder: String {
         switch self {
         case .transcribe2Nano: "q8"
+        case .koasrNano: ""
         case .transcribe2: "f16"
         }
     }
@@ -63,13 +76,35 @@ enum CohereTranscribeModel: String, CaseIterable, Identifiable, Sendable {
     var storageDirectoryName: String {
         switch self {
         case .transcribe2Nano: "nano-q8"
+        case .koasrNano: "koasr-nano-int8"
         case .transcribe2: "full-f16"
+        }
+    }
+
+    var encoderBundleName: String {
+        switch self {
+        case .koasrNano: "cohere_encoder_v3.mlmodelc"
+        case .transcribe2Nano, .transcribe2: "cohere_encoder.mlmodelc"
+        }
+    }
+
+    var crossKVBundleName: String? {
+        switch self {
+        case .koasrNano: "cohere_cross_kv.mlmodelc"
+        case .transcribe2Nano, .transcribe2: nil
+        }
+    }
+
+    var decoderBundleName: String {
+        switch self {
+        case .koasrNano: "cohere_decoder_cache_external_v5_int8.mlmodelc"
+        case .transcribe2Nano, .transcribe2: "cohere_decoder_cache_external_v3.mlmodelc"
         }
     }
 
     var expectedDecoderLayers: Int {
         switch self {
-        case .transcribe2Nano: 4
+        case .transcribe2Nano, .koasrNano: 4
         case .transcribe2: 8
         }
     }
@@ -78,7 +113,7 @@ enum CohereTranscribeModel: String, CaseIterable, Identifiable, Sendable {
 
     var minimumFreeDiskBytes: Int64 {
         switch self {
-        case .transcribe2Nano: 1_500_000_000
+        case .transcribe2Nano, .koasrNano: 1_500_000_000
         case .transcribe2: 6_000_000_000
         }
     }
@@ -87,6 +122,8 @@ enum CohereTranscribeModel: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .transcribe2Nano:
             Self.nanoManifest
+        case .koasrNano:
+            Self.koasrNanoManifest
         case .transcribe2:
             Self.fullManifest
         }
@@ -98,6 +135,24 @@ enum CohereTranscribeModel: String, CaseIterable, Identifiable, Sendable {
 
     var huggingFaceURL: URL {
         URL(string: "https://huggingface.co/\(repository)")!
+    }
+
+    var referenceLinkURL: URL {
+        switch self {
+        case .koasrNano:
+            URL(string: "https://huggingface.co/minpeter/koasr-nano-450m")!
+        case .transcribe2Nano, .transcribe2:
+            URL(string: "https://huggingface.co/spaces/CohereLabs/cohere-transcribe-2.0")!
+        }
+    }
+
+    var referenceLinkLabel: String {
+        switch self {
+        case .koasrNano:
+            "minpeter/koasr-nano-450m (Hugging Face)"
+        case .transcribe2Nano, .transcribe2:
+            CohereCopy.spaceLinkLabel
+        }
     }
 
     private static let nanoManifest: [EmbeddingGemmaModelFile] = [
@@ -155,6 +210,89 @@ enum CohereTranscribeModel: String, CaseIterable, Identifiable, Sendable {
             relativePath: "q8/vocab.json",
             byteCount: 322_131,
             sha256: "43439bf10b6818ed8df748a119abd0c8bd8d4d783baf5fa470d3a16903311076"
+        ),
+    ]
+
+    private static let koasrNanoManifest: [EmbeddingGemmaModelFile] = [
+        .init(
+            relativePath: "cohere_cross_kv.mlmodelc/analytics/coremldata.bin",
+            byteCount: 243,
+            sha256: "e0b1e10e6d2d1a3deb265e72464559436f762282f21d2b93a4c2bc81512739dc"
+        ),
+        .init(
+            relativePath: "cohere_cross_kv.mlmodelc/coremldata.bin",
+            byteCount: 719,
+            sha256: "c6849120ac2717334392e78fcddee821b9e49a2ccf9339e89914e4d759a8bfc8"
+        ),
+        .init(
+            relativePath: "cohere_cross_kv.mlmodelc/metadata.json",
+            byteCount: 4_236,
+            sha256: "554eaabf43abde3244ea95f386584a0b191def5f448092b09dc3c6ab5e94b517"
+        ),
+        .init(
+            relativePath: "cohere_cross_kv.mlmodelc/model.mil",
+            byteCount: 22_966,
+            sha256: "5cc4f4359eb5b95e4225f921ed0afb2ff066fe045841219a4b6f795d40e83f98"
+        ),
+        .init(
+            relativePath: "cohere_cross_kv.mlmodelc/weights/weight.bin",
+            byteCount: 16_781_184,
+            sha256: "5289e6124335804a54832bfd1bbb66bd560736e04656efc1150d735f8ecab054"
+        ),
+        .init(
+            relativePath: "cohere_decoder_cache_external_v5_int8.mlmodelc/analytics/coremldata.bin",
+            byteCount: 243,
+            sha256: "ff71782f95b93e14271431418689fadfcc6e4118d8f54e4ba925515cdf361ec2"
+        ),
+        .init(
+            relativePath: "cohere_decoder_cache_external_v5_int8.mlmodelc/coremldata.bin",
+            byteCount: 1_322,
+            sha256: "de69a1f17577bfd70cba396c0ee2d569772aa5b1f210eba964a6502ebf64c08f"
+        ),
+        .init(
+            relativePath: "cohere_decoder_cache_external_v5_int8.mlmodelc/metadata.json",
+            byteCount: 10_950,
+            sha256: "6f0f0133896923d3be2317d79b86d39327776d835fece90c1a8c085a675814fb"
+        ),
+        .init(
+            relativePath: "cohere_decoder_cache_external_v5_int8.mlmodelc/model.mil",
+            byteCount: 185_082,
+            sha256: "170711f09fc05b54b04db351edfb46bc5f346a361ce51108b019a711f4235a31"
+        ),
+        .init(
+            relativePath: "cohere_decoder_cache_external_v5_int8.mlmodelc/weights/weight.bin",
+            byteCount: 75_859_328,
+            sha256: "5a1cb4b04739979569f309b37675b37221bb1123d5c5ec6a0d991208e0e6a2f2"
+        ),
+        .init(
+            relativePath: "cohere_encoder_v3.mlmodelc/analytics/coremldata.bin",
+            byteCount: 243,
+            sha256: "1b4ceb9fa9106fa211992f8fd766d95136d8f49026e1e9e00115424edda18c8f"
+        ),
+        .init(
+            relativePath: "cohere_encoder_v3.mlmodelc/coremldata.bin",
+            byteCount: 541,
+            sha256: "a4e2859033d3cdada258abe948c5746320de3a943c01935867b8985ac25c581a"
+        ),
+        .init(
+            relativePath: "cohere_encoder_v3.mlmodelc/metadata.json",
+            byteCount: 2_714,
+            sha256: "30cfd04bacd4a95bac91b7b41549925790367dd7cc5b26a907e6eb53bed834c8"
+        ),
+        .init(
+            relativePath: "cohere_encoder_v3.mlmodelc/model.mil",
+            byteCount: 1_238_906,
+            sha256: "beda9e700822c8c9b42c9b4820cd3632034e18296b50b36d1f5ae416782de1f8"
+        ),
+        .init(
+            relativePath: "cohere_encoder_v3.mlmodelc/weights/weight.bin",
+            byteCount: 360_193_536,
+            sha256: "ff6fca5e9d0e6fc20cce151f0f33b1bbb3e681073f33cebb5964f8828b5d1e96"
+        ),
+        .init(
+            relativePath: "vocab.json",
+            byteCount: 305_745,
+            sha256: "6789f3c260661ac352b06d88c68430256bb85d9f0a9e09ae94f016dd9d36b455"
         ),
     ]
 
@@ -226,7 +364,7 @@ enum CohereCaptionPacing: String, CaseIterable, Identifiable, Sendable {
 
     func showsPreviews(for model: CohereTranscribeModel) -> Bool {
         switch self {
-        case .modelDefault: model == .transcribe2Nano
+        case .modelDefault: model != .transcribe2
         case .fast: true
         case .confirmed: false
         }

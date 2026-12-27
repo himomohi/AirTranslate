@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct OpenAISettingsView: View {
+    static let keywordDeleteButtonMinimumTargetSize: CGFloat = 24
+    static let keywordChipSpacing: CGFloat = 8
+
     @Bindable var session: TranslationSessionStore
     @Environment(\.openSettings) private var openSettings
     @State private var newKeywordInput = ""
@@ -483,7 +486,7 @@ struct OpenAISettingsView: View {
                 }
 
                 if !session.openAIRealtimeOptions.keywords.isEmpty {
-                    OpenAIKeywordChipFlow(spacing: 6) {
+                    OpenAIKeywordChipFlow(spacing: Self.keywordChipSpacing) {
                         ForEach(session.openAIRealtimeOptions.keywords, id: \.self) { keyword in
                             HStack(spacing: 4) {
                                 Text(keyword)
@@ -495,16 +498,22 @@ struct OpenAISettingsView: View {
                                     keywordFeedback = nil
                                 } label: {
                                     Image(systemName: "xmark")
-                                        .font(.system(size: 9, weight: .bold))
-                                        .foregroundStyle(AirTranslateDesign.Palette.textTertiary)
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
+                                        .frame(
+                                            minWidth: Self.keywordDeleteButtonMinimumTargetSize,
+                                            minHeight: Self.keywordDeleteButtonMinimumTargetSize
+                                        )
+                                        .contentShape(Circle())
                                 }
                                 .buttonStyle(.plain)
-                                .airFocusRing(cornerRadius: 6)
+                                .airFocusRing(cornerRadius: Self.keywordDeleteButtonMinimumTargetSize / 2)
                                 .disabled(isLocked)
                                 .accessibilityLabel(OpenAIUICopy.removeKeyword(keyword))
                             }
-                            .padding(.horizontal, 8)
-                            .frame(height: 26)
+                            .padding(.leading, 9)
+                            .padding(.trailing, 3)
+                            .frame(minHeight: 28)
                             .background(
                                 AirTranslateDesign.Palette.settledCard,
                                 in: RoundedRectangle(cornerRadius: 7, style: .continuous)

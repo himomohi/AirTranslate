@@ -4,6 +4,25 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.32.0 - 2026-12-27
+
+### Added
+
+- **KoASR Nano 450M local Korean/English ASR (`CohereTranscribeOptions`, `CohereTranscribePipeline`, `CohereCopy`, `CohereSettingsView`):**
+  - Added `CohereTranscribeModel.koasrNano` (`DictionLabs/koasr-nano-450m-coreml`, revision `756ff2f3e3d9c7cc71064356d7f67e5cfb89b0e7`, 16-file SHA-256 pinned manifest, `454,607,958` bytes / ~455 MB, Apache 2.0) — the Core ML `int8` conversion of `minpeter/koasr-nano-450m` V5.1.3 featured in `anomalyco/hex#4465`, tuned for Korean and Korean–English code-switching (`ko/en/ja/zh/de/fr` evaluated).
+  - Extended `CohereTranscribePipeline` to support the 3-model **Split Cross-KV** Core ML layout (`cohere_encoder_v3.mlmodelc`, `cohere_cross_kv.mlmodelc`, `cohere_decoder_cache_external_v5_int8.mlmodelc`), computing cross-attention keys/values once per 35 s window while preserving the existing `v1.31.1` `computeFlat(audio:)` / `encoderInput(flat:)` path.
+  - Enabled `CohereCaptionPacing.modelDefault` previews for `koasrNano`, updated localized summaries/model guidance across all four languages, linked each model to its upstream Hugging Face card, and updated `NOTICE` and `docs/cohere-transcribe-2.md`.
+  - Added manifest/layout tests in `CohereTranscribeModelStoreTests`, pacing tests in `CohereSessionTests`, and opt-in real inference test `realCoreMLKoASRNanoInference()` in `CohereTranscribePipelineTests`.
+
+### Fixed
+
+- **Stitch Loop accessibility improvements (5 insights, WCAG 2.2):**
+  - **Minimum chip delete target size (`TerminologyChipEditor`, `OpenAISettingsView`):** Enforced a `24×24pt` circular hit area and `8pt` chip spacing on both terminology and OpenAI keyword delete buttons, raised the xmark size to `10pt` bold with `.airFocusRing`, and added `terminologyAndOpenAIChipDeleteButtonsMeetMinimumTargetSize()`.
+  - **Responsive engine comparison table (`docs/index.html`):** Wrapped `#modes-table` in a keyboard-scrollable `role="region"` container (`container-type: inline-size`) with a `<caption>`, `<th scope="row">`, ARIA table roles, and `@container (width <= 760px)` stacked layout injecting localized column headers via CSS variables (`--col-path`, `--col-behavior`, `--col-cost`).
+  - **Focus Stage caption language attributes (`docs/index.html`):** Added static and dynamic `lang` synchronization for both `#wb-source-text` (`lang="en"`) and `#wb-target-text` (`ko`/`ja`/`zh-Hans`/`en`) across all presets and UI locales (WCAG 2.2 SC 3.1.2).
+  - **Korean intro workspace mockup ARIA (`intro.html`):** Added `role="img"` with descriptive `aria-label` on `.panel.live-window` and marked the decorative `.caption-grid` wireframe with `aria-hidden="true"`.
+  - **Demo video text alternative (`docs/index.html`, `docs/assets/airtranslate-readme-demo.vtt`):** Added `aria-labelledby`, a WebVTT visual description `<track>`, and a 4-language expandable `<details>` transcript linked via `aria-details`, and removed the redundant "navigation" word from `<nav aria-label="Primary">`.
+
 ## 1.31.1 - 2026-12-26
 
 ### Fixed
