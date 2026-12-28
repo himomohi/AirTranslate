@@ -173,4 +173,53 @@ struct DubbingSpeechProgressTests {
             isFinal: true
         ) == "Newly translated sentence.")
     }
+
+    @Test
+    func settledRewriteSpeaksWhenItSharesNoPrefixWithTheSpokenFragment() {
+        var progress = DubbingSpeechProgress()
+
+        #expect(progress.unspokenText(from: "Nó giống như", languageID: "vi-VN", isFinal: true) == "Nó giống như")
+        #expect(progress.unspokenText(
+            from: "Đó là một cách tuyệt vời để nói rằng, đây là nhân vật này.",
+            languageID: "vi-VN",
+            isFinal: true
+        ) == "Đó là một cách tuyệt vời để nói rằng, đây là nhân vật này.")
+    }
+
+    @Test
+    func settledRewriteSkipsSentencesAlreadySpoken() {
+        var progress = DubbingSpeechProgress()
+
+        #expect(progress.unspokenText(
+            from: "It was fine. Please take your seats.", languageID: "en-US", isFinal: true
+        ) == "It was fine. Please take your seats.")
+        #expect(progress.unspokenText(
+            from: "Everything went well today. Please take your seats.", languageID: "en-US", isFinal: true
+        ) == "Everything went well today.")
+    }
+
+    @Test
+    func settledTextThatOnlyShortensSpokenTextStaysSilent() {
+        var progress = DubbingSpeechProgress()
+
+        #expect(progress.unspokenText(
+            from: "We will focus on real-time translation.", languageID: "en-US", isFinal: true
+        ) != nil)
+        #expect(progress.unspokenText(from: "We will focus", languageID: "en-US", isFinal: true) == nil)
+    }
+
+    @Test
+    func streamingSentencesSettleInOrderInsteadOfResettingEachOther() {
+        var currentDate = Date(timeIntervalSinceReferenceDate: 300)
+        var progress = DubbingSpeechProgress(now: { currentDate })
+        var spoken: [String] = []
+        for _ in 0..<5 {
+            if let text = progress.unspokenText(
+                from: "The doors are open. Please take your seats.", languageID: "en-US"
+            ) { spoken.append(text) }
+            currentDate = currentDate.addingTimeInterval(1)
+        }
+
+        #expect(spoken == ["The doors are open.", "Please take your seats."])
+    }
 }

@@ -942,6 +942,76 @@ struct TranslationSchedulingTests {
         #expect(await counter.count == 2)
     }
 
+    @Test
+    func unsettledAppleFragmentIsNotSpokenAndTheFinalSentenceIsSpokenWhole() async throws {
+        let fixture = makeFixture(cooperatesWithCancellation: true)
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        var spoken: [String] = []
+        session.speechForTesting = { spoken.append($0) }
+        session.isDubbingEnabled = true
+
+        deliver("Yeah, that's my favorite scene because", segment: 1, revision: 1, final: false, to: session)
+        try #require(await waitUntil { fixture.translator.calls.count == 1 })
+        fixture.translator.complete(0, with: .success("네, 제가 좋아하는 장면이에요 왜냐하면"))
+        try #require(await waitUntil { session.lines.last?.translatedText == "네, 제가 좋아하는 장면이에요 왜냐하면" })
+        #expect(spoken.isEmpty)
+
+        deliver("Yeah, that's my favorite scene because it felt real.", segment: 1, revision: 2, final: true, to: session)
+        try #require(await waitUntil { fixture.translator.calls.count == 2 })
+        fixture.translator.complete(1, with: .success("진짜 같아서 제가 가장 좋아하는 장면이에요."))
+        #expect(await waitUntil { spoken == ["진짜 같아서 제가 가장 좋아하는 장면이에요."] })
+    }
+
+    @Test
+    func finalThatReusesTheActivePartialTranslationIsSpoken() async throws {
+        let fixture = makeFixture(cooperatesWithCancellation: true)
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        var spoken: [String] = []
+        session.speechForTesting = { spoken.append($0) }
+        session.isDubbingEnabled = true
+
+        deliver("Please take your seats", segment: 1, revision: 1, final: false, to: session)
+        try #require(await waitUntil { fixture.translator.calls.count == 1 })
+        deliver("Please take your seats", segment: 1, revision: 2, final: true, to: session)
+        fixture.translator.complete(0, with: .success("자리에 앉아 주세요"))
+        #expect(await waitUntil { spoken == ["자리에 앉아 주세요"] })
+        #expect(fixture.translator.calls.count == 1)
+    }
+
+    @Test
+    func finalAfterACompletedIdenticalPartialSpeaksTheVisibleTranslation() async throws {
+        let fixture = makeFixture(cooperatesWithCancellation: true)
+        defer { fixture.cleanup() }
+        let session = fixture.session
+        var spoken: [String] = []
+        session.speechForTesting = { spoken.append($0) }
+        session.isDubbingEnabled = true
+
+        deliver("Please take your seats", segment: 1, revision: 1, final: false, to: session)
+        try #require(await waitUntil { fixture.translator.calls.count == 1 })
+        fixture.translator.complete(0, with: .success("자리에 앉아 주세요"))
+        try #require(await waitUntil { session.lines.last?.translatedText == "자리에 앉아 주세요" })
+        #expect(spoken.isEmpty)
+        deliver("Please take your seats", segment: 1, revision: 2, final: true, to: session)
+        #expect(await waitUntil { spoken == ["자리에 앉아 주세요"] })
+    }
+
+    @Test
+    func incompatiblePartialCorrectionCancelsTheActiveTranslation() async throws {
+        let fixture = makeFixture(cooperatesWithCancellation: true)
+        defer { fixture.cleanup() }
+        let session = fixture.session
+
+        deliver("Awesome can you tell us about the cast", segment: 1, revision: 1, final: false, to: session)
+        try #require(await waitUntil { fixture.translator.calls.count == 1 })
+        deliver("Every ticket holder should wait outside tonight", segment: 1, revision: 2, final: false, to: session)
+        try #require(await waitUntil { fixture.translator.calls.count == 2 })
+        #expect(fixture.translator.calls[0].cancellationObserved)
+        #expect(fixture.translator.maximumActiveCount == 1)
+    }
+
     private struct Fixture {
         let session: TranslationSessionStore
         let translator: ControlledScheduledTranslator

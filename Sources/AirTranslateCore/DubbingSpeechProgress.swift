@@ -60,10 +60,13 @@ package struct DubbingSpeechProgress {
         rememberSpokenUnits(in: currentText, languageID: languageID, at: now())
     }
 
+    /// `allowsRewrite` lets a final text that shares no prefix with the spoken text be
+    /// spoken. Turn it off while the source is still changing, or each revision repeats.
     package mutating func unspokenText(
         from translatedText: String,
         languageID: String,
-        isFinal: Bool = false
+        isFinal: Bool = false,
+        allowsRewrite: Bool = true
     ) -> String? {
         let currentTime = now()
         expireSpokenUnits(at: currentTime)
@@ -95,16 +98,22 @@ package struct DubbingSpeechProgress {
             return pendingStreamingUnit.text
         }
 
-        guard let delta = Self.speechDelta(previous: previousText, current: currentText) else {
-            if Self.shouldAdoptSilentBaselineRevision(
-                previous: previousText,
-                current: currentText,
-                languageID: languageID
-            ) {
-                lastSpokenText = currentText
-                pendingStreamingUnit = nil
-                rememberSpokenUnits(in: currentText, languageID: languageID, at: currentTime)
-            }
+        let delta: String
+        if let appended = Self.speechDelta(previous: previousText, current: currentText) {
+            delta = appended
+        } else if Self.shouldAdoptSilentBaselineRevision(
+            previous: previousText,
+            current: currentText,
+            languageID: languageID
+        ) {
+            lastSpokenText = currentText
+            pendingStreamingUnit = nil
+            rememberSpokenUnits(in: currentText, languageID: languageID, at: currentTime)
+            return nil
+        } else if isFinal, allowsRewrite, !previousText.hasPrefix(currentText) {
+            // Sentences already spoken are still skipped one by one below.
+            delta = currentText
+        } else {
             return nil
         }
 
@@ -220,18 +229,19 @@ package struct DubbingSpeechProgress {
 
             if !isFinal, !unit.isTerminated {
                 hasDeferredUnterminatedUnit = true
-                continue
-            }
-
-            if !isFinal, !canSpeakStreamingUnit(unit, key: key, at: currentTime) {
-                hasDeferredUnterminatedUnit = true
-                continue
+                break
             }
 
             guard !wasRecentlySpoken(key),
                   !isRecentlySpokenSuffixReplay(key)
             else {
                 continue
+            }
+
+            // Later sentences wait their turn; only one sentence can be settling at a time.
+            if !isFinal, !canSpeakStreamingUnit(unit, key: key, at: currentTime) {
+                hasDeferredUnterminatedUnit = true
+                break
             }
 
             pendingStreamingUnit = nil

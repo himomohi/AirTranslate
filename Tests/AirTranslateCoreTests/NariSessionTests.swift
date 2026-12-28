@@ -244,4 +244,32 @@ struct NariSessionTests {
         let content = try String(contentsOf: translated, encoding: .utf8)
         #expect(content.contains("첫 문장.\n마지막 문장."))
     }
+
+    @Test func everyFinalTurnIsSpokenNotOnlyTheFirst() async throws {
+        let name = "NariSessionTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        let session = TranslationSessionStore(modelAvailabilityProvider: { _, _ in [:] }, settingsDefaults: defaults)
+        defer {
+            session.finishNariPipelineForTesting()
+            defaults.removePersistentDomain(forName: name)
+        }
+        session.sourceLanguage = .english
+        session.targetLanguage = .korean
+        session.isTranscriptPersistenceEnabled = false
+        session.useNariSTTMode()
+        session.useTranslationMode()
+        session.isDubbingEnabled = true
+        let translations = ["The doors are open.": "문이 열려 있습니다.", "Take your seats.": "자리에 앉아 주세요."]
+        session.nariTranslationForTesting = { translations[$0] ?? "" }
+        var spoken: [String] = []
+        session.speechForTesting = { spoken.append($0) }
+        let generation = session.activateLiveCallbackPipelineForTesting().generation
+        for (id, text) in [("first", "The doors are open."), ("second", "Take your seats.")] {
+            session.deliverNariTranscriptForTesting(.init(itemID: id, text: text, isFinal: true,
+                languageCode: "en", revision: nil), generation: generation)
+        }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while spoken.count < 2, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(spoken == ["문이 열려 있습니다.", "자리에 앉아 주세요."])
+    }
 }

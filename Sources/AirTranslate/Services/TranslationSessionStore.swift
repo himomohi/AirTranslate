@@ -1914,6 +1914,7 @@ final class TranslationSessionStore {
     var jevSelectionForTesting: (@MainActor @Sendable (JevTranscriptSelectionInput) async throws -> JevTranscriptSelection)?
     var jevBatchSelectionForTesting: (@MainActor @Sendable ([JevTranscriptSelectionInput]) async throws -> [JevTranscriptSelection])?
     var bufferedJevSelectionCountForTesting: Int { bufferedJevSelections.count }
+    var speechForTesting: ((String) -> Void)?
     var translationForTesting: (@MainActor @Sendable (TranslationInvocationForTesting) async throws -> String)?
     var translationEventForTesting: ((String, UUID, [String: Double]) -> Void)?
 
@@ -10793,7 +10794,12 @@ final class TranslationSessionStore {
             guard active.request.isAppleSilenceFallback, !isDifferentSegment,
                   active.request.sourceText != request.sourceText || request.appleIdentity?.isFinal == true else { return }
         } else {
-            guard isFinalReplacement || isDifferentSegment else { return }
+            // 원문이 아예 다르게 고쳐지면 진행 중인 결과를 기다리지 않는다. 잠시 짧아진 원문은
+            // 같은 문장으로 확정되며 진행 중인 번역을 다시 쓸 수 있으므로 취소하지 않는다.
+            let isUnrelatedCorrection =
+                !Self.isCompatibleLiveSource(current: request.sourceText, requested: active.request.sourceText)
+                && !Self.isCompatibleLiveSource(current: active.request.sourceText, requested: request.sourceText)
+            guard isFinalReplacement || isDifferentSegment || isUnrelatedCorrection else { return }
         }
 
         finishActiveTranslationRequest("translation.superseded", request: active.request)
@@ -11125,11 +11131,18 @@ final class TranslationSessionStore {
         let presentedEarlierFinal = isFloatingCaptionPresentationActive && finalizesRequest
             && lines[index].isFinal && currentSourceText == sourceText
             && presentEarlierAppleFinal(organizedTranslatedText, sourceText: sourceText, request: appleIdentity)
+        // 번역 요청이 끝났다고 발화가 확정된 것은 아니다. Apple 인식이 문장을 아직 고치는 동안에는
+        // 조각을 읽지 않고, 끝맺은 문장이 안정됐거나 확정된 원문의 번역일 때만 읽는다.
+        let speechLineID = appleIdentity?.lineID
+            ?? (appleSpeechSegmentIDByLineID[line.id] == nil ? nil : line.id)
+        let isSettled = finalizesRequest && (appleIdentity?.isFinal == true
+            || (lines[index].isFinal && currentSourceText == sourceText))
+        let speaksWholeText = isSettled || (finalizesRequest && speechLineID == nil)
         if lines[index].translatedText == organizedTranslatedText,
            lines[index].translatedSourceText == sourceText {
             // 같은 progress/result로 화면과 저장 예약을 다시 만들지 않고 음성의 마지막 조각만 확정한다.
             if finalizesRequest {
-                speakTranslatedDeltaIfNeeded(organizedTranslatedText, isFinal: true, appleLineID: appleIdentity?.lineID)
+                speakTranslatedDeltaIfNeeded(organizedTranslatedText, isFinal: speaksWholeText, allowsRewrite: isSettled, appleLineID: speechLineID)
             }
             return
         }
@@ -11168,7 +11181,7 @@ final class TranslationSessionStore {
                 lineID: line.id
             )
         }
-        speakTranslatedDeltaIfNeeded(organizedTranslatedText, isFinal: finalizesRequest, appleLineID: appleIdentity?.lineID)
+        speakTranslatedDeltaIfNeeded(organizedTranslatedText, isFinal: speaksWholeText, allowsRewrite: isSettled, appleLineID: speechLineID)
     }
 
     private func presentEarlierAppleFinal(
@@ -11579,6 +11592,9 @@ final class TranslationSessionStore {
     private func speak(_ text: String) {
         guard replayLineID == nil else { return }
         guard !text.isEmpty else { return }
+#if DEBUG
+        if let speechForTesting { return speechForTesting(text) }
+#endif
         switch speechSynthesisModel {
         case .appleSystem:
             speechOutput.speak(text, language: targetLanguage)
@@ -11589,17 +11605,23 @@ final class TranslationSessionStore {
         }
     }
 
-    private func speakTranslatedDeltaIfNeeded(_ translatedText: String, isFinal: Bool = false, appleLineID: UUID? = nil) {
+    private func speakTranslatedDeltaIfNeeded(
+        _ translatedText: String, isFinal: Bool = false, allowsRewrite: Bool = true, appleLineID: UUID? = nil
+    ) {
         guard isRunning, !isPaused, isDubbingEnabled else { return }
         guard !isUsingProviderRealtimeTranslation, !(isUsingCohere && isCohereSourceAutoDetectionEnabled) else { return }
         guard translatedText != AppText.translating else { return }
 
-        if let text = unspokenTranslatedText(translatedText, isFinal: isFinal, appleLineID: appleLineID) {
+        if let text = unspokenTranslatedText(
+            translatedText, isFinal: isFinal, allowsRewrite: allowsRewrite, appleLineID: appleLineID
+        ) {
             speak(text)
         }
     }
 
-    private func unspokenTranslatedText(_ translatedText: String, isFinal: Bool, appleLineID: UUID?) -> String? {
+    private func unspokenTranslatedText(
+        _ translatedText: String, isFinal: Bool, allowsRewrite: Bool = true, appleLineID: UUID?
+    ) -> String? {
         let unspokenText: String?
         if let appleLineID {
             if appleDubbingProgressByLineID[appleLineID] == nil {
@@ -11610,11 +11632,11 @@ final class TranslationSessionStore {
                 }
             }
             unspokenText = appleDubbingProgressByLineID[appleLineID]?.unspokenText(
-                from: translatedText, languageID: targetLanguage.id, isFinal: isFinal
+                from: translatedText, languageID: targetLanguage.id, isFinal: isFinal, allowsRewrite: allowsRewrite
             )
         } else {
             unspokenText = dubbingSpeechProgress.unspokenText(
-                from: translatedText, languageID: targetLanguage.id, isFinal: isFinal
+                from: translatedText, languageID: targetLanguage.id, isFinal: isFinal, allowsRewrite: allowsRewrite
             )
         }
         return unspokenText
