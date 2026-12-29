@@ -4,6 +4,17 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## Unreleased
+
+### Fixed
+
+- Keep the Hy-MT preview, Azure MAI streaming deployment and Qwen audio URL labels visible after typing. Use the same localized names for VoiceOver.
+- Keep keyboard focus visible on small documentation pages, add skip links, fix the introduction's heading order and improve selection contrast in all three radio groups. Narrow screens now show the full width of stacked comparison cells.
+
+### Performance
+
+- Reuse process tap input and output PCM buffers across callbacks and assemble 20 ms packets in fixed storage. Core Media owns each delivered packet so consumers can retain it while the next packet is filled.
+
 ## 1.32.0 - 2026-12-27
 
 ### Added

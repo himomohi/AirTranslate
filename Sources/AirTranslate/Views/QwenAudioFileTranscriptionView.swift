@@ -29,6 +29,9 @@ struct QwenAudioFileTranscriptionView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
+            Text(QwenCopy.fileTranscriptionURLLabel)
+                .font(.caption.weight(.medium))
+                .accessibilityHidden(true)
             TextField(QwenCopy.fileTranscriptionURLPlaceholder, text: $fileURL)
                 .textFieldStyle(.roundedBorder)
                 .disabled(isWorking)

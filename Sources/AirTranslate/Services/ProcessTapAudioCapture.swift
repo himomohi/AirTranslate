@@ -1,3 +1,4 @@
+import AirTranslateCore
 import AVFoundation
 import CoreAudio
 import CoreMedia
@@ -168,8 +169,6 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
         }
     }
 
-    /// About -100 dBFS. A refused tap delivers exact zeros.
-    private static let soundThreshold: Float = 0.000_01
     private static let routeChangeSettleSeconds = 0.3
     static let defaultProcessListRetryDelay: TimeInterval = 0.25
     static let defaultMaxProcessListRetries = 5
@@ -177,7 +176,6 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
     private let queue = DispatchQueue(label: "AirTranslate.ProcessTapAudioCapture", qos: .userInitiated)
     private let outputFormat: AVAudioFormat
     private let formatDescription: CMAudioFormatDescription
-    private let chunkFrames: Int
     private let handler: Handler
     private let onRebuild: @Sendable () -> Void
     private let coreAudio: CoreAudioCalls
@@ -189,14 +187,11 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var deviceID = AudioObjectID(kAudioObjectUnknown)
     private var ioProcID: AudioDeviceIOProcID?
-    private var channelCount: AVAudioChannelCount = 1
     private var isInterleaved = false
     private var sourceRate = 48_000.0
-    private var converter: AVAudioConverter?
+    private var converter: ProcessTapPCMConverter?
     private var rateEstimator = CaptureRateEstimator()
-    private var pending: [Float] = []
-    private var timelineStart: Double?
-    private var emittedFrames = 0
+    private var chunker: AudioTapChunker
     private var routeListeners: [@Sendable () -> Void] = []
     private var processListListener: (@Sendable () -> Void)?
     private var pendingProcessListRetry: DispatchWorkItem?
@@ -211,7 +206,7 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
         onRebuild: @escaping @Sendable () -> Void,
         handler: @escaping Handler
     ) {
-        guard let format = AVAudioFormat(
+        guard sampleRate > 0, let format = AVAudioFormat(
             commonFormat: .pcmFormatFloat32, sampleRate: Double(sampleRate), channels: 1, interleaved: false
         ) else { return nil }
         var description: CMAudioFormatDescription?
@@ -222,7 +217,7 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
         guard let description else { return nil }
         outputFormat = format
         formatDescription = description
-        chunkFrames = max(1, sampleRate / 50)
+        chunker = AudioTapChunker(sampleRate: sampleRate)
         self.handler = handler
         self.onRebuild = onRebuild
         self.coreAudio = coreAudio
@@ -298,7 +293,6 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
 
         var format = AudioStreamBasicDescription()
         try Self.check("read format", Self.read(tapID, kAudioTapPropertyFormat, into: &format))
-        channelCount = max(1, format.mChannelsPerFrame)
         isInterleaved = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
         var nominal = 0.0
         let nominalStatus = Self.read(deviceID, kAudioDevicePropertyNominalSampleRate, into: &nominal)
@@ -324,8 +318,7 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
         deviceID = AudioObjectID(kAudioObjectUnknown)
         tapID = AudioObjectID(kAudioObjectUnknown)
         converter = nil
-        pending.removeAll(keepingCapacity: true)
-        timelineStart = nil
+        chunker.reset()
     }
 
     /// A failed rebuild leaves the tap off; ScreenCaptureKit carries on, and the next route change tries again.
@@ -343,11 +336,8 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
     private func setSourceRate(_ rate: Double) {
         sourceRate = rate
         rateEstimator = CaptureRateEstimator()
-        pending.removeAll(keepingCapacity: true)
-        timelineStart = nil
-        converter = AVAudioFormat(
-            commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false
-        ).flatMap { AVAudioConverter(from: $0, to: outputFormat) }
+        chunker.reset()
+        converter = ProcessTapPCMConverter(sampleRate: rate, outputFormat: outputFormat)
     }
 
     // MARK: - Route changes
@@ -440,82 +430,39 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
     // MARK: - Audio
 
     private func receive(_ input: UnsafePointer<AudioBufferList>, at time: AudioTimeStamp) {
-        let mono = monoSamples(from: input)
-        guard !mono.isEmpty else { return }
+        let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
+        guard let first = buffers.first, let data = first.mData else { return }
+        let stride = isInterleaved ? max(1, Int(first.mNumberChannels)) : 1
+        let count = Int(first.mDataByteSize) / MemoryLayout<Float>.size / stride
+        guard count > 0 else { return }
         let hostSeconds = time.mFlags.contains(.hostTimeValid)
             ? AVAudioTime.seconds(forHostTime: time.mHostTime)
             : AVAudioTime.seconds(forHostTime: mach_absolute_time())
-        if let rate = rateEstimator.correctedRate(frameCount: mono.count, hostSeconds: hostSeconds, assumed: sourceRate) {
+        if let rate = rateEstimator.correctedRate(frameCount: count, hostSeconds: hostSeconds, assumed: sourceRate) {
             setSourceRate(rate)
         }
-        guard let converted = convert(mono) else { return }
-
-        // Keep one continuous timeline, and start a new one after a gap so captions stay on the clock.
-        let pendingSeconds = Double(pending.count) / outputFormat.sampleRate
-        if let start = timelineStart {
-            let expected = start + Double(emittedFrames) / outputFormat.sampleRate + pendingSeconds
-            if abs(expected - hostSeconds) > 0.25 { timelineStart = nil }
-        }
-        if timelineStart == nil {
-            timelineStart = hostSeconds - pendingSeconds
-            emittedFrames = 0
-        }
-        pending.append(contentsOf: converted)
-        while pending.count >= chunkFrames { emitChunk() }
-    }
-
-    private func monoSamples(from input: UnsafePointer<AudioBufferList>) -> [Float] {
-        let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
-        guard let first = buffers.first, let data = first.mData else { return [] }
         let samples = data.assumingMemoryBound(to: Float.self)
-        let stride = isInterleaved ? max(1, Int(first.mNumberChannels)) : 1
-        let count = Int(first.mDataByteSize) / MemoryLayout<Float>.size / stride
-        // The tap mixes down to mono itself, so the first channel carries everything.
-        return stride == 1
-            ? Array(UnsafeBufferPointer(start: samples, count: count))
-            : (0..<count).map { samples[$0 * stride] }
-    }
-
-    private func convert(_ mono: [Float]) -> [Float]? {
-        guard let converter,
-              let source = AVAudioPCMBuffer(pcmFormat: converter.inputFormat, frameCapacity: AVAudioFrameCount(mono.count)),
-              let target = AVAudioPCMBuffer(
-                  pcmFormat: outputFormat,
-                  frameCapacity: AVAudioFrameCount(Double(mono.count) * outputFormat.sampleRate / sourceRate) + 64
-              )
-        else { return nil }
-        source.frameLength = AVAudioFrameCount(mono.count)
-        mono.withUnsafeBufferPointer { source.floatChannelData![0].update(from: $0.baseAddress!, count: mono.count) }
-        // `.noDataNow`, never `.endOfStream`: the converter is reused, and after end-of-stream it returns nothing.
-        nonisolated(unsafe) var supplied = false
-        nonisolated(unsafe) let inputBuffer = source
-        var error: NSError?
-        converter.convert(to: target, error: &error) { _, status in
-            guard !supplied else { status.pointee = .noDataNow; return nil }
-            supplied = true
-            status.pointee = .haveData
-            return inputBuffer
+        guard let converted = converter?.convert(samples, frameCount: count, stride: stride),
+              let channel = converted.floatChannelData?[0] else { return }
+        let mono = UnsafeBufferPointer(start: channel, count: Int(converted.frameLength))
+        chunker.append(mono, at: hostSeconds) { [outputFormat, formatDescription, handler] packet, time, hasSound in
+            if let buffer = Self.sampleBuffer(packet, format: outputFormat, description: formatDescription, at: time) {
+                handler(buffer, hasSound)
+            }
         }
-        guard error == nil else { return nil }
-        return Array(UnsafeBufferPointer(start: target.floatChannelData![0], count: Int(target.frameLength)))
-    }
-
-    private func emitChunk() {
-        guard let start = timelineStart else { return }
-        let chunk = Array(pending.prefix(chunkFrames))
-        pending.removeFirst(chunkFrames)
-        let time = start + Double(emittedFrames) / outputFormat.sampleRate
-        emittedFrames += chunkFrames
-        guard let buffer = Self.sampleBuffer(chunk, format: outputFormat, description: formatDescription, at: time) else { return }
-        handler(buffer, chunk.contains { abs($0) > Self.soundThreshold })
     }
 
     static func sampleBuffer(
-        _ samples: [Float], format: AVAudioFormat, description: CMAudioFormatDescription, at seconds: Double
+        _ samples: UnsafeBufferPointer<Float>, format: AVAudioFormat, description: CMAudioFormatDescription, at seconds: Double
     ) -> CMSampleBuffer? {
-        guard let pcm = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)) else { return nil }
-        pcm.frameLength = AVAudioFrameCount(samples.count)
-        samples.withUnsafeBufferPointer { pcm.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
+        guard !samples.isEmpty, let base = samples.baseAddress else { return nil }
+        // Core Media copies these samples into its own block. The handler can retain the result
+        // even though the chunker immediately reuses the memory behind this single-channel list.
+        var list = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(
+            mNumberChannels: 1,
+            mDataByteSize: UInt32(samples.count * MemoryLayout<Float>.size),
+            mData: UnsafeMutableRawPointer(mutating: base)
+        ))
         var timing = CMSampleTimingInfo(
             duration: CMTime(value: 1, timescale: CMTimeScale(format.sampleRate)),
             presentationTimeStamp: CMTime(seconds: seconds, preferredTimescale: 1_000_000_000),
@@ -529,9 +476,9 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
         ) == noErr, let buffer else { return nil }
         guard CMSampleBufferSetDataBufferFromAudioBufferList(
             buffer, blockBufferAllocator: kCFAllocatorDefault, blockBufferMemoryAllocator: kCFAllocatorDefault,
-            flags: 0, bufferList: pcm.audioBufferList
+            flags: 0, bufferList: &list
         ) == noErr else { return nil }
-        CMSampleBufferSetDataReady(buffer)
+        guard CMSampleBufferSetDataReady(buffer) == noErr else { return nil }
         return buffer
     }
 
@@ -562,5 +509,69 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
 
     private static func check(_ step: String, _ status: OSStatus) throws {
         guard status == noErr else { throw TapError(step: step, status: status) }
+    }
+}
+
+/// A single tap rate owns one converter and its scratch buffers. Only the serial tap queue uses them.
+final class ProcessTapPCMConverter {
+    private let converter: AVAudioConverter
+    private var source: AVAudioPCMBuffer
+    private var target: AVAudioPCMBuffer
+
+    init?(sampleRate: Double, outputFormat: AVAudioFormat) {
+        guard sampleRate.isFinite, sampleRate > 0,
+              let input = AVAudioFormat(
+                commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false
+              ),
+              let converter = AVAudioConverter(from: input, to: outputFormat),
+              let buffers = Self.makeBuffers(for: converter, capacity: 4096)
+        else { return nil }
+        self.converter = converter
+        source = buffers.0
+        target = buffers.1
+    }
+
+    private static func makeBuffers(
+        for converter: AVAudioConverter, capacity: AVAudioFrameCount
+    ) -> (AVAudioPCMBuffer, AVAudioPCMBuffer)? {
+        let input = converter.inputFormat
+        let output = converter.outputFormat
+        let frames = (Double(capacity) * output.sampleRate / input.sampleRate).rounded(.up) + 64
+        guard let targetCapacity = AVAudioFrameCount(exactly: frames),
+              let source = AVAudioPCMBuffer(pcmFormat: input, frameCapacity: capacity),
+              let target = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: targetCapacity)
+        else { return nil }
+        return (source, target)
+    }
+
+    /// The returned PCM storage is valid until the next conversion. Grow only for larger device blocks.
+    func convert(_ samples: UnsafePointer<Float>, frameCount: Int, stride: Int) -> AVAudioPCMBuffer? {
+        guard frameCount > 0, stride > 0, let length = AVAudioFrameCount(exactly: frameCount) else { return nil }
+        if length > source.frameCapacity {
+            guard let buffers = Self.makeBuffers(for: converter, capacity: length) else { return nil }
+            (source, target) = buffers
+        }
+        guard let channel = source.floatChannelData?[0] else { return nil }
+        source.frameLength = length
+        target.frameLength = 0
+        // The tap mixes down to mono itself, so the first channel carries everything.
+        if stride == 1 {
+            channel.update(from: samples, count: frameCount)
+        } else {
+            for i in 0..<frameCount { channel[i] = samples[i * stride] }
+        }
+
+        // .noDataNow keeps the converter primed across callbacks. .endOfStream would stop it.
+        nonisolated(unsafe) var supplied = false
+        nonisolated(unsafe) let inputBuffer = source
+        var error: NSError?
+        let status = converter.convert(to: target, error: &error) { _, status in
+            guard !supplied else { status.pointee = .noDataNow; return nil }
+            supplied = true
+            status.pointee = .haveData
+            return inputBuffer
+        }
+        guard error == nil, status != .error else { return nil }
+        return target
     }
 }

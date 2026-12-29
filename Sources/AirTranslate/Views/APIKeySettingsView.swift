@@ -145,6 +145,9 @@ struct APIKeySettingsView: View {
             .accessibilityLabel(session.azureTranscriptionModel.isStreaming ? AzureMAICopy.streamingEndpointLabel : AzureMAICopy.endpointLabel)
             .help(AzureMAICopy.configurationRequired)
             if session.azureTranscriptionModel.isStreaming {
+                Text(AzureMAICopy.deploymentLabel)
+                    .font(.caption.weight(.medium))
+                    .accessibilityHidden(true)
                 TextField(AzureMAICopy.deploymentLabel, text: Binding(
                     get: { session.maiStreamingDeployment },
                     set: { if !isLocked { session.maiStreamingDeployment = $0.trimmingCharacters(in: .whitespacesAndNewlines) } }
