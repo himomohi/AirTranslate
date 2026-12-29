@@ -86,15 +86,68 @@ struct ProcessTapAudioCaptureTests {
         let format = try #require(AVAudioFormat(
             commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false
         ))
-        let samples = (0..<320).map { Float(sin(Double($0) * 0.1)) * 0.5 }
-        let buffer = try #require(ProcessTapAudioCapture.sampleBuffer(
-            samples, format: format, description: format.formatDescription, at: 12.5
-        ))
+        var samples = (0..<320).map { Float(sin(Double($0) * 0.1)) * 0.5 }
+        let result = samples.withUnsafeBufferPointer {
+            ProcessTapAudioCapture.sampleBuffer($0, format: format, description: format.formatDescription, at: 12.5)
+        }
+        // Overwrite the same backing memory, as the next callback would.
+        for index in samples.indices { samples[index] = 0 }
+        let buffer = try #require(result)
         #expect(buffer.isValid && CMSampleBufferDataIsReady(buffer))
         #expect(CMSampleBufferGetNumSamples(buffer) == 320)
         #expect(abs(CMSampleBufferGetPresentationTimeStamp(buffer).seconds - 12.5) < 0.000_1)
         let level = try #require(AudioLevelCalculator.decibels(from: buffer))
         #expect(abs(level - -9) < 0.5)
+    }
+
+    @Test
+    func conversionReusesBuffersAcrossDifferentCallbackLengthsAndStrides() throws {
+        let format = try #require(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false
+        ))
+        let converter = try #require(ProcessTapPCMConverter(sampleRate: 16_000, outputFormat: format))
+        let stereo = (0..<8192).flatMap { [Float($0) / 8192, Float(-1)] }
+        try stereo.withUnsafeBufferPointer { data in
+            let start = try #require(data.baseAddress)
+            let first = try #require(converter.convert(start, frameCount: 512, stride: 2))
+            #expect(first.frameLength == 512)
+            #expect(first.floatChannelData?[0][511] == stereo[1022])
+            let second = try #require(converter.convert(start, frameCount: 80, stride: 1))
+            #expect(first === second)
+            #expect(second.frameLength == 80)
+            #expect(second.floatChannelData?[0][1] == -1)
+            let large = try #require(converter.convert(start, frameCount: 8192, stride: 2))
+            #expect(large !== first)
+            #expect(large.frameLength == 8192)
+            #expect(large.floatChannelData?[0][8191] == stereo[16382])
+            let next = try #require(converter.convert(start, frameCount: 320, stride: 2))
+            #expect(large === next)
+            #expect(next.frameLength == 320)
+        }
+    }
+
+    @Test(arguments: [44_100, 48_000])
+    func continuousResamplingDoesNotReplayThePreviousCallback(rate: Int) throws {
+        let format = try #require(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false
+        ))
+        let converter = try #require(ProcessTapPCMConverter(sampleRate: Double(rate), outputFormat: format))
+        let tone = (0..<(rate / 2)).map { Float(sin(Double($0) * 880 * .pi / Double(rate))) * 0.5 }
+        let input = tone + Array(repeating: Float.zero, count: rate / 2)
+        var result: [Float] = []
+        try input.withUnsafeBufferPointer { samples in
+            let first = try #require(samples.baseAddress)
+            for offset in stride(from: 0, to: samples.count, by: 512) {
+                let n = min(512, samples.count - offset)
+                let pcm = try #require(converter.convert(first.advanced(by: offset), frameCount: n, stride: 1))
+                let output = try #require(pcm.floatChannelData?[0])
+                result.append(contentsOf: UnsafeBufferPointer(start: output, count: Int(pcm.frameLength)))
+            }
+        }
+        // The tail of the resampling filter is held until more input arrives.
+        #expect(abs(result.count - 16_000) < 320)
+        #expect(result.prefix(7_000).contains { abs($0) > 0.25 })
+        #expect(result.suffix(7_000).allSatisfy { abs($0) < 0.000_01 })
     }
 
     @Test

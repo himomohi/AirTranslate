@@ -77,10 +77,14 @@ struct HyMTSettingsView: View {
             if session.isHyMTModelInstalled {
                 Divider()
                 Text(session.languageSummary).font(.caption).foregroundStyle(.secondary)
+                Text(HyMTCopy.previewInput)
+                    .font(.caption.weight(.medium))
+                    .accessibilityHidden(true)
                 TextField(HyMTCopy.previewInput, text: $sample, axis: .vertical)
                     .textFieldStyle(.roundedBorder)
                     .lineLimit(2...4)
                     .disabled(locked || task != nil)
+                    .accessibilityLabel(HyMTCopy.previewInput)
                     .accessibilityIdentifier("hyMTPreviewInput")
                 HStack {
                     Button(HyMTCopy.preview) { translateSample() }
