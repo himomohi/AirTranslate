@@ -17,6 +17,7 @@
       --surface-subtle: #0f141b;
       --hairline: #252f3f;
       --hairline-strong: #354359;
+      --control-border: #778ba4;
       --ink: #f3f6fa;
       --ink-secondary: #b8c2d0;
       --muted: #8f9cad;
@@ -40,14 +41,9 @@
 
     html {
       scroll-behavior: smooth;
-      scroll-padding-top: 84px;
+      scroll-padding-block: 8px;
       background: var(--canvas);
       overflow-x: clip;
-    }
-
-    section[id],
-    main[id] {
-      scroll-margin-top: 84px;
     }
 
     body {
@@ -105,15 +101,41 @@
       border: 0;
     }
 
-    /* Topbar */
+    .skip-link {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      z-index: 31;
+      padding: 10px 16px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-radius: 8px;
+      font-weight: 700;
+      transform: translateY(-150%);
+    }
+
+    .skip-link:focus {
+      transform: none;
+    }
+
+    /* A wrapped header scrolls away. Reserve its height only once on large screens. */
     .topbar {
-      position: sticky;
-      top: 0;
-      z-index: 30;
       background: rgba(11, 14, 19, 0.88);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border-bottom: 1px solid var(--hairline);
+    }
+
+    @media (min-width: 961px) and (min-height: 520px) {
+      html {
+        scroll-padding-top: calc(var(--topbar-height, 67px) + 8px);
+      }
+
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+      }
     }
 
     .nav {
@@ -176,32 +198,19 @@
     .segmented {
       position: relative;
       display: inline-flex;
+      flex-wrap: wrap;
       align-items: center;
-      padding: 3px;
+      max-width: 100%;
+      padding: 5px;
       border-radius: 9px;
-      border: 1px solid var(--hairline);
+      border: 1px solid var(--control-border);
       background: var(--surface);
-      gap: 2px;
+      gap: 6px;
     }
 
     .segmented label {
-      padding: 5px 10px;
+      padding: 4px 8px;
       border-radius: 6px;
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--muted);
-      cursor: pointer;
-      user-select: none;
-      transition: background-color 160ms ease, color 160ms ease;
-    }
-
-    .segmented label:hover {
-      color: var(--ink);
-    }
-
-    .segmented input:checked + label {
-      background: var(--surface-elevated);
-      color: var(--ink);
     }
 
     /* Sections */
@@ -340,6 +349,7 @@
 
     .stage-top {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 14px;
@@ -394,6 +404,10 @@
       border-right: 0;
     }
 
+    .check-item[tabindex]:focus-visible {
+      outline-offset: -3px;
+    }
+
     .check-item:hover {
       background: rgba(255, 255, 255, 0.03);
     }
@@ -426,22 +440,41 @@
     .engine-tabs label {
       padding: 6px 11px;
       border-radius: 7px;
+    }
+
+    .segmented label,
+    .engine-tabs label {
       font-size: 13px;
       font-weight: 600;
-      color: var(--muted);
+      color: var(--ink-secondary);
       cursor: pointer;
-      border: 1px solid transparent;
-      transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+      user-select: none;
+      border: 1px solid var(--control-border);
     }
 
+    .segmented label:hover,
     .engine-tabs label:hover {
       color: var(--ink);
+      border-color: currentColor;
     }
 
+    .segmented input:checked + label,
     .engine-tabs input:checked + label {
-      background: var(--accent-soft);
-      color: var(--accent);
-      border-color: rgba(56, 194, 207, 0.35);
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+      text-decoration: underline 2px;
+      text-underline-offset: 3px;
+    }
+
+    @media (forced-colors: active) {
+      input:checked + label {
+        border-style: dashed;
+      }
+
+      input:focus-visible + label {
+        outline-color: Highlight;
+      }
     }
 
     .stage-captions {
@@ -710,12 +743,10 @@
     .mode-table tbody th {
       font-weight: 700;
       color: var(--ink);
-      width: 24%;
     }
 
     .mode-table td:nth-child(2) {
       color: var(--ink);
-      width: 20%;
     }
 
     .mode-table td:nth-child(3) {
@@ -725,8 +756,15 @@
     .mode-table td:nth-child(4) {
       color: var(--accent);
       font-weight: 600;
-      width: 18%;
-      white-space: nowrap;
+    }
+
+    @container (width > 760px) {
+      .mode-table tbody th { width: 24%; }
+      .mode-table td:nth-child(2) { width: 20%; }
+      .mode-table td:nth-child(4) {
+        width: 18%;
+        white-space: nowrap;
+      }
     }
 
     @container (width <= 760px) {
@@ -738,6 +776,7 @@
       .mode-table td {
         display: block;
         width: 100%;
+        overflow-wrap: anywhere;
       }
 
       .mode-table thead {
@@ -758,7 +797,6 @@
       .mode-table td {
         border-bottom: 0;
         padding: 5px 18px;
-        width: 100%;
       }
 
       .mode-table td::before {
@@ -780,10 +818,6 @@
 
       .mode-table td:nth-child(4)::before {
         content: var(--col-cost);
-      }
-
-      .mode-table td:nth-child(4) {
-        white-space: normal;
       }
     }
 
@@ -902,15 +936,6 @@
     }
 
     @media (max-width: 600px) {
-      html {
-        scroll-padding-top: 176px;
-      }
-
-      section[id],
-      main[id] {
-        scroll-margin-top: 176px;
-      }
-
       .hero {
         padding: 46px 18px 54px;
       }
@@ -939,11 +964,9 @@
       }
 
       .nav-links a,
-      .segmented label,
       .cta-primary,
       .text-link,
       .check-item,
-      .engine-tabs label,
       .footer-links a {
         transition: none;
       }
@@ -955,9 +978,10 @@
   </style>
 </head>
 <body>
+  <a class="skip-link" href="#top" data-i18n="nav.skip">Skip to main content</a>
   <header class="topbar">
-    <nav class="nav" aria-label="Primary">
-      <a class="brand" href="#top" aria-label="AirTranslate home">
+    <nav class="nav" aria-label="Primary" data-i18n-label="nav.primary">
+      <a class="brand" href="#top" aria-label="AirTranslate home" data-i18n-label="nav.home">
         <span class="brand-mark" aria-hidden="true"></span>
         <span>AirTranslate</span>
       </a>
@@ -969,7 +993,7 @@
           <a href="#privacy" data-i18n="nav.privacy">Privacy</a>
           <a href="#download" data-i18n="nav.download">Download</a>
         </div>
-        <div class="segmented" role="radiogroup" aria-label="Language switcher">
+        <div class="segmented" role="radiogroup" aria-label="Language switcher" data-i18n-label="nav.languages">
           <input class="sr-only" type="radio" name="site-lang" id="lang-en" value="en" checked>
           <label for="lang-en">EN</label>
           <input class="sr-only" type="radio" name="site-lang" id="lang-ko" value="ko">
@@ -983,7 +1007,7 @@
     </nav>
   </header>
 
-  <main id="top">
+  <main id="top" tabindex="-1">
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-grid">
         <div class="hero-copy">
@@ -1003,7 +1027,7 @@
           <p class="spec-line" data-i18n="hero.specs">macOS 26+ · Apple Silicon · Open source (Apache 2.0) · v1.32.0</p>
         </div>
 
-        <aside class="stage" aria-label="Interactive Focus Stage preview">
+        <aside class="stage" aria-label="Interactive Focus Stage preview" data-i18n-label="wb.preview">
           <div class="stage-top">
             <div class="stage-status" role="status" aria-live="polite" aria-atomic="true">
               <span class="dot" id="wb-dot" aria-hidden="true"></span>
@@ -1012,7 +1036,7 @@
             <span class="stage-meta" id="wb-cost">Free · On-device</span>
           </div>
 
-          <div class="checklist" role="group" aria-label="Workspace readiness checklist">
+          <div class="checklist" role="group" aria-label="Workspace readiness checklist" data-i18n-label="wb.readiness">
             <div class="check-item" data-check="audio" tabindex="0" role="checkbox" aria-checked="true">
               <div class="check-title">
                 <span class="dot" id="chk-audio-dot" aria-hidden="true"></span>
@@ -1036,7 +1060,7 @@
             </div>
           </div>
 
-          <div class="engine-tabs" role="radiogroup" aria-label="Preview workflow preset">
+          <div class="engine-tabs" role="radiogroup" aria-label="Preview workflow preset" data-i18n-label="wb.presets">
             <input class="sr-only" type="radio" name="wb-preset" id="wb-apple" value="apple" checked>
             <label for="wb-apple" data-i18n="wb.tabApple">Apple On-Device</label>
 
@@ -1164,7 +1188,7 @@
           <p data-i18n="modes.body">Compare supported pipelines, language paths, and estimated runtime costs (checked 2026-12-11) directly before starting a session.</p>
         </div>
         <div class="modes-toolbar">
-          <div class="segmented" role="radiogroup" aria-label="Filter engines">
+          <div class="segmented" role="radiogroup" aria-label="Filter engines" data-i18n-label="modes.filter">
             <input class="sr-only" type="radio" name="engine-filter" id="filter-all" value="all" checked>
             <label for="filter-all" data-i18n="modes.filterAll">All</label>
             <input class="sr-only" type="radio" name="engine-filter" id="filter-local" value="local">
@@ -1291,6 +1315,20 @@ shasum -a 256 AirTranslate.dmg</pre>
   </footer>
 
   <script>
+    const topbar = document.querySelector(".topbar");
+    if ("ResizeObserver" in window) {
+      new ResizeObserver(() => {
+        document.documentElement.style.setProperty("--topbar-height", topbar.offsetHeight + "px");
+      }).observe(topbar);
+    }
+
+    // The clipped radio is at the group's origin. Its label may be several rows below it.
+    document.querySelectorAll('input[type="radio"]').forEach((radio) => {
+      radio.addEventListener("focus", () => {
+        radio.labels[0]?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      });
+    });
+
     const supportedLanguages = ["en", "ko", "ja", "zh"];
     const timeZoneLanguageHints = [
       [/^Asia\/Seoul$/, "ko"],
@@ -1302,6 +1340,14 @@ shasum -a 256 AirTranslate.dmg</pre>
       en: {
         "meta.title": "AirTranslate · Live Mac Audio Captions and Translation",
         "meta.description": "AirTranslate captures Mac playback audio directly, renders live source captions and real-time translation, and stays local-first with optional cloud engines.",
+        "nav.skip": "Skip to main content",
+        "nav.primary": "Primary",
+        "nav.home": "AirTranslate home",
+        "nav.languages": "Language switcher",
+        "wb.preview": "Interactive Focus Stage preview",
+        "wb.readiness": "Workspace readiness checklist",
+        "wb.presets": "Preview workflow preset",
+        "modes.filter": "Filter engines",
         "nav.features": "Features",
         "nav.guide": "Guide",
         "nav.modes": "Engines",
@@ -1402,6 +1448,14 @@ shasum -a 256 AirTranslate.dmg</pre>
       ko: {
         "meta.title": "AirTranslate · Mac 실시간 자막 및 번역",
         "meta.description": "AirTranslate는 Mac에서 재생 중인 소리를 직접 캡처해 실시간 원문 자막과 번역을 보여줍니다. Apple 기본 로컬 모드로 시작하거나 클라우드 엔진으로 원클릭 전환하세요.",
+        "nav.skip": "본문 바로가기",
+        "nav.primary": "주요 탐색",
+        "nav.home": "AirTranslate 홈",
+        "nav.languages": "표시 언어",
+        "wb.preview": "실시간 자막 미리보기",
+        "wb.readiness": "캡처 준비 상태",
+        "wb.presets": "미리보기 엔진 선택",
+        "modes.filter": "엔진 필터",
         "nav.features": "기능",
         "nav.guide": "설치 안내",
         "nav.modes": "엔진",
@@ -1502,6 +1556,14 @@ shasum -a 256 AirTranslate.dmg</pre>
       ja: {
         "meta.title": "AirTranslate · Mac音声ライブ字幕・翻訳",
         "meta.description": "AirTranslateはMacで再生中の音声を直接キャプチャし、ライブ字幕とリアルタイム翻訳を表示します。Apple Modeを標準とし、CohereやGeminiをワンクリックで切り替えられます。",
+        "nav.skip": "本文へ移動",
+        "nav.primary": "メイン",
+        "nav.home": "AirTranslate ホーム",
+        "nav.languages": "表示言語",
+        "wb.preview": "ライブ字幕のプレビュー",
+        "wb.readiness": "キャプチャの準備状況",
+        "wb.presets": "プレビューのエンジン選択",
+        "modes.filter": "エンジンの絞り込み",
         "nav.features": "機能",
         "nav.guide": "ガイド",
         "nav.modes": "エンジン",
@@ -1602,6 +1664,14 @@ shasum -a 256 AirTranslate.dmg</pre>
       zh: {
         "meta.title": "AirTranslate · Mac 实时音频字幕与翻译",
         "meta.description": "AirTranslate 直接捕获 Mac 正在播放的音频，实时生成原文字幕与翻译，以本地 Apple 模式为默认路径，并可一键切换本地模型或云端引擎。",
+        "nav.skip": "跳至主要内容",
+        "nav.primary": "主导航",
+        "nav.home": "AirTranslate 主页",
+        "nav.languages": "显示语言",
+        "wb.preview": "实时字幕预览",
+        "wb.readiness": "采集准备情况",
+        "wb.presets": "选择预览引擎",
+        "modes.filter": "筛选引擎",
         "nav.features": "功能",
         "nav.guide": "指南",
         "nav.modes": "引擎",
@@ -1830,6 +1900,11 @@ shasum -a 256 AirTranslate.dmg</pre>
         if (strings[key]) {
           el.textContent = strings[key];
         }
+      });
+
+      document.querySelectorAll("[data-i18n-label]").forEach((el) => {
+        const label = strings[el.dataset.i18nLabel];
+        if (label) el.setAttribute("aria-label", label);
       });
 
       const modesTable = document.getElementById("modes-table");
