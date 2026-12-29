@@ -36,6 +36,8 @@ struct AppUpdateRelease: Hashable, Sendable {
 enum AppUpdateService {
     static let releasesURL = URL(string: "https://github.com/himomohi/AirTranslate/releases")!
     private static let latestURL = URL(string: "https://api.github.com/repos/himomohi/AirTranslate/releases/latest")!
+    private static let latestWebURL = URL(string: "https://github.com/himomohi/AirTranslate/releases/latest")!
+    private static let releaseTagPathPrefix = "/himomohi/AirTranslate/releases/tag/"
     private static let assetHosts: Set<String> = ["release-assets.githubusercontent.com", "objects.githubusercontent.com"]
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -55,13 +57,77 @@ enum AppUpdateService {
 
     static func check(installedVersion: String?) async throws -> AppUpdateRelease? {
         guard let installedVersion, versionParts(installedVersion) != nil else { throw Failure.invalidVersion }
+        do {
+            let request = makeLatestAPIRequest(installedVersion: installedVersion)
+            let (data, response) = try await session.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200, response.url == latestURL else {
+                throw Failure.invalidResponse
+            }
+            return try availableRelease(in: data, installedVersion: installedVersion)
+        } catch {
+            // 공유 VPN/프록시 IP는 api.github.com의 시간당 비인증 요청 한도(403/429)에
+            // 자주 걸리므로, 태그 리다이렉트(github.com/releases/latest)로 안전하게 재확인한다.
+            guard shouldFallbackToWeb(after: error) else { throw error }
+            return try await checkLatestReleaseWeb(installedVersion: installedVersion)
+        }
+    }
+
+    static func makeLatestAPIRequest(installedVersion: String) -> URLRequest {
         var request = URLRequest(url: latestURL, timeoutInterval: 15)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        let (data, response) = try await session.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200, response.url == latestURL else {
+        request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        request.setValue("AirTranslate/\(installedVersion)", forHTTPHeaderField: "User-Agent")
+        return request
+    }
+
+    static func makeLatestWebRequest(installedVersion: String) -> URLRequest {
+        var request = URLRequest(url: latestWebURL, timeoutInterval: 15)
+        request.setValue("AirTranslate/\(installedVersion)", forHTTPHeaderField: "User-Agent")
+        return request
+    }
+
+    static func shouldFallbackToWeb(after error: Error) -> Bool {
+        if error is CancellationError { return false }
+        if (error as? URLError)?.code == .cancelled { return false }
+        if case Failure.invalidVersion = error { return false }
+        return true
+    }
+
+    private static func checkLatestReleaseWeb(installedVersion: String) async throws -> AppUpdateRelease? {
+        let request = makeLatestWebRequest(installedVersion: installedVersion)
+        let (_, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse,
+              (301...308).contains(http.statusCode),
+              let location = http.value(forHTTPHeaderField: "Location") else {
             throw Failure.invalidResponse
         }
-        return try availableRelease(in: data, installedVersion: installedVersion)
+        return try latestReleaseFromRedirectLocation(location, installedVersion: installedVersion)
+    }
+
+    static func latestReleaseFromRedirectLocation(_ location: String, installedVersion: String) throws -> AppUpdateRelease? {
+        guard let installed = versionParts(installedVersion) else { throw Failure.invalidVersion }
+        guard let url = URL(string: location),
+              url.scheme == "https",
+              url.host() == "github.com",
+              url.user == nil,
+              url.password == nil,
+              url.port == nil,
+              url.query == nil,
+              url.fragment == nil else {
+            throw Failure.invalidResponse
+        }
+        let path = url.path()
+        guard path.hasPrefix(releaseTagPathPrefix) else { throw Failure.invalidResponse }
+        let tag = String(path.dropFirst(releaseTagPathPrefix.count))
+        guard tag.hasPrefix("v"), let latest = versionParts(String(tag.dropFirst())) else {
+            throw Failure.invalidVersion
+        }
+        guard installed.lexicographicallyPrecedes(latest) else { return nil }
+        return AppUpdateRelease(
+            version: String(tag.dropFirst()),
+            notesURL: releasesURL.appending(path: "tag/\(tag)"),
+            diskImage: nil
+        )
     }
 
     static func availableRelease(in data: Data, installedVersion: String) throws -> AppUpdateRelease? {

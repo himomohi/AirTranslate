@@ -87,6 +87,66 @@ struct AppUpdateServiceTests {
         #expect(throws: AppUpdateService.Failure.invalidDownload) { try image.verify(file: file) }
     }
 
+    @Test
+    func buildsGitHubAPIRequestWithUserAgentAndVersionHeaders() {
+        let request = AppUpdateService.makeLatestAPIRequest(installedVersion: "1.32.2")
+        #expect(request.url?.absoluteString == "https://api.github.com/repos/himomohi/AirTranslate/releases/latest")
+        #expect(request.value(forHTTPHeaderField: "Accept") == "application/vnd.github+json")
+        #expect(request.value(forHTTPHeaderField: "X-GitHub-Api-Version") == "2022-11-28")
+        #expect(request.value(forHTTPHeaderField: "User-Agent") == "AirTranslate/1.32.2")
+
+        let webRequest = AppUpdateService.makeLatestWebRequest(installedVersion: "1.32.2")
+        #expect(webRequest.url?.absoluteString == "https://github.com/himomohi/AirTranslate/releases/latest")
+        #expect(webRequest.value(forHTTPHeaderField: "User-Agent") == "AirTranslate/1.32.2")
+    }
+
+    @Test
+    func fallsBackToWebOnlyForRecoverableErrors() {
+        #expect(AppUpdateService.shouldFallbackToWeb(after: AppUpdateService.Failure.invalidResponse))
+        #expect(AppUpdateService.shouldFallbackToWeb(after: URLError(.timedOut)))
+        #expect(AppUpdateService.shouldFallbackToWeb(after: URLError(.cannotFindHost)))
+        #expect(!AppUpdateService.shouldFallbackToWeb(after: CancellationError()))
+        #expect(!AppUpdateService.shouldFallbackToWeb(after: URLError(.cancelled)))
+        #expect(!AppUpdateService.shouldFallbackToWeb(after: AppUpdateService.Failure.invalidVersion))
+    }
+
+    @Test
+    func resolvesLatestReleaseFromVerifiedWebRedirectLocation() throws {
+        let location = "https://github.com/himomohi/AirTranslate/releases/tag/v1.32.3"
+        let available = try AppUpdateService.latestReleaseFromRedirectLocation(location, installedVersion: "1.32.2")
+        let release = try #require(available)
+        #expect(release.version == "1.32.3")
+        #expect(release.notesURL.absoluteString == location)
+        #expect(release.diskImage == nil)
+
+        #expect(try AppUpdateService.latestReleaseFromRedirectLocation(location, installedVersion: "1.32.3") == nil)
+        #expect(try AppUpdateService.latestReleaseFromRedirectLocation(location, installedVersion: "1.33.0") == nil)
+
+        for invalidLocation in [
+            "http://github.com/himomohi/AirTranslate/releases/tag/v1.32.3",
+            "https://example.com/himomohi/AirTranslate/releases/tag/v1.32.3",
+            "https://github.com/other/AirTranslate/releases/tag/v1.32.3",
+            "https://github.com/himomohi/AirTranslate/releases/tag/v1.32.3?extra=1",
+            "https://github.com/himomohi/AirTranslate/releases/tag/v1.32.3#top",
+            "https://user@github.com/himomohi/AirTranslate/releases/tag/v1.32.3",
+            "https://github.com:443/himomohi/AirTranslate/releases/tag/v1.32.3"
+        ] {
+            #expect(throws: AppUpdateService.Failure.invalidResponse) {
+                try AppUpdateService.latestReleaseFromRedirectLocation(invalidLocation, installedVersion: "1.32.2")
+            }
+        }
+
+        for invalidTagLocation in [
+            "https://github.com/himomohi/AirTranslate/releases/tag/1.32.3",
+            "https://github.com/himomohi/AirTranslate/releases/tag/v1.32.3-beta.1",
+            "https://github.com/himomohi/AirTranslate/releases/tag/v1.32"
+        ] {
+            #expect(throws: AppUpdateService.Failure.invalidVersion) {
+                try AppUpdateService.latestReleaseFromRedirectLocation(invalidTagLocation, installedVersion: "1.32.2")
+            }
+        }
+    }
+
     private func response(
         tag: String = "v1.19.0", draft: Bool = false, prerelease: Bool = false,
         url: String? = nil, digestJSON: String? = nil, size: Int = 3, state: String = "uploaded"

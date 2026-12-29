@@ -26,14 +26,14 @@ AirTranslateはMacで再生中の音声を取り込み、ライブで文字起�
 
 ## ダウンロード
 
-最新リリース **v1.32.2** · [デモ動画を見る](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
+最新リリース **v1.32.3** · [デモ動画を見る](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
 
-> 新しいインストール画面では、青い波形の矢印がアプリの移動先を示します。DMG を開き、左の AirTranslate を右の「アプリケーション」フォルダにドラッグして、コピー後にそのフォルダから起動してください。
+> [#39](https://github.com/himomohi/AirTranslate/issues/39) を修正しました。アップデート確認時に GitHub API ヘッダー（`User-Agent` / `X-GitHub-Api-Version`）を送信し、VPN（Shadowrocket など）経由で `api.github.com` の制限（403/429）や一時的なエラーが発生した場合は、`github.com/himomohi/AirTranslate/releases/latest` のリダイレクト先から安全に最新バージョンを確認します。
 
 - [AirTranslate.dmgをダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.32.2.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.32.2/AirTranslate-1.32.2.zip)
+- [AirTranslate-1.32.3.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.32.3/AirTranslate-1.32.3.zip)
 - [AirTranslate.dmg.sha256をダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.32.2 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.32.2)
+- [AirTranslate 1.32.3 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.32.3)
 - [バージョン履歴を見る](Release/VERSION-HISTORY.md)
 
 オープンソースのDMGとZIPはad-hoc署名で、Appleの公証を受けていません。初回起動がブロックされた場合は[インストールガイド](docs/GETTING-STARTED.md)を確認してください。DMGのハッシュは次のように確認できます。

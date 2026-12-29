@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.32.3 - 2026-12-30
+
+Build **1323** fixes [#39](https://github.com/himomohi/AirTranslate/issues/39) so **Check for Updates…** works reliably under VPNs and shared proxy exit IPs (such as Shadowrocket): adds required `User-Agent` and `X-GitHub-Api-Version` headers to the primary GitHub API check, and falls back to the strictly validated `github.com/himomohi/AirTranslate/releases/latest` redirect `Location` header when the API request hits rate limits (403/429) or transient errors.
+
 ## 1.32.2 - 2026-12-29
 
 Build **1322** — The DMG pairs the app and Applications folder with a blue waveform arrow. The background includes standard and Retina resolutions. The app and updater code are unchanged from 1.32.1.

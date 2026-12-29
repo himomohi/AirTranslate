@@ -30,14 +30,14 @@ AirTranslate captures audio playing on your Mac, transcribes it live, translates
 
 ## Download
 
-Latest release **v1.32.2** · [Watch the demo video](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
+Latest release **v1.32.3** · [Watch the demo video](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
 
-> The new installer shows a blue waveform pointing from AirTranslate to Applications. Open the DMG, drag the app to the folder, then open it from Applications.
+> Fixes [#39](https://github.com/himomohi/AirTranslate/issues/39): update checks now send proper GitHub API headers (`User-Agent` and `X-GitHub-Api-Version`) and fall back to the verified `github.com/himomohi/AirTranslate/releases/latest` redirect when `api.github.com` fails (such as shared VPN/Shadowrocket exit IPs hitting API rate limits or transient network errors). Fallback results link directly to the official GitHub release notes without skipping installer verification.
 
 - [Download AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [Download AirTranslate-1.32.2.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.32.2/AirTranslate-1.32.2.zip)
+- [Download AirTranslate-1.32.3.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.32.3/AirTranslate-1.32.3.zip)
 - [Download AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.32.2 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.32.2)
+- [AirTranslate 1.32.3 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.32.3)
 - [View release history](Release/VERSION-HISTORY.md)
 
 The open-source DMG and ZIP are ad-hoc signed and not Apple-notarized. If macOS blocks the first launch, follow the [installation guide](docs/GETTING-STARTED.md). Check the DMG hash with:

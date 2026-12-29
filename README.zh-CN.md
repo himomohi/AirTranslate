@@ -26,14 +26,14 @@ AirTranslate 会捕获 Mac 正在播放的音频，实时转写；当你选择�
 
 ## 下载
 
-最新版本 **v1.32.2** · [观看演示视频](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
+最新版本 **v1.32.3** · [观看演示视频](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
 
-> 新版安装窗口用蓝色声波箭头指示拖动方向。打开 DMG，将左侧的 AirTranslate 拖到右侧的「应用程序」文件夹，复制完成后从该文件夹启动应用。
+> 修复 [#39](https://github.com/himomohi/AirTranslate/issues/39)：检查更新时发送规范的 GitHub API 请求头（`User-Agent`、`X-GitHub-Api-Version`），并在通过 VPN（如 Shadowrocket）访问 `api.github.com` 遇到限流（403/429）或临时网络错误时，安全回退到 `github.com/himomohi/AirTranslate/releases/latest` 重定向地址以检测最新版本。回退路径不会跳过安装包校验，直接引导至官方发布页下载。
 
 - [下载 AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [下载 AirTranslate-1.32.2.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.32.2/AirTranslate-1.32.2.zip)
+- [下载 AirTranslate-1.32.3.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.32.3/AirTranslate-1.32.3.zip)
 - [下载 AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.32.2 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.32.2)
+- [AirTranslate 1.32.3 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.32.3)
 - [查看版本历史](Release/VERSION-HISTORY.md)
 
 开源 DMG 和 ZIP 使用 ad-hoc 签名，尚未经过 Apple 公证。若首次启动被阻止，请参阅[安装指南](docs/GETTING-STARTED.md)。可用以下命令检查 DMG 哈希：

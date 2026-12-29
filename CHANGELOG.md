@@ -4,6 +4,15 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.32.3 - 2026-12-30
+
+### Fixed
+
+- **Update checks under VPN/proxy connections ([#39](https://github.com/himomohi/AirTranslate/issues/39)):**
+  - Send `User-Agent: AirTranslate/<version>` and `X-GitHub-Api-Version: 2022-11-28` on the primary GitHub REST API check (`api.github.com/repos/himomohi/AirTranslate/releases/latest`).
+  - Fall back to the verified `https://github.com/himomohi/AirTranslate/releases/latest` redirect `Location` header when the API request fails (for example HTTP 403/429 rate limits on shared VPN exit IPs or transient network errors), while keeping `CancellationError` and invalid versions non-fallback.
+  - Validate the redirect URL strictly (HTTPS, `github.com`, no userinfo/port/query/fragment, exact repository tag path prefix, strict `vX.Y.Z` semver) and leave `diskImage` unset on the fallback path so unverified installers are never downloaded automatically.
+
 ## 1.32.2 - 2026-12-29
 
 ### Installation
