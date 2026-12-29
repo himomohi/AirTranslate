@@ -28,7 +28,8 @@ if [[ "$(git -C "$SOURCE_DIR" rev-parse HEAD)" != "$REVISION" \
 fi
 
 # 컴파일러가 진단 메시지에 넣는 소스 경로도 상대 경로로 기록한다.
-PREFIX_MAP="$(printf '%q' "-ffile-prefix-map=$SOURCE_DIR=llama.cpp")"
+# CMake reads shell-style flags but does not expand Bash ANSI-C quoting.
+PREFIX_MAP="$(python3 -c 'import shlex,sys; print(shlex.quote(sys.argv[1]))' "-ffile-prefix-map=$SOURCE_DIR=llama.cpp")"
 cmake -S "$SOURCE_DIR" -B "$CMAKE_DIR" \
   -DCMAKE_BUILD_TYPE=Release \
   "-DCMAKE_OSX_DEPLOYMENT_TARGET=$MIN_SYSTEM_VERSION" \
