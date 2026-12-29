@@ -61,7 +61,16 @@ script/app_metadata.sh
 
 ## Release verification
 
-Run `./Release/build_open_source_release.sh all` on the release Mac to produce the two ZIPs, two DMGs and two checksum files. This also runs [the portable release verifier](../script/verify_release_set.py). It compares ZIP payloads and executable modes, checks the app version and build, and compares packaged credits and licenses to both the source files and their recorded resource hashes.
+On an Apple Silicon Mac, use a clean clone with tags, Xcode 27 or later, CMake and Python 3.9 or later. Run the local [release harness](../script/release_harness.sh) from the repository root.
+
+```bash
+./script/release_harness.sh build
+./script/release_harness.sh verify Release/product
+```
+
+`build` runs the packaging checks, two sets of 20 stress tests, the full Swift and Python suites, the release build and the artifact checks. It uses ad-hoc signing for the public open-source build. The packaging script regenerates the current version's products in `Release/product`. The separate `verify` command rechecks an existing directory without rebuilding. Both commands run locally and leave GitHub settings, tags and releases untouched.
+
+The six files are two ZIPs, two DMGs and two checksum files. [The portable release verifier](../script/verify_release_set.py) compares ZIP payloads and permissions, checks the app version and build, and compares packaged credits and licenses to both the source files and their recorded resource hashes. The native harness also checks the mounted image, app and helper architectures, code signatures and entitlements.
 
 Use the same source revision and metadata as the build. To check an existing set against a GitHub draft before publishing, run the following commands from the repository root.
 
@@ -72,7 +81,7 @@ gh api "$draft_url" > Release/product/release.json
 python3 script/verify_release_set.py --github-json Release/product/release.json --draft
 ```
 
-After publication, fetch `repos/himomohi/AirTranslate/releases/latest` into the same JSON file and rerun without `--draft`. This checks the public URLs, asset names, upload state, sizes and SHA-256 digests used for in-app updates. Keep the macOS signature, entitlement, mounted image and test suite checks in [Release Verify](../.github/workflows/release-verify.yml).
+After publication, fetch `repos/himomohi/AirTranslate/releases/latest` into the same JSON file and rerun without `--draft`. This checks the public URLs, asset names, upload state, sizes and SHA-256 digests used for in-app updates. The corresponding GitHub Actions workflow is [Release Verify](../.github/workflows/release-verify.yml).
 
 ## Key Implementation Areas
 
