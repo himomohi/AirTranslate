@@ -126,6 +126,33 @@ struct ProcessTapAudioCaptureTests {
         }
     }
 
+    @Test(arguments: [24_000, 44_100, 48_000, 96_000])
+    func largeLastBlockDoesNotNeedAnExtraCallback(rate: Int) throws {
+        let format = try #require(AVAudioFormat(
+            commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false
+        ))
+        var frames = [Float]()
+        let input = (0..<(2 * rate)).flatMap { [Float(sin(Double($0) * 0.05)), Float(-1)] }
+        for size in [512, 8192] {
+            let converter = try #require(ProcessTapPCMConverter(sampleRate: Double(rate), outputFormat: format))
+            var output = [Float]()
+            input.withUnsafeBufferPointer { p in
+                for i in stride(from: 0, to: 2 * rate, by: size) {
+                    converter.convertBlocks(p.baseAddress!.advanced(by: i * 2),
+                                            frameCount: min(size, 2 * rate - i), stride: 2) { mono, _ in
+                        output.append(contentsOf: mono)
+                    }
+                }
+            }
+            if size == 512 { frames = output }
+            else {
+                #expect(abs(32_000 - output.count) < 32)
+                #expect(output.count == frames.count)
+                #expect(zip(output, frames).allSatisfy { abs($0 - $1) < 0.00001 })
+            }
+        }
+    }
+
     @Test(arguments: [44_100, 48_000])
     func continuousResamplingDoesNotReplayThePreviousCallback(rate: Int) throws {
         let format = try #require(AVAudioFormat(

@@ -442,12 +442,12 @@ final class ProcessTapAudioCapture: SystemAudioTap, @unchecked Sendable {
             setSourceRate(rate)
         }
         let samples = data.assumingMemoryBound(to: Float.self)
-        guard let converted = converter?.convert(samples, frameCount: count, stride: stride),
-              let channel = converted.floatChannelData?[0] else { return }
-        let mono = UnsafeBufferPointer(start: channel, count: Int(converted.frameLength))
-        chunker.append(mono, at: hostSeconds) { [outputFormat, formatDescription, handler] packet, time, hasSound in
-            if let buffer = Self.sampleBuffer(packet, format: outputFormat, description: formatDescription, at: time) {
-                handler(buffer, hasSound)
+        converter?.convertBlocks(samples, frameCount: count, stride: stride) { mono, offset in
+            let start = hostSeconds + Double(offset) / sourceRate
+            chunker.append(mono, at: start) { [outputFormat, formatDescription, handler] packet, time, hasSound in
+                if let buffer = Self.sampleBuffer(packet, format: outputFormat, description: formatDescription, at: time) {
+                    handler(buffer, hasSound)
+                }
             }
         }
     }
@@ -542,6 +542,23 @@ final class ProcessTapPCMConverter {
               let target = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: targetCapacity)
         else { return nil }
         return (source, target)
+    }
+
+    // Bound each resampling pull so a large final device callback doesn't leave
+    // completed audio queued until the next device callback. Consume synchronously.
+    func convertBlocks(
+        _ samples: UnsafePointer<Float>, frameCount: Int, stride: Int,
+        emit: (UnsafeBufferPointer<Float>, Int) -> Void
+    ) {
+        guard frameCount > 0, stride > 0 else { return }
+        var offset = 0
+        while offset < frameCount {
+            let count = min(4096, frameCount - offset)
+            guard let pcm = convert(samples.advanced(by: offset * stride), frameCount: count, stride: stride),
+                  let channel = pcm.floatChannelData?[0] else { return }
+            emit(UnsafeBufferPointer(start: channel, count: Int(pcm.frameLength)), offset)
+            offset += count
+        }
     }
 
     /// The returned PCM storage is valid until the next conversion. Grow only for larger device blocks.
