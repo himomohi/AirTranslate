@@ -5,7 +5,7 @@ Python packages or Finder automation are needed to build a release.
 
 To regenerate the assets in this directory on macOS, run `swift Artwork.swift`
 and `python3 layout.py` with the versions listed in layout.py. To preview the
-composition locally, put a 128 px copy of the app icon in icon.png and run
+composition locally, run
 `swift Artwork.swift --preview`. The icons in preview.png are illustrative.
 Only the background TIFF ships in the image alongside the Finder metadata.
 

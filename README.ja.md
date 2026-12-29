@@ -26,14 +26,14 @@ AirTranslateはMacで再生中の音声を取り込み、ライブで文字起�
 
 ## ダウンロード
 
-最新リリース **v1.32.1** · [デモ動画を見る](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
+最新リリース **v1.32.2** · [デモ動画を見る](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
 
-> 吹き替え中の字幕の修正を読み上げに反映しやすくしました。オプションのシステム全体のオーディオタップはバッファを再利用し、大きなバッファの末尾まで音声を20ミリ秒単位で渡します。Hy-MT、Azure MAI、Qwen の設定では入力中も項目名が表示されます。サイトのキーボード操作を改善し、アプリに Hy-MT3 のライセンスを同梱しました。
+> 新しいインストール画面では、青い波形の矢印がアプリの移動先を示します。DMG を開き、左の AirTranslate を右の「アプリケーション」フォルダにドラッグして、コピー後にそのフォルダから起動してください。
 
 - [AirTranslate.dmgをダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.32.1.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.32.1/AirTranslate-1.32.1.zip)
+- [AirTranslate-1.32.2.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.32.2/AirTranslate-1.32.2.zip)
 - [AirTranslate.dmg.sha256をダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.32.1 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.32.1)
+- [AirTranslate 1.32.2 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.32.2)
 - [バージョン履歴を見る](Release/VERSION-HISTORY.md)
 
 オープンソースのDMGとZIPはad-hoc署名で、Appleの公証を受けていません。初回起動がブロックされた場合は[インストールガイド](docs/GETTING-STARTED.md)を確認してください。DMGのハッシュは次のように確認できます。

@@ -4,6 +4,12 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.32.2 - 2026-12-29
+
+### Installation
+
+- The DMG pairs the app and Applications folder with a blue waveform arrow. The background includes standard and Retina resolutions. The app and updater code are unchanged from 1.32.1.
+
 ## 1.32.1 - 2026-12-29
 
 ### Documentation

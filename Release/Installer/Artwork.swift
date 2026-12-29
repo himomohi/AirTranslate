@@ -16,41 +16,31 @@ func render(_ scale: Int, preview: Bool = false) -> NSBitmapImageRep {
     defer { NSGraphicsContext.restoreGraphicsState() }
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)!
     let canvas = NSRect(origin: .zero, size: size)
-    NSGradient(colors: [color(0xdaf2ff), color(0xf4fbff), .white, .white])!.draw(in: canvas, angle: 90)
-    for i in 0..<22 {
-        let u = CGFloat(i) / 21
-        let path = NSBezierPath()
-        path.move(to: NSPoint(x: -1, y: 5 + 46*u))
-        path.curve(to: NSPoint(x: 721, y: 22 + 50*u),
-                   controlPoint1: NSPoint(x: 258, y: -32 + 142*u),
-                   controlPoint2: NSPoint(x: 484, y: 141 - 147*u))
-        color(0x2696bb, 0.12 + u*0.09).setStroke()
-        path.lineWidth = 0.75
-        path.stroke()
+    NSGradient(colors: [color(0xF1F7FC), color(0xFAFCFF), .white])!.draw(in: canvas, angle: 90)
+    let center = NSPoint(x: 566, y: 210)
+    let glow = NSGradient(colors: [color(0x79CAFF, 0.26), color(0x9BD7FF, 0.10), color(0xBDE6FF, 0)])!
+    glow.draw(fromCenter: center, radius: 0, toCenter: center, radius: 207, options: [])
+    let amplitudes: [CGFloat] = [4,8,16,10,26,42,19,29,62,40,23,47,31,15,24,35,22,12,18,10,7,5]
+    let leftInk = color(0x19283D), blueInk = color(0x0075DE)
+    for (i,h) in amplitudes.enumerated() {
+     let t = CGFloat(i) / CGFloat(amplitudes.count - 1)
+     let x = 236 + CGFloat(i)*8
+     (leftInk.blended(withFraction:t,of:blueInk) ?? leftInk).setFill()
+     NSBezierPath(roundedRect:NSRect(x:x-2,y:210-h/2,width:4,height:h),xRadius:2,yRadius:2).fill()
     }
-    let arrow = NSBezierPath()
-    arrow.move(to: NSPoint(x: 240, y: 218))
-    arrow.curve(to: NSPoint(x: 308, y: 258), controlPoint1: NSPoint(x: 259, y: 237),
-                controlPoint2: NSPoint(x: 283, y: 251))
-    arrow.move(to: NSPoint(x: 412, y: 258))
-    arrow.curve(to: NSPoint(x: 480, y: 218), controlPoint1: NSPoint(x: 437, y: 251),
-                controlPoint2: NSPoint(x: 461, y: 237))
-    arrow.move(to: NSPoint(x: 478, y: 243))
-    arrow.line(to: NSPoint(x: 480, y: 218))
-    arrow.line(to: NSPoint(x: 455, y: 217))
-    arrow.lineCapStyle = .round
-    arrow.lineJoinStyle = .round
-    arrow.lineWidth = 4
-    color(0x183952).setStroke()
-    arrow.stroke()
-    for (i, height) in [6, 18, 32, 19, 52, 37, 23, 14, 6].enumerated() {
-        let h = CGFloat(height)
-        let rect = NSRect(x: 317 + CGFloat(i*10), y: 266 - h/2, width: 6, height: h)
-        color(0x183952).blended(withFraction: CGFloat(i)/9, of: color(0x009cca))!.setFill()
-        NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3).fill()
-    }
+    let line = NSBezierPath()
+    line.move(to:NSPoint(x:412,y:210))
+    line.line(to:NSPoint(x:483,y:210))
+    line.move(to:NSPoint(x:467,y:226))
+    line.line(to:NSPoint(x:483,y:210))
+    line.line(to:NSPoint(x:467,y:194))
+    line.lineWidth=4
+    line.lineCapStyle = .round
+    line.lineJoinStyle = .round
+    blueInk.setStroke()
+    line.stroke()
     if preview {
-        for (x, label, icon) in [(154, "AirTranslate", NSImage(contentsOfFile: "icon.png")!),
+        for (x, label, icon) in [(154, "AirTranslate", NSImage(contentsOfFile: "../../Resources/AppIcon.png")!),
                                  (566, "Applications", NSWorkspace.shared.icon(forFile: "/Applications"))] {
             icon.draw(in: NSRect(x: x-56, y: 154, width: 112, height: 112))
             let title = NSAttributedString(string: label, attributes: [

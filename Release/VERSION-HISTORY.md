@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.32.2 - 2026-12-29
+
+Build **1322** — The DMG pairs the app and Applications folder with a blue waveform arrow. The background includes standard and Retina resolutions. The app and updater code are unchanged from 1.32.1.
+
 ## 1.32.1 - 2026-12-29
 
 Build **1321** reuses PCM buffers and assembles 20 ms packets in fixed storage for the optional system-wide audio tap. Three input fields keep their labels visible after typing. Keyboard navigation, selected controls and narrow layouts are clearer in the web documentation. [Model and open source credits](../THIRD_PARTY_NOTICES.md) cover the seven optional downloads, and the app includes the Hy-MT3 license.
