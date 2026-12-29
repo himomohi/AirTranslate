@@ -5,8 +5,8 @@ This guide covers installation, first-launch permissions, provider setup, and th
 ## Install The Public Build
 
 1. Download the latest public DMG from [GitHub Releases](https://github.com/himomohi/AirTranslate/releases/latest).
-2. Open the DMG and drag `AirTranslate.app` to Applications.
-3. Open `AirTranslate.app` from Applications.
+2. Open the DMG. Drag the AirTranslate icon onto the Applications folder in the same window. If the window is in list view, drag the app onto the Applications row.
+3. Wait for the copy to finish, eject the disk image, then open AirTranslate from Applications.
 4. If macOS blocks the app, verify the download source and checksum, then follow [Apple’s instructions for opening an app from an unknown developer](https://support.apple.com/guide/mac-help/mh40616/mac): open **System Settings > Privacy & Security** and use **Open Anyway** for AirTranslate if you choose to allow it.
 
 The current public DMG and ZIP are ad-hoc signed and not Apple-notarized. macOS may show an unidentified-developer warning on first launch, and TCC permission inheritance is not guaranteed across updates.

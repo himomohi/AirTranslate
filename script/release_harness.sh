@@ -85,6 +85,8 @@ mounted=1
 [[ -L "$mount/Applications" && "$(readlink "$mount/Applications")" == /Applications ]]
 
 reference="$scratch/stable/$APP_NAME.app"
+cmp "$ROOT/Release/Installer/FinderLayout.bin" "$mount/.DS_Store"
+cmp "$ROOT/Release/Installer/AirTranslate.tiff" "$mount/.background/AirTranslate.tiff"
 for folder in "$scratch/numbered" "$scratch/stable" "$mount"; do
   app="$folder/$APP_NAME.app"
   [[ -d "$app" && ! -L "$app" ]]

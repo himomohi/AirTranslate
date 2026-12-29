@@ -19,7 +19,6 @@ INFO_PLIST="$APP_CONTENTS/Info.plist"
 ENTITLEMENTS_PATH="$ROOT_DIR/Resources/AirTranslate.entitlements"
 ZIP_PATH="$PRODUCT_DIR/$APP_NAME-$VERSION-$BUILD_NUMBER.zip"
 STABLE_ZIP_PATH="$PRODUCT_DIR/$APP_NAME-$VERSION.zip"
-DMG_STAGING_DIR="$BUILD_DIR/dmg"
 DMG_PATH="$PRODUCT_DIR/$APP_NAME.dmg"
 DMG_SHA256_PATH="$PRODUCT_DIR/$APP_NAME.dmg.sha256"
 VERSIONED_DMG_PATH="$PRODUCT_DIR/$APP_NAME-$VERSION.dmg"
@@ -119,16 +118,7 @@ if [[ "$MODE" == "zip" || "$MODE" == "all" ]]; then
 fi
 
 if [[ "$MODE" == "dmg" || "$MODE" == "all" ]]; then
-  rm -rf "$DMG_STAGING_DIR"
-  mkdir -p "$DMG_STAGING_DIR"
-  /usr/bin/ditto "$APP_BUNDLE" "$DMG_STAGING_DIR/$APP_NAME.app"
-  ln -s /Applications "$DMG_STAGING_DIR/Applications"
-  /usr/bin/hdiutil create \
-    -volname "$APP_NAME $VERSION" \
-    -srcfolder "$DMG_STAGING_DIR" \
-    -ov \
-    -format UDZO \
-    "$DMG_PATH"
+  /bin/bash "$SCRIPT_DIR/package_dmg.sh" "$APP_BUNDLE" "$DMG_PATH"
   /bin/cp -p "$DMG_PATH" "$VERSIONED_DMG_PATH"
   (cd "$PRODUCT_DIR" && /usr/bin/shasum -a 256 "$(basename "$DMG_PATH")" > "$(basename "$DMG_SHA256_PATH")")
   (cd "$PRODUCT_DIR" && /usr/bin/shasum -a 256 "$(basename "$VERSIONED_DMG_PATH")" > "$(basename "$VERSIONED_DMG_SHA256_PATH")")
