@@ -50,13 +50,27 @@
 
     .page {
       min-height: 100vh;
-      overflow: hidden;
+      overflow-x: clip;
+    }
+
+    .skip-link {
+      position: absolute;
+      z-index: 21;
+      top: 8px;
+      left: 8px;
+      padding: 10px 16px;
+      background: var(--yellow);
+      color: var(--black);
+      border-radius: 8px;
+      font-weight: 700;
+      transform: translateY(-150%);
+    }
+
+    .skip-link:focus {
+      transform: none;
     }
 
     .nav {
-      position: sticky;
-      top: 0;
-      z-index: 20;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -306,7 +320,7 @@
 
     .step h3,
     .feature h3,
-    .panel h3 {
+    .panel h2 {
       margin: 0;
       font-size: 22px;
       line-height: 1.2;
@@ -422,7 +436,8 @@
 
     .session-chip {
       height: 12px;
-      width: 150px;
+      width: 100%;
+      max-width: 150px;
       background: #5d6c80;
       box-shadow: 3px 3px 0 var(--black);
     }
@@ -589,7 +604,6 @@
 
     @media (max-width: 640px) {
       .nav {
-        position: static;
         flex-wrap: wrap;
         gap: 10px 16px;
       }
@@ -608,6 +622,10 @@
 
       .caption-grid {
         grid-template-columns: 1fr;
+      }
+
+      .panel {
+        padding: 18px;
       }
 
       .section {
@@ -630,10 +648,11 @@
   </style>
 </head>
 <body>
-  <main class="page">
+  <a class="skip-link" href="#main">본문 바로가기</a>
+  <header>
     <nav class="nav" aria-label="주요 탐색">
       <a class="brand" href="#top">
-        <img src="Resources/AppIcon.png" alt="AirTranslate 아이콘">
+        <img src="Resources/AppIcon.png" alt="">
         <span>AirTranslate</span>
       </a>
       <div class="nav-links">
@@ -643,7 +662,9 @@
         <a href="#use">활용</a>
       </div>
     </nav>
+  </header>
 
+  <main class="page" id="main" tabindex="-1">
     <section id="top" class="hero">
       <div class="hero-inner">
         <div class="app-icon-stage" aria-hidden="true">
@@ -702,7 +723,7 @@
       </div>
     </section>
 
-    <section id="workspace" class="section">
+    <section id="workspace" class="section" aria-labelledby="workspace-title">
       <div class="showcase">
         <div class="panel live-window" role="img" aria-label="AirTranslate 실시간 기록 화면 예시: 상단 제어 아이콘 바와 좌측 원문, 우측 번역 2분할 스크롤 패널 구성">
           <div class="window-bar" aria-hidden="true">
@@ -751,7 +772,7 @@
         </div>
 
         <div class="panel">
-          <h3>낮은 아이콘 바, 긴 기록은 패널 안으로</h3>
+          <h2 id="workspace-title">낮은 아이콘 바, 긴 기록은 패널 안으로</h2>
           <p>
             메인 화면의 상단 컨트롤은 상태, 시작, 플로팅 자막을 아이콘만으로 정리해 세로 공간을 줄였습니다.
             긴 원문과 번역은 카드 높이를 밀어내지 않고 각 패널 안에서 스크롤됩니다.
