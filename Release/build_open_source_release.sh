@@ -134,6 +134,10 @@ if [[ "$MODE" == "dmg" || "$MODE" == "all" ]]; then
   (cd "$PRODUCT_DIR" && /usr/bin/shasum -a 256 "$(basename "$VERSIONED_DMG_PATH")" > "$(basename "$VERSIONED_DMG_SHA256_PATH")")
 fi
 
+if [[ "$MODE" == "all" ]]; then
+  python3 "$SCRIPT_DIR/verify_release_set.py" "$PRODUCT_DIR"
+fi
+
 echo "Built open-source release app: $APP_BUNDLE"
 if [[ "$MODE" == "zip" || "$MODE" == "all" ]]; then
   echo "Built open-source release zip: $ZIP_PATH"

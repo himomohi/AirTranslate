@@ -59,6 +59,21 @@ The app version and build number live in:
 script/app_metadata.sh
 ```
 
+## Release verification
+
+Run `./Release/build_open_source_release.sh all` on the release Mac to produce the two ZIPs, two DMGs and two checksum files. This also runs [the portable release verifier](../script/verify_release_set.py). It compares ZIP payloads and executable modes, checks the app version and build, and compares packaged credits and licenses to both the source files and their recorded resource hashes.
+
+Use the same source revision and metadata as the build. To check an existing set against a GitHub draft before publishing, run the following commands from the repository root.
+
+```bash
+source script/app_metadata.sh
+draft_url="$(gh release view "v$VERSION" --json apiUrl --jq .apiUrl)"
+gh api "$draft_url" > Release/product/release.json
+python3 script/verify_release_set.py --github-json Release/product/release.json --draft
+```
+
+After publication, fetch `repos/himomohi/AirTranslate/releases/latest` into the same JSON file and rerun without `--draft`. This checks the public URLs, asset names, upload state, sizes and SHA-256 digests used for in-app updates. Keep the macOS signature, entitlement, mounted image and test suite checks in [Release Verify](../.github/workflows/release-verify.yml).
+
 ## Key Implementation Areas
 
 - `SystemAudioCapture`: captures Mac system audio through ScreenCaptureKit. When the user turns on the system-wide audio tap (off by default), `ProcessTapAudioCapture` adds FaceTime and iPhone calls answered on the Mac, which ScreenCaptureKit leaves out.

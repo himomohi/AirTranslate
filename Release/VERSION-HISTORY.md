@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.32.1 - 2026-12-29
+
+Build **1321** reuses PCM buffers and assembles 20 ms packets in fixed storage for the optional system-wide audio tap. Three input fields keep their labels visible after typing. Keyboard navigation, selected controls and narrow layouts are clearer in the web documentation. [Model and open source credits](../THIRD_PARTY_NOTICES.md) cover the seven optional downloads, and the app includes the Hy-MT3 license.
+
 ## 1.32.0 - 2026-12-27
 
 Build **1320** adds **KoASR Nano 450M** (`DictionLabs/koasr-nano-450m-coreml@756ff2f3`, ~455 MB Core ML `int8` Split Cross-KV conversion of `minpeter/koasr-nano-450m` V5.1.3, Apache-2.0) for local Korean and Korean–English code-switching speech recognition on Apple Silicon, while keeping `v1.31.1`'s vectorized `computeFlat` Mel extraction. It also resolves all five Stitch Loop WCAG 2.2 accessibility insights: `24×24pt` minimum chip delete targets and `8pt` spacing in both `TerminologyChipEditor` and `OpenAISettingsView`, a `@container`-stacked `docs/index.html` engine table with localized inline column labels and ARIA table semantics, dynamic `lang` attributes on both Focus Stage captions, `role="img"` and `aria-hidden="true"` cleanup on the Korean `intro.html` workspace mockup, and a WebVTT description track plus 4-language transcript for the silent docs walkthrough video.
