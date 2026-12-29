@@ -1,6 +1,12 @@
 # AirTranslate 1.32.1
 
-This patch reduces temporary allocations during system-wide audio capture, keeps input labels visible and improves keyboard access to the documentation.
+**EN** · Dubbing now handles caption revisions more reliably. The optional system-wide audio tap reuses buffers and sends audio in 20 ms packets, including samples at the end of large buffers. Hy-MT, Azure MAI and Qwen field labels stay visible as you type. The website improves keyboard navigation, and the app includes the Hy-MT3 license.
+
+**KO** · 더빙 중 자막이 수정될 때 읽을 내용을 더 정확하게 반영합니다. 선택 기능인 시스템 전체 오디오 탭은 버퍼를 재사용하고 큰 버퍼의 끝부분까지 20ms 단위로 나눠 전달합니다. Hy-MT·Azure MAI·Qwen 설정은 값을 입력해도 항목 이름이 보입니다. 웹사이트의 키보드 탐색을 개선하고 앱에 Hy-MT3 라이선스를 포함했습니다.
+
+**JA** · 吹き替え中の字幕の修正を読み上げに反映しやすくしました。オプションのシステム全体のオーディオタップはバッファを再利用し、大きなバッファの末尾まで音声を20ミリ秒単位で渡します。Hy-MT、Azure MAI、Qwen の設定では入力中も項目名が表示されます。サイトのキーボード操作を改善し、アプリに Hy-MT3 のライセンスを同梱しました。
+
+**ZH-CN** · 配音时能更准确地处理字幕修订。可选的系统级音频捕获功能会复用缓冲区，按 20 毫秒分包传递音频，并处理大缓冲区末尾的采样。输入内容后，Hy-MT、Azure MAI 和 Qwen 的设置项名称仍然可见。网站改进了键盘导航，应用内附有 Hy-MT3 许可证。
 
 ## What changed
 

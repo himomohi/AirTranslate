@@ -26,12 +26,14 @@ AirTranslate 会捕获 Mac 正在播放的音频，实时转写；当你选择�
 
 ## 下载
 
-最新版本 **v1.32.0** · [观看演示视频](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
+最新版本 **v1.32.1** · [观看演示视频](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
+
+> 配音时能更准确地处理字幕修订。可选的系统级音频捕获功能会复用缓冲区，按 20 毫秒分包传递音频，并处理大缓冲区末尾的采样。输入内容后，Hy-MT、Azure MAI 和 Qwen 的设置项名称仍然可见。网站改进了键盘导航，应用内附有 Hy-MT3 许可证。
 
 - [下载 AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [下载 AirTranslate-1.32.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.32.0/AirTranslate-1.32.0.zip)
+- [下载 AirTranslate-1.32.1.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.32.1/AirTranslate-1.32.1.zip)
 - [下载 AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.32.0 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.32.0)
+- [AirTranslate 1.32.1 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.32.1)
 - [查看版本历史](Release/VERSION-HISTORY.md)
 
 开源 DMG 和 ZIP 使用 ad-hoc 签名，尚未经过 Apple 公证。若首次启动被阻止，请参阅[安装指南](docs/GETTING-STARTED.md)。可用以下命令检查 DMG 哈希：
