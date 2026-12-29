@@ -1,0 +1,65 @@
+# Model and open source credits · 모델과 오픈소스 출처
+
+AirTranslate is licensed under [Apache-2.0](LICENSE). Third-party components retain their own licenses and notices. The [NOTICE](NOTICE) file accompanies the app. Follow each revision link below to inspect the files the app requests.
+
+AirTranslate는 [Apache-2.0](LICENSE)으로 배포됩니다. 외부 코드와 모델에는 각 원저작자의 라이선스와 고지가 적용됩니다. 앱에 포함되는 코드, 사용자가 직접 받는 모델, 온라인 서비스, 검증에만 쓴 도구를 구분해 정리했습니다.
+
+## Included code · 앱에 포함되는 코드
+
+| Component and source revision | Use in AirTranslate | License |
+| --- | --- | --- |
+| [ggml-org/llama.cpp and ggml · b12317](https://github.com/ggml-org/llama.cpp/tree/e0949d09b130707b3fa93d2cff616024231cf939) | Hy-MT inference. [Release builds](script/build_static_llama.sh) link the native libraries statically. [SwiftPM development builds](Package.swift) use the upstream XCFramework. | [MIT](Resources/ThirdParty/llama.cpp-LICENSE.txt), © 2023–2026 The ggml authors |
+| [FluidInference/FluidAudio · 5ce73147](https://github.com/FluidInference/FluidAudio/tree/5ce731476a5e815c42635ea79e58bf37642fcb5c) | Adapted Cohere configuration, feature extraction and decoding in [CohereTranscribePipeline.swift](Sources/AirTranslate/Services/CohereTranscribePipeline.swift). AirTranslate adds bounded file decoding, live chunking, vDSP processing and cancellation. | [Apache-2.0](https://github.com/FluidInference/FluidAudio/blob/5ce731476a5e815c42635ea79e58bf37642fcb5c/LICENSE) |
+| [john-rocky/eg2-transcribe · e9c1c265](https://github.com/john-rocky/eg2-transcribe/tree/e9c1c2653ff2ebe81447394b3cf22e407433dbed) | Adapted the [log-Mel extractor](Sources/AirTranslate/Services/EmbeddingGemmaAudioFeatures.swift) and [Core AI file transcription pipeline](Sources/AirTranslate/Services/EmbeddingGemmaTranscriber.swift). AirTranslate adds windowed decoding, input checks, cancellation and serialized inference. | [Apache-2.0](https://github.com/john-rocky/eg2-transcribe/blob/e9c1c2653ff2ebe81447394b3cf22e407433dbed/LICENSE) |
+
+[Bundle packaging](script/install_notices.sh) copies `LICENSE` and `NOTICE` into `Contents/Resources` and the MIT and Tencent license texts into `Contents/Resources/ThirdParty`.
+
+## Optional model downloads · 사용자가 선택해 받는 모델
+
+The app downloads these weights from Hugging Face on request and verifies the files against pinned manifests. Inference runs on the Mac. The DMG and ZIP contain no copies of these weights.
+
+아래 7종의 모델은 사용자가 다운로드를 선택할 때만 설치됩니다. 각 링크는 앱이 실제로 요청하는 고정 버전입니다. 모델 설치 후에는 Mac에서 추론합니다.
+
+| Model · 모델 | Source and pinned version · 배포처와 고정 버전 | License · 라이선스 |
+| --- | --- | --- |
+| Hy-MT2 1.8B · GGUF Q4_K_M | [Tencent · Hy-MT2-1.8B-GGUF @ a0c709d9](https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/tree/a0c709d9fac510f2c807aa3af52872340dc37a4a) | [Apache-2.0](Resources/ThirdParty/Hy-MT2-LICENSE.txt) |
+| Hy-MT3 1.8B · GGUF Q4_K_M | [Tencent · Hy-MT3-1.8B-GGUF @ 02969629](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/tree/02969629feae5b30a9c084179517a5de188f8862) | [Apache-2.0](Resources/ThirdParty/Hy-MT3-LICENSE.txt) |
+| Hy-MT3 7B · GGUF Q4_K_M | [Tencent · Hy-MT3-7B-GGUF @ 4447cb3f](https://huggingface.co/tencent/Hy-MT3-7B-GGUF/tree/4447cb3fa166b0a9b7219fe942a7fa979ac46423) | [Apache-2.0](Resources/ThirdParty/Hy-MT3-LICENSE.txt) |
+| Cohere Transcribe 2.0 Nano · 450M | [FluidInference · Core ML q8 @ e662d2c9](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/tree/e662d2c9cf781c4a6303f023d99999e8acfcbe87), converted from [Cohere Labs Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) | Apache-2.0 |
+| KoASR Nano 450M · V5.1.3 | [DictionLabs · Core ML int8 @ 756ff2f3](https://huggingface.co/DictionLabs/koasr-nano-450m-coreml/tree/756ff2f3e3d9c7cc71064356d7f67e5cfb89b0e7), converted from [Woonggi Min’s Korean fine-tune](https://huggingface.co/minpeter/koasr-nano-450m) of Cohere Transcribe 2.0 Nano | [Apache-2.0](https://huggingface.co/DictionLabs/koasr-nano-450m-coreml/blob/756ff2f3e3d9c7cc71064356d7f67e5cfb89b0e7/LICENSE) |
+| Cohere Transcribe 2.0 · 2B | [FluidInference · Core ML f16 @ 3e9a4f2e](https://huggingface.co/FluidInference/cohere-transcribe-2.0-coreml/tree/3e9a4f2e3a86282173b26554533434beae79d29e), converted from [Cohere Labs 2B](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) | Apache-2.0 |
+| EmbeddingGemma 2 Transcribe · English files | [mlboydaisuke (john-rocky) · Core AI @ 76865ae4](https://huggingface.co/mlboydaisuke/EmbeddingGemma-2-Transcribe-CoreAI/tree/76865ae46793e05617c2a7420454b0c7eb8541a4) | [Apache-2.0](https://huggingface.co/mlboydaisuke/EmbeddingGemma-2-Transcribe-CoreAI/blob/76865ae46793e05617c2a7420454b0c7eb8541a4/LICENSE) and the [Gemma Prohibited Use Policy](https://ai.google.dev/gemma/prohibited_use_policy) |
+
+**EmbeddingGemma 2** uses [Google DeepMind’s audio encoder](https://huggingface.co/google/embeddinggemma-2/tree/914f7f89142e33e77833254d9c9b90c3cef7303b) and [mlboydaisuke’s independently trained reader v2](https://huggingface.co/mlboydaisuke/EmbeddingGemma-2-Transcribe-Reader). Its [original NOTICE](https://huggingface.co/mlboydaisuke/EmbeddingGemma-2-Transcribe-CoreAI/blob/76865ae46793e05617c2a7420454b0c7eb8541a4/NOTICE) credits the conversion, [LibriSpeech corpus](https://www.openslr.org/12) (CC BY 4.0) and [lexicon](https://www.openslr.org/11). The installer retains both `LICENSE` and `NOTICE`. 이 모델을 배포할 때는 두 파일을 함께 보존하고 Gemma 사용 제한 정책을 따라야 합니다.
+
+The manifests for [Hy-MT](Sources/AirTranslate/Models/HyMTTranslationOptions.swift), [Cohere and KoASR](Sources/AirTranslate/Models/CohereTranscribeOptions.swift) and [EmbeddingGemma](Sources/AirTranslate/Services/EmbeddingGemmaModelStore.swift) specify the download paths, sizes and SHA-256 digests.
+
+## Apple frameworks and external services · 시스템 기능과 외부 서비스
+
+macOS supplies Speech, Translation, Natural Language, Foundation Models, system speech synthesis, Core ML, Core AI and SF Symbols. Apple manages its own models and language packs. Apple’s terms apply.
+
+The following optional API services process requests under their providers’ terms. Their model weights are hosted by the providers. See [engine selection](README.md#engines), [model IDs](Sources/AirTranslate/Models/ProcessingModeInfo.swift) and the [privacy notice](Release/PRIVACY-NOTICE.md) for setup and data flow.
+
+아래 서비스는 각 제공자가 운영합니다. 해당 기능을 선택하면 제공자별 약관과 비용이 적용됩니다. 전송하는 데이터는 [개인정보 안내](Release/PRIVACY-NOTICE.md)에서 확인할 수 있습니다.
+
+| Feature | Providers and model families |
+| --- | --- |
+| Speech transcription and live translation | [OpenAI Audio](docs/openai-realtime.md), Google Gemini Live, Meta Scribe, [Microsoft Azure MAI](docs/microsoft-mai-audio.md), [Nari Qwen3-ASR](docs/nari-stt.md), [xAI Grok](docs/grok-stt.md), [Alibaba Cloud Qwen](docs/qwen-livetranslate.md), [Soniox](docs/soniox-stt-translation.md), [Mistral Voxtral](docs/mistral-voxtral-stt.md) |
+| Speech output | [Google Gemini TTS](Sources/AirTranslate/Models/IntelligenceModel.swift) and [Microsoft MAI-Voice via OpenRouter](docs/microsoft-mai-audio.md) |
+| Transcript candidate selection | [TypeSafe Jev](docs/apple-translation-options.md) |
+
+## Documentation and verification · 문서와 검증 도구
+
+The [website](docs/index.html) requests [Inter](https://github.com/google/fonts/blob/main/ofl/inter/OFL.txt) and [Plus Jakarta Sans](https://github.com/google/fonts/blob/main/ofl/plusjakartasans/OFL.txt) from Google Fonts. Both use the SIL Open Font License 1.1.
+
+The [December 2026 accessibility](https://github.com/himomohi/AirTranslate/pull/35) and [audio checks](https://github.com/himomohi/AirTranslate/pull/36) used the following tools outside the app. **Whisper base.en was used only to compare the English transcript before and after packet assembly.** No test weights, keynote media or recordings are shipped with AirTranslate.
+
+**Whisper base.en은 이번 음성 처리 전후의 영어 전사를 비교하는 데만 사용했습니다.** 검증에 사용한 모델, 영상과 도구는 앱에 포함되지 않습니다. 한국어 자막은 검증에 쓴 영상에 들어 있던 자막입니다.
+
+| Use | Source and terms |
+| --- | --- |
+| Verification model | [OpenAI Whisper](https://github.com/openai/whisper/blob/main/LICENSE) and the [Systran/faster-whisper-base.en conversion @ 3d3d5dee](https://huggingface.co/Systran/faster-whisper-base.en/tree/3d3d5dee26484f91867d81cb899cfcf72b96be6c) (MIT). The conversion’s model card identifies [openai/whisper-base.en](https://huggingface.co/openai/whisper-base.en) as its source. |
+| Local speech recognition | [faster-whisper 1.2.1](https://github.com/SYSTRAN/faster-whisper) and [CTranslate2 4.9.5](https://github.com/OpenNMT/CTranslate2) (MIT), CPU int8. [NumPy](https://numpy.org/doc/stable/license.html) handled PCM input. |
+| Audio and allocation checks | [FFmpeg 7.1.5](https://ffmpeg.org/legal.html) (GPL-2.0-or-later build), [Swift 6.2.4](https://www.swift.org/about/), [AddressSanitizer](https://clang.llvm.org/docs/AddressSanitizer.html) and [jemalloc 5.3.0](https://github.com/jemalloc/jemalloc/blob/5.3.0/COPYING) (BSD-2-Clause). The Linux checks covered portable Swift logic. |
+| Accessibility checks | [Playwright 1.62.1](https://github.com/microsoft/playwright) (Apache-2.0), [Chromium 156](https://chromium.googlesource.com/chromium/src/+/main/LICENSE) (BSD-style and component licenses), [axe-core 4.11.1](https://github.com/dequelabs/axe-core) (MPL-2.0) and [Python](https://docs.python.org/3/license.html) unit tests. |
+| Review, test source and recording | Google Stitch Loop supplied the findings. OpenAI Codex assisted development. The speech sample came from the [OpenAI DevDay 2026 keynote](https://www.youtube.com/watch?v=Fls_onRviPM) at 00:22.04–01:02.04. The private demonstration used OpenAI Capture and Cirro 0.4.0. |

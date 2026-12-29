@@ -18,7 +18,8 @@
   <a href="README.ja.md">日本語</a> ·
   中文 ·
   <a href="CHANGELOG.md">更新日志</a> ·
-  <a href="docs/GETTING-STARTED.md">入门指南</a>
+  <a href="docs/GETTING-STARTED.md">入门指南</a> ·
+  <a href="THIRD_PARTY_NOTICES.md">模型来源与许可</a>
 </p>
 
 AirTranslate 会捕获 Mac 正在播放的音频，实时转写；当你选择翻译流程时，它会进行翻译，并可将字幕悬浮在其他应用上方。Apple Mode 仍然是默认的本地优先流程。云端引擎为可选项，配置对应提供方密钥后即可使用。
@@ -197,5 +198,7 @@ swift test
 ## 许可证
 
 AirTranslate 以 [Apache License 2.0](LICENSE) 发布。版权归属见 [NOTICE](NOTICE)。
+
+[模型与开源项目来源](THIRD_PARTY_NOTICES.md)列出了应用内置的 llama.cpp、改编自 FluidAudio 和 eg2-transcribe 的代码，以及可选下载的 Hy-MT、Cohere、KoASR 和 EmbeddingGemma 模型的作者与许可。仅用于验证的 Whisper base.en 等工具单独列出。
 
 AirTranslate 是独立开源项目，与 Apple、OpenAI、Google、Meta、Microsoft、Nari、SpaceXAI (xAI)、阿里云、Soniox 或 Mistral AI 没有关联。

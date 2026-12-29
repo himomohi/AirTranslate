@@ -80,9 +80,6 @@ if ! /usr/bin/otool -L "$APP_BINARY" | /usr/bin/awk 'NR > 1 && $1 !~ /^\/(System
   echo "Release executable contains a non-system dynamic dependency." >&2
   exit 1
 fi
-mkdir -p "$APP_RESOURCES/ThirdParty"
-install -m 644 "$ROOT_DIR/Resources/ThirdParty/llama.cpp-LICENSE.txt" \
-  "$ROOT_DIR/Resources/ThirdParty/Hy-MT2-LICENSE.txt" "$APP_RESOURCES/ThirdParty/"
 set +e
 /usr/bin/grep -aEq '/(Users|home)/[^[:space:]]+' "$APP_BINARY"
 build_path_status=$?
@@ -95,8 +92,7 @@ elif [[ "$build_path_status" -ne 1 ]]; then
   exit 1
 fi
 install -m 644 "$ROOT_DIR/Resources/AppIcon.icns" "$APP_RESOURCES/AppIcon.icns"
-install -m 644 "$ROOT_DIR/LICENSE" "$APP_RESOURCES/LICENSE"
-install -m 644 "$ROOT_DIR/NOTICE" "$APP_RESOURCES/NOTICE"
+bash "$SCRIPT_DIR/install_notices.sh" "$APP_RESOURCES"
 
 "$SCRIPT_DIR/write_info_plist.sh" "$INFO_PLIST" release
 
