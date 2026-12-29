@@ -18,7 +18,8 @@
   <a href="README.ja.md">日本語</a> ·
   <a href="README.zh-CN.md">中文</a> ·
   <a href="CHANGELOG.md">변경 이력</a> ·
-  <a href="docs/GETTING-STARTED.md">시작 안내</a>
+  <a href="docs/GETTING-STARTED.md">시작 안내</a> ·
+  <a href="THIRD_PARTY_NOTICES.md">모델 출처와 라이선스</a>
 </p>
 
 AirTranslate는 Mac에서 재생되는 소리를 캡처해 실시간으로 전사하고, 번역 흐름을 선택하면 번역하며, 필요하면 다른 앱 위에 플로팅 자막을 유지합니다. Apple 기본 모드는 계속 로컬 우선 기본 경로입니다. 클라우드 엔진은 선택형이며 해당 제공자 키를 설정하면 사용할 수 있습니다.
@@ -197,5 +198,7 @@ swift test
 ## 라이선스
 
 AirTranslate는 [Apache License 2.0](LICENSE)로 공개됩니다. 저작권 표기는 [NOTICE](NOTICE)에 있습니다.
+
+[모델과 오픈소스 출처](THIRD_PARTY_NOTICES.md)에서 앱에 포함된 llama.cpp, FluidAudio와 eg2-transcribe에서 가져와 수정한 코드, 선택 설치하는 Hy-MT·Cohere·KoASR·EmbeddingGemma 모델의 원저작자와 라이선스를 확인할 수 있습니다. 검증에만 사용한 Whisper base.en과 도구도 따로 표시했습니다.
 
 AirTranslate는 독립 오픈소스 프로젝트이며 Apple, OpenAI, Google, Meta, Microsoft, Nari, SpaceXAI(xAI), Alibaba Cloud, Soniox 또는 Mistral AI와 제휴한 프로젝트가 아닙니다.

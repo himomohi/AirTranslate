@@ -6,6 +6,10 @@ Former README release highlights: [English](Release/README-HISTORY/README.md), [
 
 ## Unreleased
 
+### Documentation
+
+- Link the [model and open source credits](THIRD_PARTY_NOTICES.md) from every README and the documentation footer. Record the Hy-MT3 sources and include their license with local and release builds.
+
 ### Fixed
 
 - Keep the Hy-MT preview, Azure MAI streaming deployment and Qwen audio URL labels visible after typing. Use the same localized names for VoiceOver.

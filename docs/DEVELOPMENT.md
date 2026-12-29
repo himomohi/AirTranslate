@@ -6,6 +6,12 @@ AirTranslate is a macOS SwiftPM app. Use the repository scripts first so local a
 
 Source builds require Xcode 27 with the macOS 27 SDK and Swift 6.4 or later for the speech input converter. The deployment target remains macOS 26, with newer system APIs guarded by runtime availability. Select the intended Xcode installation before running the commands below.
 
+## Model and dependency updates
+
+When a model or native dependency changes, update [model and open source credits](../THIRD_PARTY_NOTICES.md) and [NOTICE](../NOTICE) with the source, pinned revision, license and any adaptations. Keep provider services and test-only tools separate from shipped code. Check the original license at that revision and update [bundle notices](../script/install_notices.sh) if the text changes.
+
+Run `python3 -m unittest discover -s script/tests -p test_model_notices.py -v` to check the model references and packaged notice files without downloading weights.
+
 ## Common Commands
 
 Run the app bundle:

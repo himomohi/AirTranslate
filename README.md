@@ -22,7 +22,8 @@ Live Mac audio captions and translation for meetings, videos, lectures, intervie
   <a href="README.ja.md">日本語</a> ·
   <a href="README.zh-CN.md">中文</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
-  <a href="docs/GETTING-STARTED.md">Getting Started</a>
+  <a href="docs/GETTING-STARTED.md">Getting Started</a> ·
+  <a href="THIRD_PARTY_NOTICES.md">Models and licenses</a>
 </p>
 
 AirTranslate captures audio playing on your Mac, transcribes it live, translates it when you choose a translation workflow, and can keep captions floating above other apps. Apple Mode remains the default local-first workflow. Cloud engines are optional and become available after you configure the matching provider key.
@@ -214,5 +215,7 @@ Keep user-facing release chronology in [CHANGELOG.md](CHANGELOG.md). README file
 ## License
 
 AirTranslate is released under the [Apache License 2.0](LICENSE). Copyright attribution is provided in [NOTICE](NOTICE).
+
+[Model and open source credits](THIRD_PARTY_NOTICES.md) lists the bundled llama.cpp runtime, code adapted from FluidAudio and eg2-transcribe, and optional Hy-MT, Cohere, KoASR and EmbeddingGemma downloads. It also identifies the tools used for verification, including Whisper base.en.
 
 AirTranslate is an independent open-source project and is not affiliated with Apple, OpenAI, Google, Meta, Microsoft, Nari, SpaceXAI (xAI), Alibaba Cloud, Soniox, or Mistral AI.
