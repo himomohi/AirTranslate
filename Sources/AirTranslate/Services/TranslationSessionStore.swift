@@ -658,9 +658,9 @@ final class TranslationSessionStore {
         case longSilence
     }
 
-    var isRunning = false
+    var isRunning = false { didSet { if !isRunning { cancelSpeechDeadlines() } } }
     var isStarting = false
-    var isPaused = false
+    var isPaused = false { didSet { if isPaused { cancelSpeechDeadlines() } } }
     var speechSynthesisModel = SpeechSynthesisModel.appleSystem {
         didSet {
             guard speechSynthesisModel != oldValue else { return }
@@ -2073,6 +2073,16 @@ final class TranslationSessionStore {
     }
     private var pipelineLifecycle = PipelineLifecycleState()
     private var activeCaptionerGeneration: UInt64?
+    private var speechDeadlines: [UUID: Task<Void, Never>] = [:]
+
+    private func cancelSpeechDeadlines() {
+        for (id, task) in speechDeadlines {
+            task.cancel()
+            appleDubbingProgressByLineID[id]?.cancelPending()
+        }
+        speechDeadlines.removeAll()
+    }
+
     private var dubbingSpeechProgress = DubbingSpeechProgress()
     private var appleDubbingProgressByLineID: [UUID: DubbingSpeechProgress] = [:]
     private var appleDubbingLineOrder: [UUID] = []
@@ -6246,6 +6256,7 @@ final class TranslationSessionStore {
         appleSpeechSegmentIDByLineID.removeAll()
         unfinishedAppleLineBySegment.removeAll()
         appleSpeechRevisionByLineID.removeAll()
+        cancelSpeechDeadlines()
         appleDubbingProgressByLineID.removeAll()
         recoveredAppleTranslationKeys.removeAll()
         appleDubbingLineOrder.removeAll()
@@ -10529,7 +10540,7 @@ final class TranslationSessionStore {
                     targetLanguageID: target.id
                 )
             }
-            speakTranslatedDeltaIfNeeded(line.translatedText, isFinal: true, appleLineID: appleIdentity?.lineID)
+            speakTranslatedDeltaIfNeeded(line.translatedText, isFinal: true, appleLineID: appleIdentity != nil || isUsingNariSTT || appleSpeechSegmentIDByLineID[line.id] != nil ? line.id : nil, settledRevision: true)
             return
         }
         if appleIdentity?.isFinal == true, jevInput == nil,
@@ -10793,7 +10804,11 @@ final class TranslationSessionStore {
             guard active.request.isAppleSilenceFallback, !isDifferentSegment,
                   active.request.sourceText != request.sourceText || request.appleIdentity?.isFinal == true else { return }
         } else {
-            guard isFinalReplacement || isDifferentSegment else { return }
+            let old = active.request.sourceText
+            let new = request.sourceText
+            let compatible = Self.isCompatibleLiveSource(current: old, requested: new)
+                || Self.isCompatibleLiveSource(current: new, requested: old)
+            guard isFinalReplacement || isDifferentSegment || !compatible else { return }
         }
 
         finishActiveTranslationRequest("translation.superseded", request: active.request)
@@ -11125,11 +11140,22 @@ final class TranslationSessionStore {
         let presentedEarlierFinal = isFloatingCaptionPresentationActive && finalizesRequest
             && lines[index].isFinal && currentSourceText == sourceText
             && presentEarlierAppleFinal(organizedTranslatedText, sourceText: sourceText, request: appleIdentity)
+        let appleLine = appleIdentity != nil || appleSpeechSegmentIDByLineID[line.id] != nil
+        let scopedID = appleLine || isUsingNariSTT ? line.id : nil
+        let matchesSource = sourceText == currentSourceText
+        let settled = finalizesRequest && matchesSource && lines[index].isFinal
+        func deliverSpeech() {
+            guard !appleLine || matchesSource else { return }
+            speakTranslatedDeltaIfNeeded(
+                organizedTranslatedText, isFinal: appleLine ? settled : finalizesRequest,
+                appleLineID: scopedID, settledRevision: settled
+            )
+        }
         if lines[index].translatedText == organizedTranslatedText,
            lines[index].translatedSourceText == sourceText {
             // 같은 progress/result로 화면과 저장 예약을 다시 만들지 않고 음성의 마지막 조각만 확정한다.
             if finalizesRequest {
-                speakTranslatedDeltaIfNeeded(organizedTranslatedText, isFinal: true, appleLineID: appleIdentity?.lineID)
+                deliverSpeech()
             }
             return
         }
@@ -11168,7 +11194,7 @@ final class TranslationSessionStore {
                 lineID: line.id
             )
         }
-        speakTranslatedDeltaIfNeeded(organizedTranslatedText, isFinal: finalizesRequest, appleLineID: appleIdentity?.lineID)
+        deliverSpeech()
     }
 
     private func presentEarlierAppleFinal(
@@ -11530,6 +11556,7 @@ final class TranslationSessionStore {
         let language = targetLanguage
         replayGeneration &+= 1
         let generation = replayGeneration
+        cancelSpeechDeadlines()
         replayLineID = line.id
         isReplayQueued = hasPendingSpeech
         replayTask = Task { @MainActor [weak self] in
@@ -11589,32 +11616,52 @@ final class TranslationSessionStore {
         }
     }
 
-    private func speakTranslatedDeltaIfNeeded(_ translatedText: String, isFinal: Bool = false, appleLineID: UUID? = nil) {
+    private func speakTranslatedDeltaIfNeeded(_ translatedText: String, isFinal: Bool = false, appleLineID: UUID? = nil, settledRevision: Bool = false) {
         guard isRunning, !isPaused, isDubbingEnabled else { return }
         guard !isUsingProviderRealtimeTranslation, !(isUsingCohere && isCohereSourceAutoDetectionEnabled) else { return }
         guard translatedText != AppText.translating else { return }
 
-        if let text = unspokenTranslatedText(translatedText, isFinal: isFinal, appleLineID: appleLineID) {
+        if let id = appleLineID { speechDeadlines.removeValue(forKey: id)?.cancel() }
+        if let text = unspokenTranslatedText(translatedText, isFinal: isFinal, appleLineID: appleLineID, settledRevision: settledRevision) {
             speak(text)
+        }
+        guard !isFinal, let id = appleLineID, let index = lineIndex(for: id),
+              let delay = appleDubbingProgressByLineID[id]?.remainingDwell else { return }
+        let revision = lines[index].revision
+        let source = lines[index].sourceText
+        let language = targetLanguage.id
+        speechDeadlines[id] = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(max(delay, 0.01))) } catch { return }
+            guard !Task.isCancelled, let self else { return }
+            self.speechDeadlines[id] = nil
+            guard let i = self.lineIndex(for: id), self.lines[i].revision == revision,
+                  self.lines[i].sourceText == source, self.lines[i].translatedText == translatedText,
+                  self.targetLanguage.id == language, self.replayLineID == nil else {
+                self.appleDubbingProgressByLineID[id]?.cancelPending()
+                return
+            }
+            self.speakTranslatedDeltaIfNeeded(translatedText, appleLineID: id)
         }
     }
 
-    private func unspokenTranslatedText(_ translatedText: String, isFinal: Bool, appleLineID: UUID?) -> String? {
+    private func unspokenTranslatedText(_ translatedText: String, isFinal: Bool, appleLineID: UUID?, settledRevision: Bool = false) -> String? {
         let unspokenText: String?
         if let appleLineID {
             if appleDubbingProgressByLineID[appleLineID] == nil {
                 appleDubbingProgressByLineID[appleLineID] = DubbingSpeechProgress()
                 appleDubbingLineOrder.append(appleLineID)
                 while appleDubbingLineOrder.count > 8 {
-                    appleDubbingProgressByLineID[appleDubbingLineOrder.removeFirst()] = nil
+                    let expired = appleDubbingLineOrder.removeFirst()
+                    speechDeadlines.removeValue(forKey: expired)?.cancel()
+                    appleDubbingProgressByLineID[expired] = nil
                 }
             }
             unspokenText = appleDubbingProgressByLineID[appleLineID]?.unspokenText(
-                from: translatedText, languageID: targetLanguage.id, isFinal: isFinal
+                from: translatedText, languageID: targetLanguage.id, isFinal: isFinal, settledRevision: settledRevision
             )
         } else {
             unspokenText = dubbingSpeechProgress.unspokenText(
-                from: translatedText, languageID: targetLanguage.id, isFinal: isFinal
+                from: translatedText, languageID: targetLanguage.id, isFinal: isFinal, settledRevision: settledRevision
             )
         }
         return unspokenText
@@ -11635,6 +11682,7 @@ final class TranslationSessionStore {
             return
         }
         dubbingSpeechProgress.reset()
+        cancelSpeechDeadlines()
         appleDubbingProgressByLineID.removeAll()
         appleDubbingLineOrder.removeAll()
         stopSpeaking()
@@ -11648,6 +11696,7 @@ final class TranslationSessionStore {
     }
 
     private func stopSpeaking() {
+        cancelSpeechDeadlines()
         cancelReplay()
         speechOutput.stop()
         geminiSpeechOutput.stop()

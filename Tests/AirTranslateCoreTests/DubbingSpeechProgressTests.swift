@@ -173,4 +173,56 @@ struct DubbingSpeechProgressTests {
             isFinal: true
         ) == "Newly translated sentence.")
     }
+
+    @Test
+    func interruptedSentenceMustSettleAgain() {
+        var time = Date(timeIntervalSince1970: 100)
+        var progress = DubbingSpeechProgress(now: { time })
+        let text = "The rain has stopped."
+        #expect(progress.unspokenText(from: text, languageID: "en") == nil)
+        time.addTimeInterval(0.8)
+        #expect(progress.unspokenText(from: "Another thought", languageID: "en") == nil)
+        #expect(progress.remainingDwell == nil)
+        time.addTimeInterval(0.2)
+        #expect(progress.unspokenText(from: text, languageID: "en") == nil)
+        time.addTimeInterval(1)
+        #expect(progress.unspokenText(from: text, languageID: "en") == text)
+    }
+
+    @Test
+    func twoStableSentencesDrainInOrder() {
+        var time = Date(timeIntervalSince1970: 500)
+        var progress = DubbingSpeechProgress(now: { time })
+        let text = "We arrived early. The doors opened."
+        #expect(progress.unspokenText(from: text, languageID: "en") == nil)
+        time.addTimeInterval(1)
+        #expect(progress.unspokenText(from: text, languageID: "en") == "We arrived early.")
+        #expect(progress.remainingDwell != nil)
+        time.addTimeInterval(1)
+        #expect(progress.unspokenText(from: text, languageID: "en") == "The doors opened.")
+        #expect(progress.unspokenText(from: text, languageID: "en", isFinal: true) == nil)
+        #expect(progress.remainingDwell == nil)
+    }
+
+    @Test
+    func correctedSourceOnlyReadsUnheardSentences() {
+        var progress = DubbingSpeechProgress()
+        progress.prime(with: "A short walk. The doors opened.", languageID: "en")
+        let replacement = "We boarded the train. The doors opened."
+        #expect(progress.unspokenText(from: replacement, languageID: "en", isFinal: true) == nil)
+        #expect(progress.unspokenText(from: replacement, languageID: "en", isFinal: true,
+                                     settledRevision: true) == "We boarded the train.")
+    }
+
+    @Test
+    func cancellationAndFinalizationClearTheDeadline() {
+        var progress = DubbingSpeechProgress()
+        let text = "오늘 비가 와요."
+        #expect(progress.unspokenText(from: text, languageID: "ko") == nil)
+        #expect(progress.remainingDwell != nil)
+        progress.cancelPending()
+        #expect(progress.remainingDwell == nil)
+        #expect(progress.unspokenText(from: text, languageID: "ko", isFinal: true) == text)
+        #expect(progress.unspokenText(from: text, languageID: "ko", isFinal: true) == nil)
+    }
 }

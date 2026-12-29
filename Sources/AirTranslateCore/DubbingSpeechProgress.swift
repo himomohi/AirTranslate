@@ -36,6 +36,15 @@ package struct DubbingSpeechProgress {
     private var spokenUnitHeadIndex = 0
     private var pendingStreamingUnit: PendingStreamingUnit?
 
+    package var remainingDwell: TimeInterval? {
+        guard let pendingStreamingUnit else { return nil }
+        return max(0, Self.minimumStreamingSpeechDwell - now().timeIntervalSince(pendingStreamingUnit.firstSeenAt))
+    }
+
+    package mutating func cancelPending() {
+        pendingStreamingUnit = nil
+    }
+
     package init(now: @escaping () -> Date = Date.init) {
         self.now = now
     }
@@ -63,7 +72,8 @@ package struct DubbingSpeechProgress {
     package mutating func unspokenText(
         from translatedText: String,
         languageID: String,
-        isFinal: Bool = false
+        isFinal: Bool = false,
+        settledRevision: Bool = false
     ) -> String? {
         let currentTime = now()
         expireSpokenUnits(at: currentTime)
@@ -95,7 +105,9 @@ package struct DubbingSpeechProgress {
             return pendingStreamingUnit.text
         }
 
-        guard let delta = Self.speechDelta(previous: previousText, current: currentText) else {
+        var candidate = Self.speechDelta(previous: previousText, current: currentText)
+        if candidate == nil {
+            pendingStreamingUnit = nil
             if Self.shouldAdoptSilentBaselineRevision(
                 previous: previousText,
                 current: currentText,
@@ -104,9 +116,11 @@ package struct DubbingSpeechProgress {
                 lastSpokenText = currentText
                 pendingStreamingUnit = nil
                 rememberSpokenUnits(in: currentText, languageID: languageID, at: currentTime)
+            } else if settledRevision && isFinal && !previousText.hasPrefix(currentText) {
+                candidate = currentText
             }
-            return nil
         }
+        guard let delta = candidate else { return nil }
 
         let decision = unspokenSpeechText(
             from: delta,
@@ -218,27 +232,25 @@ package struct DubbingSpeechProgress {
             let key = Self.normalizedSpeechUnitKey(unit.text, languageID: languageID)
             guard !key.isEmpty else { continue }
 
-            if !isFinal, !unit.isTerminated {
-                hasDeferredUnterminatedUnit = true
-                continue
-            }
-
-            if !isFinal, !canSpeakStreamingUnit(unit, key: key, at: currentTime) {
-                hasDeferredUnterminatedUnit = true
-                continue
-            }
-
             guard !wasRecentlySpoken(key),
                   !isRecentlySpokenSuffixReplay(key)
             else {
                 continue
             }
 
+            if !isFinal {
+                if !unit.isTerminated { pendingStreamingUnit = nil }
+                guard unit.isTerminated && canSpeakStreamingUnit(unit, key: key, at: currentTime) else {
+                    hasDeferredUnterminatedUnit = true
+                    break
+                }
+            }
             pendingStreamingUnit = nil
             rememberSpokenUnitKey(key, at: currentTime)
             unspokenUnits.append(unit.text)
         }
 
+        if !hasDeferredUnterminatedUnit { pendingStreamingUnit = nil }
         guard !unspokenUnits.isEmpty else { return (nil, hasDeferredUnterminatedUnit) }
         return (unspokenUnits.joined(separator: " "), hasDeferredUnterminatedUnit)
     }
