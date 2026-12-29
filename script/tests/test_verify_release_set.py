@@ -110,6 +110,33 @@ class ReleaseSetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unexpected"):
             self.verify()
 
+    def add_directory(self, path, mode, name="AirTranslate.app/Contents/MacOS/"):
+        entry = ZipInfo(name)
+        entry.external_attr = mode << 16
+        with ZipFile(path, "a") as z:
+            z.writestr(entry, b"")
+
+    def test_identical_usable_directory_modes(self):
+        for archive in self.assets[4:]:
+            self.add_directory(archive, 0o040755)
+        self.verify()
+
+    def test_reject_different_directory_permissions(self):
+        self.add_directory(self.assets[4], 0o040755)
+        self.add_directory(self.assets[5], 0o040700)
+        with self.assertRaisesRegex(ValueError, "ZIP payloads differ"):
+            self.verify()
+
+    def test_reject_unusable_or_unexpected_directories(self):
+        for path, mode in [("AirTranslate.app/Contents/MacOS/", 0o040000),
+                           ("AirTranslate.app/Contents/Helpers/", 0o100755),
+                           ("AirTranslate.app/Contents/../outside/", 0o040755)]:
+            with self.subTest(path=path):
+                self.write_zip(self.assets[5])
+                self.add_directory(self.assets[5], mode, path)
+                with self.assertRaisesRegex(ValueError, "invalid ZIP directory"):
+                    self.verify()
+
     def test_reject_incompatible_update_assets(self):
         for field, value in [("digest", "sha256:" + "0" * 64), ("state", "new"),
                              ("size", 1), ("browser_download_url", "https://example.org/file.dmg")]:

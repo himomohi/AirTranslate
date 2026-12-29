@@ -62,15 +62,23 @@ def check_zip(path, meta, root):
     binaries = (f"MacOS/{meta.app}", "Helpers/AirTranslateUpdater")
     expected = {"Info.plist", "_CodeSignature/CodeResources", *binaries}
     expected.update("Resources/" + name for name in resources)
+    allowed_dirs = {parent.as_posix() + "/" for name in expected
+                    for parent in Path(prefix + name).parents if parent != Path(".")}
+    directories = {}
     contents = {}
     with zipfile.ZipFile(path) as archive:
         for entry in archive.infolist():
+            mode = entry.external_attr >> 16
             if entry.is_dir():
+                require(entry.filename in allowed_dirs and entry.filename not in directories
+                        and stat.S_ISDIR(mode) and mode & stat.S_IRUSR and mode & stat.S_IXUSR
+                        and entry.file_size == 0, f"{path.name}: invalid ZIP directory or permissions")
+                directories[entry.filename] = mode
                 continue
             relative = entry.filename[len(prefix):]
-            mode = entry.external_attr >> 16
             require(entry.filename.startswith(prefix) and relative in expected and relative not in contents
-                    and stat.S_ISREG(mode) and entry.file_size, f"{path.name}: unexpected or empty ZIP entry")
+                    and stat.S_ISREG(mode) and mode & stat.S_IRUSR and entry.file_size,
+                    f"{path.name}: unexpected, unreadable or empty ZIP entry")
             with archive.open(entry) as stream:
                 contents[relative] = (mode, sha256(stream))
 
@@ -96,7 +104,7 @@ def check_zip(path, meta, root):
             require(original and read(name) == original, f"{path.name}: different {filename}")
             require(seals.get(name, {}).get("hash2") == hashlib.sha256(original).digest(),
                     f"{path.name}: incorrect resource seal for {filename}")
-        return contents
+        return contents, directories
 
 
 def check_files(directory, meta, root=ROOT):
