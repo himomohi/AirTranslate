@@ -209,6 +209,8 @@ AirTranslateは[Apache License 2.0](LICENSE)で公開されています。著作
 | **任意ダウンロードモデル** | `Hy-MT2/3`、`Cohere Transcribe 2.0`、`KoASR Nano 450M`（商用安全）、`EmbeddingGemma 2` | Apache-2.0（EmbeddingGemma 2 は Google [Gemma 禁止使用ポリシー](https://ai.google.dev/gemma/prohibited_use_policy)遵守が必要。アプリ非同梱） |
 | **任意クラウド API（BYOK）** | **Microsoft MAI**（Azure Speech / Foundry / OpenRouter — 個人向け MAI Labs 体験版ではない、Preview は SLA なし）、OpenAI、Google Gemini、Meta、Nari、xAI、Alibaba Cloud Qwen（Qwen-Audio-4 含む）、Soniox、Mistral、TypeSafe Jev | 非公開の商用クラウド API。各自のキーで直接呼び出し（重み・共有キー非同梱） |
 
+**責任範囲と免責:** AirTranslate の [Apache-2.0](LICENSE) ライセンス（第7条の無保証・第8条の責任制限を含む）は **AirTranslate のクライアントコードのみに適用**されます。BYOK クラウド API の接続や任意の外部モデル利用における商用・非商用の適格性確認、各プロバイダーの規約・禁止使用ポリシー遵守、話者同意の取得、および課金・法的責任は**利用者または導入組織**に帰属します。本記載は情報提供であり法的助言ではありません。
+
 [モデルとオープンソースの出典](THIRD_PARTY_NOTICES.md)に、同梱の llama.cpp、FluidAudio と eg2-transcribe を基に変更したコード、任意ダウンロードの Hy-MT・Cohere・KoASR・EmbeddingGemma（Gemma 禁止使用ポリシーを含む）、および全クラウドプロバイダー（Microsoft MAI 商用 API・OpenAI・Google Gemini・Meta・Nari・xAI・Alibaba Cloud Qwen・Soniox・Mistral AI・TypeSafe Jev）の BYOK ライセンス・規約一覧を記載しています。クラウドモデルの重みはアプリに同梱されません。検証のみに使用した Whisper base.en などのツールも区別して掲載しています。
 
 AirTranslateは独立したオープンソースプロジェクトであり、Apple、OpenAI、Google、Meta、Microsoft、Nari、SpaceXAI (xAI)、Alibaba Cloud、Soniox、Mistral AIとは提携していません。

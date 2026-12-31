@@ -209,6 +209,8 @@ AirTranslate는 [Apache License 2.0](LICENSE)로 공개됩니다. 저작권 표�
 | **선택 설치 온디바이스 모델** | `Hy-MT2/3`, `Cohere Transcribe 2.0`, `KoASR Nano 450M`(상업용 안전), `EmbeddingGemma 2` | Apache-2.0 (EmbeddingGemma 2는 Google [Gemma 금지 사용 정책](https://ai.google.dev/gemma/prohibited_use_policy) 준수 필요; 요청 시 다운로드, 앱 미포함) |
 | **선택형 클라우드 API (BYOK)** | **Microsoft MAI**(Azure Speech / Foundry / OpenRouter — 개인용 MAI Labs 체험판 아님, Preview 무 SLA), OpenAI, Google Gemini, Meta, Nari, xAI, Alibaba Cloud Qwen(Qwen-Audio-4 포함), Soniox, Mistral, TypeSafe Jev | 비공개 상업용 API, 사용자 개인 키 직접 호출(가중치·공용 키 미포함) |
 
+**책임 소재 및 면책:** AirTranslate의 [Apache-2.0](LICENSE) 라이선스(제7조 보증 부인·제8조 책임 제한 포함)는 **AirTranslate 클라이언트 코드에만 적용**됩니다. 개인 키(BYOK) 클라우드 API를 연결하거나 선택형 온디바이스 모델을 내려받아 사용할 때의 상업·비상업 적격성 확인, 제공자 약관 및 금지 사용 정책 준수, 화자 동의 확보, API 과금 및 법적 책임은 **사용자 또는 도입 조직**에 있습니다. 본 안내는 정보 제공 목적이며 법률 자문이 아닙니다.
+
 [모델과 오픈소스 출처](THIRD_PARTY_NOTICES.md)에서 앱에 포함된 llama.cpp, FluidAudio·eg2-transcribe 수정 코드, 선택 설치 온디바이스 모델(Hy-MT·Cohere·KoASR·EmbeddingGemma 및 Gemma 금지 사용 정책)과 함께 **모든 클라우드 제공자(Microsoft MAI 상업용 API·OpenAI·Google Gemini·Meta·Nari·xAI·Alibaba Cloud Qwen·Soniox·Mistral AI·TypeSafe Jev)의 라이선스·약관 표**를 확인할 수 있습니다. 클라우드 모델 가중치는 앱에 포함되지 않습니다. 검증에만 사용한 Whisper base.en과 도구도 따로 표시했습니다.
 
 AirTranslate는 독립 오픈소스 프로젝트이며 Apple, OpenAI, Google, Meta, Microsoft, Nari, SpaceXAI(xAI), Alibaba Cloud, Soniox 또는 Mistral AI와 제휴한 프로젝트가 아닙니다.

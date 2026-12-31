@@ -49,6 +49,14 @@ AirTranslate(Apache-2.0)는 어떤 클라우드 제공자의 모델 가중치나
 - **Public Preview status:** `MAI-Transcribe-2.5` and `MAI-Transcribe-2-Streaming` are Public Preview services provided without a service-level agreement (SLA) under the [Supplemental Terms of Use for Microsoft Azure Previews](https://azure.microsoft.com/support/legal/preview-supplemental-terms/).
 - **Speaker consent:** Users must obtain any legally required consent before recording or transcribing third-party voices.
 
+### Responsibility & liability boundary · 책임 소재 및 면책 고지
+
+- **Scope of Apache-2.0:** AirTranslate's [Apache-2.0](LICENSE) license (including Section 7 *Disclaimer of Warranty* and Section 8 *Limitation of Liability*) applies **solely to AirTranslate's open-source client code**. It does not bundle, redistribute, relicense, or grant any commercial or non-commercial usage rights for proprietary cloud models (including Microsoft MAI) or third-party downloadable weights.
+- **User and deployer responsibility:** Responsibility rests with the user or deploying organization that enables an optional cloud API (BYOK) or downloads an optional on-device model. This includes verifying commercial vs. non-commercial eligibility, complying with each provider's current terms and prohibited-use policies (such as Microsoft Product Terms, Azure Preview no-SLA terms, and the Google Gemma Prohibited Use Policy), obtaining speaker consent, covering API billing, and meeting applicable legal obligations.
+- **Disclaimer:** Under Apache-2.0 ("AS IS"), AirTranslate authors and contributors assume no liability for third-party term changes, service outages, billing charges, or non-compliant use of external models or APIs. This notice is informational and does not constitute legal advice.
+
+AirTranslate의 [Apache-2.0](LICENSE) 라이선스(제7조 보증 부인·제8조 책임 제한 포함)는 **AirTranslate 오픈소스 클라이언트 코드에만 적용**됩니다. 비공개 클라우드 모델(Microsoft MAI 포함)이나 선택형 다운로드 모델의 가중치를 포함·재배포·재라이선스하거나 사용 권한을 부여하지 않습니다. 선택형 클라우드 API(BYOK)를 연결하거나 온디바이스 모델을 내려받아 사용하는 경우 상업·비상업 이용 적격성 확인, 제공자 최신 약관·금지 사용 정책 준수(Microsoft Product Terms, Azure Preview 무 SLA 조건, Google Gemma 금지 사용 정책 등), 화자 동의 확보, API 과금 부담 및 관련 법령 준수 **책임은 해당 사용자 또는 도입 조직에 있습니다.** Apache-2.0("AS IS")에 따라 제작자와 기여자는 제3자 약관 변경, 서비스 장애, 과금, 외부 모델·API의 약관 위반 사용에 대해 책임을 지지 않습니다. 본 안내는 정보 제공 목적이며 법률 자문이 아닙니다.
+
 ### Complete cloud provider license & terms matrix · 전체 클라우드 모델 라이선스 및 약관
 
 | Provider · 제공자 | Models used in AirTranslate · 사용 모델 | License / access · 라이선스 | Governing terms · 적용 약관 |

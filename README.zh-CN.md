@@ -209,6 +209,8 @@ AirTranslate 以 [Apache License 2.0](LICENSE) 发布。版权归属见 [NOTICE]
 | **可选端侧下载模型** | `Hy-MT2/3`、`Cohere Transcribe 2.0`、`KoASR Nano 450M`（可商用）、`EmbeddingGemma 2` | Apache-2.0（EmbeddingGemma 2 须遵守 Google [Gemma 禁止使用政策](https://ai.google.dev/gemma/prohibited_use_policy)；按需下载，不随包分发） |
 | **可选云端 API（BYOK）** | **Microsoft MAI**（Azure Speech / Foundry / OpenRouter — 非个人用 MAI Labs 体验版，Preview 无 SLA）、OpenAI、Google Gemini、Meta、Nari、xAI、阿里云 Qwen（含 Qwen-Audio-4）、Soniox、Mistral、TypeSafe Jev | 闭源商用云端 API，使用个人密钥直连（不打包权重或共享密钥） |
 
+**责任归属与免责声明：** AirTranslate 的 [Apache-2.0](LICENSE) 协议（含第 7 条免责声明与第 8 条责任限制）**仅适用于 AirTranslate 客户端源代码**。用户或部署组织在连接自有密钥（BYOK）云端 API 或下载可选第三方模型时，需自行负责核实商用/非商用资格、遵守各提供商最新条款与禁止使用政策、取得说话人同意并承担 API 费用与合规责任。本说明仅供参考，不构成法律意见。
+
 [模型与开源项目来源](THIRD_PARTY_NOTICES.md)列出了应用内置的 llama.cpp、改编自 FluidAudio 和 eg2-transcribe 的代码、可选下载的 Hy-MT、Cohere、KoASR 与 EmbeddingGemma（含 Gemma 禁止使用政策），以及全部云端提供商（Microsoft MAI 商用 API、OpenAI、Google Gemini、Meta、Nari、xAI、阿里云 Qwen、Soniox、Mistral AI、TypeSafe Jev）的 BYOK 许可证与条款表。应用不打包任何云端模型权重。仅用于验证的 Whisper base.en 等工具单独列出。
 
 AirTranslate 是独立开源项目，与 Apple、OpenAI、Google、Meta、Microsoft、Nari、SpaceXAI (xAI)、阿里云、Soniox 或 Mistral AI 没有关联。
