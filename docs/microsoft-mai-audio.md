@@ -28,9 +28,20 @@ API 키 설정의 **OpenRouter**에서 키를 저장하고, 번역 음성 모델
 
 번역 음성에는 확정된 번역 텍스트만 전송합니다. 전사와 음성 생성의 사용료는 별도이며, 키 저장이나 모델 선택만으로 계정 권한·잔액·배포 가용성이 확인되는 것은 아닙니다. OpenAI·Gemini·Qwen의 실시간 번역 모드에서는 제공자 자체 음성을 사용합니다.
 
+## 라이선스 및 이용 약관 안내 (License & Terms)
+
+- **비공개 상업용 모델(Proprietary · Closed-Weight):** `MAI-Transcribe-2`, `MAI-Transcribe-2.5`, `MAI-Transcribe-2-Streaming`, `MAI-Voice-2.1`, `MAI-Voice-2.1-Flash`는 오픈소스가 아니며 AirTranslate는 어떠한 MAI 모델 가중치도 포함·재배포하지 않습니다.
+- **MAI Labs 웹 체험판과의 구분:** `microsoft.ai`의 소비자용 **MAI Labs** 웹 체험판은 개인적·비상업적 용도로만 제한됩니다. **AirTranslate는 MAI Labs를 사용하지 않습니다.** 사용자 본인의 키(BYOK)로 상업용 **Azure Speech / Microsoft Foundry** API(전사)와 **OpenRouter** API(음성)를 직접 호출합니다.
+- **Public Preview 조건:** `MAI-Transcribe-2.5` 및 `MAI-Transcribe-2-Streaming`은 [Microsoft Azure Preview 추가 이용 약관](https://azure.microsoft.com/support/legal/preview-supplemental-terms/)이 적용되며 SLA가 제공되지 않습니다.
+- **화자 동의 책임:** 타인의 음성을 녹음·전사할 때는 관련 법령에 따른 사전 동의를 확보해야 합니다.
+
+전체 모델 및 오픈소스 라이선스 표는 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)에서 확인할 수 있습니다.
+
 ## 공식 안내
 
 - [Microsoft Foundry MAI 스트리밍 전사](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-transcribe-2-streaming-realtime)
+- [Supplemental Terms of Use for Microsoft Azure Previews](https://azure.microsoft.com/support/legal/preview-supplemental-terms/)
+- [Microsoft Product Terms](https://www.microsoft.com/licensing/terms)
 - [OpenRouter 음성 생성 API](https://openrouter.ai/docs/guides/overview/multimodal/tts)
 - [MAI Voice 2.1](https://openrouter.ai/microsoft/mai-voice-2.1)
 - [MAI Voice 2.1 Flash](https://openrouter.ai/microsoft/mai-voice-2.1-flash)

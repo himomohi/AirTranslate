@@ -4,6 +4,7 @@ import SwiftUI
 struct QwenAudioFileTranscriptionView: View {
     let hasAPIKey: Bool
     private let service: QwenAudioFileTranscriptionService
+    @State private var selectedModel: QwenAudioFileTranscriptionModel = .audio4ASR
     @State private var fileURL = ""
     @State private var transcript = ""
     @State private var errorMessage: String?
@@ -24,7 +25,16 @@ struct QwenAudioFileTranscriptionView: View {
                 .foregroundStyle(AirTranslateDesign.Palette.textSecondary)
 
             VStack(alignment: .leading, spacing: AirTranslateDesign.Spacing.sm) {
-            Text(QwenCopy.fileTranscriptionDetail)
+            Picker(QwenCopy.fileTranscriptionModelLabel, selection: $selectedModel) {
+                ForEach(QwenAudioFileTranscriptionModel.allCases) { model in
+                    Text(model.title).tag(model)
+                }
+            }
+            .disabled(isWorking)
+            .accessibilityLabel(QwenCopy.fileTranscriptionModelLabel)
+            .accessibilityIdentifier("qwenFileTranscriptionModelPicker")
+
+            Text(QwenCopy.fileTranscriptionDetail(for: selectedModel))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -108,7 +118,7 @@ struct QwenAudioFileTranscriptionView: View {
         isWorking = true
         task = Task {
             do {
-                transcript = try await service.transcribe(fileURL: fileURL)
+                transcript = try await service.transcribe(fileURL: fileURL, model: selectedModel)
             } catch is CancellationError {
                 // Cancellation is initiated by the user.
             } catch {

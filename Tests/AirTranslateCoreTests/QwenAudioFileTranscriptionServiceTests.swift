@@ -78,6 +78,32 @@ struct QwenAudioFileTranscriptionServiceTests {
         #expect(try QwenAudioFileTranscriptionService.transcriptText(from: sentenceData) == "Hello\nworld.")
         #expect(try QwenAudioFileTranscriptionService.transcriptText(from: fallbackData) == "Full transcript.")
     }
+
+    @Test func syncAudio4ASRRequestAndResponseParsing() throws {
+        let fileURL = try QwenAudioFileTranscriptionService.publicAudioURL("https://media.example.org/clip.mp3")
+        let request = try QwenAudioFileTranscriptionService.syncASRRequest(fileURL: fileURL, key: "test-key")
+        let body = try #require(request.httpBody)
+        let json = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
+        #expect(request.url == QwenAudioFileTranscriptionService.syncASREndpoint)
+        #expect(request.httpMethod == "POST")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-key")
+        #expect(request.value(forHTTPHeaderField: "X-DashScope-SSE") == "disable")
+        #expect(json["model"] as? String == "qwen-audio-4-asr")
+        #expect((json["parameters"] as? [String: String])?["format"] == "mp3")
+
+        let topLevel = try JSONSerialization.data(withJSONObject: ["text": " Sync transcript. "])
+        #expect(try QwenAudioFileTranscriptionService.syncASRTranscriptText(from: topLevel) == "Sync transcript.")
+
+        let sentences = try JSONSerialization.data(withJSONObject: [
+            "sentences": [["text": "Line 1."], ["text": "Line 2."]]
+        ])
+        #expect(try QwenAudioFileTranscriptionService.syncASRTranscriptText(from: sentences) == "Line 1.\nLine 2.")
+
+        let empty = try JSONSerialization.data(withJSONObject: ["text": "   "])
+        #expect(throws: QwenFileTranscriptionError.emptyTranscript) {
+            try QwenAudioFileTranscriptionService.syncASRTranscriptText(from: empty)
+        }
+    }
 }
 
 private actor QwenAudioFileTranscriptionTestClient: QwenFileTranscriptionHTTPClient {

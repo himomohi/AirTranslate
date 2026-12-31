@@ -42,4 +42,10 @@ enum MAIVoiceCopy {
     static let loadingVoices = AppText.localized(english: "Loading available voices…", korean: "사용 가능한 음성 확인 중…", japanese: "利用可能な音声を確認中…", chineseSimplified: "正在查询可用语音…")
     static let catalogFailed = AppText.localized(english: "Could not load the OpenRouter voice list. Check your connection and try again.", korean: "OpenRouter 음성 목록을 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요.", japanese: "OpenRouter の音声一覧を取得できません。接続を確認して再試行してください。", chineseSimplified: "无法加载 OpenRouter 语音列表。请检查连接后重试。")
     static let configure = AppText.localized(english: "Configure OpenRouter", korean: "OpenRouter 설정", japanese: "OpenRouter を設定", chineseSimplified: "配置 OpenRouter")
+    static let licenseNotice = AppText.localized(
+        english: "Proprietary Microsoft AI model accessed via commercial OpenRouter API (not the personal-only MAI Labs web playground). Model weights are not bundled in AirTranslate. OpenRouter and Microsoft terms apply.",
+        korean: "상업용 OpenRouter API로 이용하는 Microsoft AI 독점 모델입니다(개인용 MAI Labs 웹 체험판 아님). 모델 가중치는 앱에 포함되지 않으며 OpenRouter 및 Microsoft 약관이 적용됩니다.",
+        japanese: "商用の OpenRouter API 経由で利用する Microsoft AI の独自モデルです（個人向け MAI Labs Web 体験版ではありません）。モデル重みはアプリに同梱されず、OpenRouter および Microsoft の規約が適用されます。",
+        chineseSimplified: "通过商用 OpenRouter API 调用的 Microsoft AI 专有模型（非仅限个人的 MAI Labs 网页体验版）。模型权重不随应用打包，适用 OpenRouter 及 Microsoft 条款。"
+    )
 }

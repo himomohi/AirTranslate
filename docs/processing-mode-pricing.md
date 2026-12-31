@@ -21,6 +21,10 @@
 | Nari · `qwen3-asr:free`, `qwen3-asr-fast:free` | 사용 불가 · GA 모델 선택 필요 | [Nari GA 공지](https://narilabs.com/blog/nari-model-apis-general-availability/): 무료 베타는 2026-09-16 23:59 PT 종료. US$0로 안내하지 않음 |
 | Grok · `grok-voice-transcribe-2.0` | US$0.20/시간 | [xAI 요금표](https://docs.x.ai/developers/pricing), [Grok Voice Transcribe 2.0 공지](https://x.ai/news/grok-voice-transcribe-2). 앱의 WebSocket 스트리밍 요금이며 REST 일괄 전사 US$0.10/시간과 구분 |
 | Qwen · `qwen3.8-livetranslate-flash-realtime` | 입력 $0.189/시간 + 번역문 $20/100만 토큰 · 음성 출력 추가 $1.35/시간 | [Alibaba Cloud 공식 모델·가격](https://www.alibabacloud.com/help/en/model-studio/qwen3-8-livetranslate-flash-realtime), 싱가포르 기준. 입력 7토큰/초, 음성 출력 12.5토큰/초. 원문 전사는 무료. [계산·설정 안내](qwen-livetranslate.md) |
+| Qwen · `qwen-audio-4-live` | 활성 $0.00065/초(약 US$0.039/분) · 대기 $0.000325/초 | 싱가포르 `/api-ws/v1/live` 풀듀플렉스 음성 모델. 워크스페이스 ID 불필요. 2026-12-31 확인. [공식 요금표](https://docs.qwencloud.com/developer-guides/getting-started/model-prices) |
+| Qwen · `qwen-audio-4-asr-streaming` | $0.00005/초(US$0.003/분 · US$0.18/시간) | 싱가포르 `/api-ws/v1/inference` 153개 언어 실시간 전사. 출력 별도 과금 없음. 2026-12-31 확인. [공식 요금표](https://docs.qwencloud.com/developer-guides/getting-started/model-prices) |
+| Qwen · `qwen-audio-4-asr` | $0.00003/초 | 싱가포르 동기 파일 전사(최대 5분, 153개 언어). 출력 별도 과금 없음. 2026-12-31 확인. [공식 요금표](https://docs.qwencloud.com/developer-guides/getting-started/model-prices) |
+| Qwen · `qwen-audio-4-tts` | $0.20 / 10,000자 | 싱가포르 번역 음성 출력(138개 언어, SSE 스트리밍 24 kHz PCM). 2026-12-31 확인. [공식 요금표](https://docs.qwencloud.com/developer-guides/getting-started/model-prices) |
 | Qwen · `qwen-audio-3.1-realtime-plus` | 사용량 기준 · 현재 요금 확인 | [QwenCloud 모델 안내](https://www.qwencloud.com/models/qwen-audio-3.1-realtime-plus). 현재 싱가포르 계정의 요금·한도는 Model Studio에서 확인한다. |
 | Qwen · `qwen-audio-3.1-realtime-flash` | 사용량 기준 · 현재 요금 확인 | `qwen-audio-3.1-realtime-plus`와 동일 WebSocket 프로토콜, 워크스페이스 ID 불필요. 현재 싱가포르 요금·한도는 Model Studio에서 확인한다. [상세 안내](qwen-livetranslate.md) |
 | Qwen · `qwen-audio-3.1-asr-flash-filetrans` | 사용량 기준 · 현재 요금 확인 | [QwenCloud 모델 안내](https://www.qwencloud.com/models/qwen-audio-3.1-asr-flash-filetrans). 비동기 공개 URL 전사이며 현재 계정의 요금·한도는 Model Studio에서 확인한다. |

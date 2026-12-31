@@ -296,8 +296,19 @@ enum SpeechSynthesisModel: String, CaseIterable, Identifiable, Sendable {
     case appleSystem = "apple-system"
     case gemini38Flash = "gemini-3.8-flash-tts"
     case gemini38FlashLite = "gemini-3.8-flash-lite-tts"
+    case qwenAudio4TTS = "qwen-audio-4-tts"
     case maiVoice21 = "microsoft/mai-voice-2.1"
     case maiVoice21Flash = "microsoft/mai-voice-2.1-flash"
+
+    static let defaultQwenTTSVoiceID = "longanlingxin_v4"
+    static let qwenAudio4TTSVoices: [(id: String, name: String)] = [
+        ("longanlingxin_v4", "Longan Lingxin (Flagship)"),
+        ("longanhuan_v4", "Longan Huan"),
+        ("longanlingxi_v4", "Longan Lingxi"),
+        ("longanfengyue_v4", "Longan Fengyue"),
+        ("xunanchuan_v4", "Xu Nanchuan (Male)"),
+        ("tangxiaoning_v4", "Tang Xiaoning"),
+    ]
 
     var id: String { rawValue }
 
@@ -314,6 +325,8 @@ enum SpeechSynthesisModel: String, CaseIterable, Identifiable, Sendable {
             "Gemini 3.8 Flash TTS"
         case .gemini38FlashLite:
             "Gemini 3.8 Flash-Lite TTS"
+        case .qwenAudio4TTS:
+            "Qwen Audio 4 TTS"
         case .maiVoice21:
             "MAI-Voice-2.1"
         case .maiVoice21Flash:
@@ -323,6 +336,10 @@ enum SpeechSynthesisModel: String, CaseIterable, Identifiable, Sendable {
 
     var isGeminiTTS: Bool {
         self == .gemini38Flash || self == .gemini38FlashLite
+    }
+
+    var isQwenTTS: Bool {
+        self == .qwenAudio4TTS
     }
 
     var isMAIVoice: Bool {

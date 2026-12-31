@@ -185,6 +185,16 @@ struct ProcessingModePicker: View {
                             .help(MAIVoiceCopy.keyRequired)
                             .accessibilityIdentifier("mainMAIVoiceConfigure")
                         }
+                        if session.speechSynthesisModel.isQwenTTS && !session.hasQwenAPIKey {
+                            Button(QwenCopy.ttsConfigure) {
+                                session.requestedSettingsCategoryID = "apiKeys"
+                                session.requestedAPIKeyProvider = .qwen
+                                isPresented = false
+                                openSettings()
+                            }
+                            .help(QwenCopy.ttsKeyRequired)
+                            .accessibilityIdentifier("mainQwenTTSConfigure")
+                        }
                     }
 
                     HStack(spacing: 8) {
@@ -430,6 +440,16 @@ struct ProcessingModePicker: View {
 
                     Section(ModePickerCopy.qwenPromptedVoiceConversation) {
                         Button {
+                            qwenModelSelection.wrappedValue = .audio4Live
+                        } label: {
+                            modelMenuLabel(
+                                QwenTranslationModel.audio4Live.title,
+                                isSelected: selectedQwenRealtimeModel == .audio4Live
+                            )
+                        }
+                        .disabled(session.isRunning || session.isStarting)
+
+                        Button {
                             qwenModelSelection.wrappedValue = .audio31RealtimePlus
                         } label: {
                             modelMenuLabel(
@@ -445,6 +465,18 @@ struct ProcessingModePicker: View {
                             modelMenuLabel(
                                 QwenTranslationModel.audio31RealtimeFlash.title,
                                 isSelected: selectedQwenRealtimeModel == .audio31RealtimeFlash
+                            )
+                        }
+                        .disabled(session.isRunning || session.isStarting)
+                    }
+
+                    Section(ModePickerCopy.qwenStreamingRecognition) {
+                        Button {
+                            qwenModelSelection.wrappedValue = .audio4ASRStreaming
+                        } label: {
+                            modelMenuLabel(
+                                QwenTranslationModel.audio4ASRStreaming.title,
+                                isSelected: selectedQwenRealtimeModel == .audio4ASRStreaming
                             )
                         }
                         .disabled(session.isRunning || session.isStarting)
@@ -701,6 +733,7 @@ private enum ModePickerCopy {
     static let realtimeTranscriptionModels = AppText.localized(english: "Realtime transcription", korean: "실시간 음성 전사", japanese: "リアルタイム音声文字起こし", chineseSimplified: "实时语音转写")
     static let qwenDedicatedTranslation = AppText.localized(english: "Dedicated realtime translation", korean: "실시간 번역 전용", japanese: "リアルタイム翻訳専用", chineseSimplified: "专用实时翻译")
     static let qwenPromptedVoiceConversation = AppText.localized(english: "Voice conversation · app translation instructions", korean: "음성 대화 · 앱 번역 지시 적용", japanese: "音声会話 · アプリの翻訳指示を適用", chineseSimplified: "语音对话 · 应用翻译指令")
+    static let qwenStreamingRecognition = AppText.localized(english: "Realtime speech recognition (153 languages)", korean: "실시간 음성 인식 (153개 언어)", japanese: "リアルタイム音声認識（153言語）", chineseSimplified: "实时语音识别（153 种语言）")
     static let speechModelAvailabilityDetail = AppText.localized(
         english: "Choose how AirTranslate reads translated text in its Apple or local Hy-MT2 text translation workflow, including text transcribed by STT providers: Apple system speech, Gemini TTS, or MAI Voice through OpenRouter. Realtime speech-translation providers use their own audio output.",
         korean: "Apple 또는 로컬 Hy-MT2로 텍스트를 번역하는 흐름(전사 제공자의 결과를 번역하는 경우 포함)에서 번역문을 읽을 음성을 선택합니다(Apple 시스템 음성, Gemini TTS 또는 OpenRouter의 MAI Voice). 실시간 음성 번역 제공자는 자체 오디오 출력을 사용합니다.",

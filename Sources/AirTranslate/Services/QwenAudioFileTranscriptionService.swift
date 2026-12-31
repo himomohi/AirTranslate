@@ -54,12 +54,39 @@ private final class QwenFileTranscriptionRejectRedirects: NSObject, URLSessionTa
     }
 }
 
+enum QwenAudioFileTranscriptionModel: String, CaseIterable, Identifiable, Sendable {
+    case audio4ASR = "qwen-audio-4-asr"
+    case audio31ASRFlashFiletrans = "qwen-audio-3.1-asr-flash-filetrans"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .audio4ASR:
+            AppText.localized(
+                english: "Qwen Audio 4 ASR (≤ 5 min, sync)",
+                korean: "Qwen Audio 4 ASR (5분 이하, 동기)",
+                japanese: "Qwen Audio 4 ASR（5分以下・同期）",
+                chineseSimplified: "Qwen Audio 4 ASR（5 分钟内，同步）"
+            )
+        case .audio31ASRFlashFiletrans:
+            AppText.localized(
+                english: "Qwen Audio 3.1 Flash Filetrans (≤ 12 hr, async)",
+                korean: "Qwen Audio 3.1 Flash Filetrans (12시간 이하, 비동기)",
+                japanese: "Qwen Audio 3.1 Flash Filetrans（12時間以下・非同期）",
+                chineseSimplified: "Qwen Audio 3.1 Flash Filetrans（12 小时内，异步）"
+            )
+        }
+    }
+}
+
 final class QwenAudioFileTranscriptionService: Sendable {
     static let modelID = "qwen-audio-3.1-asr-flash-filetrans"
     static let maximumURLBytes = 2_048
     static let maximumTranscriptBytes = 2 * 1_024 * 1_024
     static let endpoint = URL(string: "https://maas.qwencloudapi.com/api/v1/services/audio/asr/transcription")!
     static let tasksEndpoint = URL(string: "https://maas.qwencloudapi.com/api/v1/tasks")!
+    static let syncASREndpoint = URL(string: "https://ap-southeast-1.maas.qwencloudapi.com/api/v1/services/aigc/multimodal-generation/generation")!
 
     private let keyProvider: @Sendable () throws -> String?
     private let httpClient: any QwenFileTranscriptionHTTPClient
@@ -78,7 +105,7 @@ final class QwenAudioFileTranscriptionService: Sendable {
         self.maximumPollCount = maximumPollCount
     }
 
-    func transcribe(fileURL value: String) async throws -> String {
+    func transcribe(fileURL value: String, model: QwenAudioFileTranscriptionModel = .audio31ASRFlashFiletrans) async throws -> String {
         let fileURL = try Self.publicAudioURL(value)
         let key: String
         do {
@@ -88,6 +115,19 @@ final class QwenAudioFileTranscriptionService: Sendable {
         }
         guard !key.isEmpty, key.utf8.allSatisfy({ $0 >= 0x21 && $0 <= 0x7E }) else {
             throw QwenFileTranscriptionError.missingKey
+        }
+
+        if model == .audio4ASR {
+            let request = try Self.syncASRRequest(fileURL: fileURL, key: key)
+            let (data, status) = try await httpClient.send(request, maximumBytes: Self.maximumTranscriptBytes)
+            guard (200..<300).contains(status) else {
+                throw QwenFileTranscriptionError.serviceUnavailable
+            }
+            let result = try Self.syncASRTranscriptText(from: data)
+            guard result.utf8.count <= Self.maximumTranscriptBytes else {
+                throw QwenFileTranscriptionError.transcriptTooLarge
+            }
+            return result
         }
 
         let taskID = try await submit(fileURL: fileURL, key: key)
@@ -159,6 +199,76 @@ final class QwenAudioFileTranscriptionService: Sendable {
     private static func isIPv4Literal(_ host: String) -> Bool {
         let parts = host.split(separator: ".")
         return parts.count == 4 && parts.allSatisfy { !$0.isEmpty && $0.allSatisfy(\.isNumber) }
+    }
+
+    static func syncASRFormat(for fileURL: URL) -> String {
+        let supported: Set<String> = ["wav", "mp3", "opus", "flac", "m4a", "ogg", "aac", "pcm"]
+        let ext = fileURL.pathExtension.lowercased()
+        return supported.contains(ext) ? ext : "wav"
+    }
+
+    static func syncASRRequest(fileURL: URL, key: String, format: String? = nil) throws -> URLRequest {
+        guard !key.isEmpty, key.utf8.allSatisfy({ $0 >= 0x21 && $0 <= 0x7E }) else {
+            throw QwenFileTranscriptionError.missingKey
+        }
+        let resolvedFormat = format ?? syncASRFormat(for: fileURL)
+        var request = URLRequest(url: syncASREndpoint)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 120
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("disable", forHTTPHeaderField: "X-DashScope-SSE")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "model": QwenAudioFileTranscriptionModel.audio4ASR.rawValue,
+            "input": [
+                "messages": [[
+                    "role": "user",
+                    "content": [[
+                        "type": "input_audio",
+                        "input_audio": ["data": fileURL.absoluteString],
+                    ]],
+                ]],
+            ],
+            "parameters": ["format": resolvedFormat],
+        ], options: [.sortedKeys])
+        return request
+    }
+
+    static func syncASRTranscriptText(from data: Data) throws -> String {
+        guard data.count <= maximumTranscriptBytes,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw QwenFileTranscriptionError.invalidResponse
+        }
+        if let text = (json["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            return text
+        }
+        if let sentences = json["sentences"] as? [[String: Any]] {
+            let text = sentences.compactMap { ($0["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .joined(separator: "\n")
+            if !text.isEmpty { return text }
+        }
+        if let sentence = json["sentence"] as? [String: Any],
+           let text = (sentence["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            return text
+        }
+        if let output = json["output"] as? [String: Any] {
+            if let text = (output["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+                return text
+            }
+            if let choices = output["choices"] as? [[String: Any]],
+               let message = choices.first?["message"] as? [String: Any],
+               let content = message["content"] as? [[String: Any]] {
+                let text = content.compactMap { ($0["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                    .joined(separator: "\n")
+                if !text.isEmpty { return text }
+            }
+        }
+        if json["text"] != nil || json["sentences"] != nil || json["sentence"] != nil {
+            throw QwenFileTranscriptionError.emptyTranscript
+        }
+        throw QwenFileTranscriptionError.invalidResponse
     }
 
     static func submitRequest(fileURL: URL, key: String) throws -> URLRequest {

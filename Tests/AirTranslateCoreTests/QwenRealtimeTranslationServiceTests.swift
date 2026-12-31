@@ -11,6 +11,7 @@ private final class QwenSocketStub: QwenWebSocketConnection, @unchecked Sendable
     private var closed = false
     private var resumed = false
     private var sentMessages: [String] = []
+    private var sentBinary: [Data] = []
     let createAutomatically: Bool
     let updateAutomatically: Bool
     let finishAutomatically: Bool
@@ -32,13 +33,24 @@ private final class QwenSocketStub: QwenWebSocketConnection, @unchecked Sendable
     var messages: [[String: Any]] {
         lock.withLock { sentMessages.map { try! JSONSerialization.jsonObject(with: Data($0.utf8)) as! [String: Any] } }
     }
+    var binaryMessages: [Data] { lock.withLock { sentBinary } }
     var messageTypes: [String] { messages.compactMap { $0["type"] as? String } }
+    var messageActions: [String] { messages.compactMap { ($0["header"] as? [String: Any])?["action"] as? String } }
     var isClosed: Bool { lock.withLock { closed } }
     var isResumed: Bool { lock.withLock { resumed } }
 
     func resume() {
         lock.withLock { resumed = true }
-        if createAutomatically { emit(Self.sessionEvent("session.created", model: model)) }
+        if createAutomatically && !model.usesStreamingASRProtocol {
+            emit(Self.sessionEvent("session.created", model: model))
+        }
+    }
+
+    func send(_ data: Data) async throws {
+        try lock.withLock {
+            guard !closed else { throw CancellationError() }
+            sentBinary.append(data)
+        }
     }
 
     func send(_ text: String) async throws {
@@ -47,10 +59,24 @@ private final class QwenSocketStub: QwenWebSocketConnection, @unchecked Sendable
             sentMessages.append(text)
         }
         let json = try JSONSerialization.jsonObject(with: Data(text.utf8)) as! [String: Any]
+        if model.usesStreamingASRProtocol, let header = json["header"] as? [String: Any] {
+            switch header["action"] as? String {
+            case "run-task" where updateAutomatically:
+                emit(["header": ["event": "task-started", "task_id": header["task_id"] as? String ?? ""], "payload": [:]])
+            case "finish-task" where finishAutomatically:
+                emit(["header": ["event": "task-finished", "task_id": header["task_id"] as? String ?? ""], "payload": [:]])
+            default:
+                break
+            }
+            return
+        }
         switch json["type"] as? String {
         case "session.update" where updateAutomatically:
             let session = json["session"] as! [String: Any]
-            if model.usesRealtimeAudioProtocol {
+            if model.usesLiveProtocol {
+                let modalities = session["modalities"] as? [String] ?? ["text"]
+                emit(Self.sessionEvent("session.updated", audio: modalities.contains("audio"), model: model))
+            } else if model.usesRealtimeAudioProtocol {
                 let audio = (session["modalities"] as! [String]).contains("audio")
                 emit(Self.sessionEvent("session.updated", audio: audio, model: model))
             } else {
@@ -60,6 +86,8 @@ private final class QwenSocketStub: QwenWebSocketConnection, @unchecked Sendable
             }
         case "session.finish" where finishAutomatically:
             emit(["type": "session.finished"])
+        case "session.close" where finishAutomatically:
+            emit(["type": "session.closed", "reason": "close_requested"])
         case "input_audio_buffer.append" where blockAudio:
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
                 lock.withLock {
@@ -109,6 +137,15 @@ private final class QwenSocketStub: QwenWebSocketConnection, @unchecked Sendable
         audio: Bool = false,
         model: QwenTranslationModel = .liveTranslateFlashRealtime
     ) -> [String: Any] {
+        if model.usesLiveProtocol {
+            return ["type": type, "session": [
+                "id": "sess_live",
+                "model": "beta",
+                "modalities": audio ? ["text", "audio"] : ["text"],
+                "voice": "zhixia",
+                "delegation": ["type": "none"],
+            ]]
+        }
         if model.usesRealtimeAudioProtocol {
             return ["type": type, "session": [
                 "model": model.rawValue,
@@ -289,6 +326,128 @@ struct QwenRealtimeTranslationServiceTests {
         socket.emit(["type": "response.text.done", "item_id": "translated", "text": "안녕하세요."])
         socket.emit(["type": "response.done", "response": ["status": "completed"]])
         try await finishing.value
+        #expect(socket.isClosed)
+    }
+
+    @Test func audio4LiveUsesLiveWebSocketProtocolAndHandlesAdvancingSegments() async throws {
+        let request = try QwenRealtimeTranslationService.request(
+            key: "test-only", workspaceID: "", model: .audio4Live
+        )
+        let url = try #require(request.url)
+        #expect(url.scheme == "wss")
+        #expect(url.host == "ap-southeast-1.maas.qwencloudapi.com")
+        #expect(url.path == "/api-ws/v1/live")
+        #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems == [
+            .init(name: "model", value: "qwen-audio-4-live")
+        ])
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-only")
+
+        let config = try QwenRealtimeTranslationService.configuration(
+            language: "ko", audioOutputEnabled: true, model: .audio4Live
+        )
+        let root = try #require(JSONSerialization.jsonObject(with: Data(config.utf8)) as? [String: Any])
+        #expect(root["type"] as? String == "session.update")
+        #expect((root["event_id"] as? String)?.isEmpty == false)
+        let session = try #require(root["session"] as? [String: Any])
+        #expect(session["model"] as? String == "beta")
+        #expect(session["voice"] as? String == "zhixia")
+        #expect(session["modalities"] as? [String] == ["text", "audio"])
+        #expect((session["delegation"] as? [String: String]) == ["type": "none"])
+        #expect((session["instructions"] as? String)?.contains("Korean") == true)
+
+        let socket = QwenSocketStub(model: .audio4Live)
+        let service = QwenRealtimeTranslationService(
+            keyProvider: { "test-only" }, connectionFactory: { _ in socket },
+            setupTimeout: .seconds(2), finishTimeout: .seconds(4)
+        )
+        defer { service.stop() }
+        let results = QwenTestResults()
+        service.onSourceTranscript = { await results.addSource($0, $1) }
+        service.onTranslation = { await results.addTranslation($0, $1) }
+        service.onAudio = { await results.addAudio($0) }
+        service.onError = { await results.fail($0) }
+
+        try await service.start(
+            workspaceID: "", targetLanguage: .korean, audioOutputEnabled: true, model: .audio4Live
+        )
+        service.append(try makeSample(frames: 1_600))
+        socket.emit(["type": "session.input_transcript.delta", "delta": "Hello", "start_ms": 100])
+        socket.emit(["type": "session.input_transcript.delta", "delta": "Next", "start_ms": 2000])
+        socket.emit(["type": "session.output_transcript.delta", "delta": "안녕", "start_ms": 150])
+        socket.emit(["type": "session.output_transcript.delta", "delta": "다음", "start_ms": 2100])
+        let pcm = Data([1, 0, 2, 0])
+        socket.emit(["type": "session.output_audio.delta", "delta": pcm.base64EncodedString()])
+        socket.emit(["type": "session.usage.updated", "usage": ["seconds": 2]])
+        try await service.finish()
+
+        #expect(socket.messageTypes.contains("session.input_audio.append"))
+        #expect(socket.messageTypes.contains("session.close"))
+        #expect(await results.source.contains(.init(value: "Hello", final: true)))
+        #expect(await results.source.contains(.init(value: "Next", final: true)))
+        #expect(await results.translation.contains(.init(value: "안녕", final: true)))
+        #expect(await results.translation.contains(.init(value: "다음", final: true)))
+        #expect(await results.audio == [pcm])
+        #expect(await results.failures.isEmpty)
+        #expect(socket.isClosed)
+    }
+
+    @Test func audio4ASRStreamingSendsBinaryPCMAndSkipsHeartbeats() async throws {
+        let request = try QwenRealtimeTranslationService.request(
+            key: "test-only", workspaceID: "", model: .audio4ASRStreaming
+        )
+        let url = try #require(request.url)
+        #expect(url.scheme == "wss")
+        #expect(url.host == "ap-southeast-1.maas.qwencloudapi.com")
+        #expect(url.path == "/api-ws/v1/inference")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-only")
+
+        let socket = QwenSocketStub(model: .audio4ASRStreaming)
+        let service = QwenRealtimeTranslationService(
+            keyProvider: { "test-only" }, connectionFactory: { _ in socket },
+            setupTimeout: .seconds(2), finishTimeout: .seconds(4)
+        )
+        defer { service.stop() }
+        let results = QwenTestResults()
+        service.onSourceTranscript = { await results.addSource($0, $1) }
+        service.onError = { await results.fail($0) }
+
+        try await service.start(
+            workspaceID: "", targetLanguage: .korean, audioOutputEnabled: false,
+            model: .audio4ASRStreaming, sourceLanguage: .english
+        )
+        #expect(socket.messageActions.first == "run-task")
+        let runPayload = try #require(socket.messages.first?["payload"] as? [String: Any])
+        #expect(runPayload["model"] as? String == "qwen-audio-4-asr-streaming")
+        let params = try #require(runPayload["parameters"] as? [String: Any])
+        #expect(params["intermediate_result_enabled"] as? Bool == true)
+        #expect(params["heartbeat"] as? Bool == true)
+        #expect(params["language_hints"] as? [String] == ["en"])
+
+        service.append(try makeSample(frames: 1_600))
+        try await waitUntil { socket.binaryMessages.count == 1 }
+        #expect(socket.binaryMessages.first?.count == 3_200)
+
+        socket.emit([
+            "header": ["event": "result-generated"],
+            "payload": ["output": ["sentence": ["sentence_id": 1, "text": "", "heartbeat": true, "sentence_end": false]]],
+        ])
+        socket.emit([
+            "header": ["event": "result-generated"],
+            "payload": ["output": ["sentence": ["sentence_id": 1, "text": "Hello", "sentence_end": false]]],
+        ])
+        socket.emit([
+            "header": ["event": "result-generated"],
+            "payload": ["output": ["sentence": ["sentence_id": 1, "text": "Hello world.", "sentence_end": true]]],
+        ])
+        try await waitUntil { await results.source.count == 2 }
+        #expect(await results.source == [
+            .init(value: "Hello", final: false),
+            .init(value: "Hello world.", final: true),
+        ])
+
+        try await service.finish()
+        #expect(socket.messageActions.contains("finish-task"))
+        #expect(await results.failures.isEmpty)
         #expect(socket.isClosed)
     }
 

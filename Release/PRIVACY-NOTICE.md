@@ -104,9 +104,9 @@ verification boundaries. Grok STT is included from version 1.10.0.
 
 ## Optional Qwen Audio (1.11.0+)
 
-When Qwen LiveTranslate is selected and capture starts, AirTranslate sends the selected microphone or system audio directly to Alibaba Cloud Singapore for the selected realtime model: `qwen3.8-livetranslate-flash-realtime` or `qwen-audio-3.1-realtime-plus`. Qwen3.8 uses the configured workspace ID; Realtime Plus uses the API key without a workspace ID. It receives original transcripts, translated text, and optional translated speech. It does not send screen images or enable voice cloning.
+When Qwen LiveTranslate is selected and capture starts, AirTranslate sends the selected microphone or system audio directly to Alibaba Cloud Singapore for the selected realtime model: `qwen3.8-livetranslate-flash-realtime`, `qwen-audio-4-live`, `qwen-audio-3.1-realtime-plus`, `qwen-audio-3.1-realtime-flash`, or `qwen-audio-4-asr-streaming`. Only Qwen3.8 requires a workspace ID; all other Qwen models use the Singapore API key without a workspace ID. When Qwen Audio 4 TTS (`qwen-audio-4-tts`) is selected for translated speech output, AirTranslate sends only the translated text directly to Alibaba Cloud Singapore.
 
-Settings > General also includes Qwen Audio 3.1 ASR Flash Filetrans for asynchronous transcription. The user supplies a public HTTPS audio URL; AirTranslate sends that URL to QwenCloud, which fetches the audio. This workflow does not upload a local audio file. QwenCloud returns a task result URL, which AirTranslate reads to display the transcript.
+Settings > General also includes Qwen Audio File Transcription (`qwen-audio-4-asr` synchronous for up to 5 minutes, and `qwen-audio-3.1-asr-flash-filetrans` asynchronous for up to 12 hours / 2 GB). The user supplies a public HTTPS audio URL; AirTranslate sends that URL to QwenCloud, which fetches the audio. This workflow does not upload a local audio file.
 
 The user supplies a Singapore API key; only Qwen3.8 requires a workspace ID. The key is stored in a dedicated device-local macOS Keychain item and sent only in the authorization header. The workspace ID and output preferences are stored locally. Speech output starts off and its preference is saved independently. Transcript files remain opt-in and contain confirmed Qwen results only.
 

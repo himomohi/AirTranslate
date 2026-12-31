@@ -78,6 +78,37 @@ struct QwenSessionTests {
         }
     }
 
+    @Test func audio4ModelsRequireKeyWithoutWorkspaceAndStreamingASRSeparatesRole() throws {
+        try withSession { session, _, _ in
+            session.useQwenTranslationMode()
+            session.qwenWorkspaceID = ""
+
+            session.qwenTranslationModel = .audio4Live
+            #expect(session.isUsingQwenRealtimeTranslation)
+            #expect(!session.isUsingQwenASRStreaming)
+            #expect(session.startReadinessAssessment().issue == .qwenConfigurationMissing)
+            session.hasQwenAPIKey = true
+            #expect(session.hasQwenConfiguration)
+            #expect(session.startReadinessAssessment().canStart)
+
+            session.qwenTranslationModel = .audio4ASRStreaming
+            #expect(session.isUsingQwenTranslation)
+            #expect(session.isUsingQwenASRStreaming)
+            #expect(!session.isUsingQwenRealtimeTranslation)
+            #expect(!session.isUsingProviderRealtimeTranslation)
+            #expect(session.hasQwenConfiguration)
+            #expect(session.startReadinessAssessment().canStart)
+
+            let active = session.activateLiveCallbackPipelineForTesting()
+            session.deliverQwenTextForTesting("Hello", isFinal: false, isTranslation: false, generation: active.generation)
+            #expect(session.lines.last?.sourceText == "Hello")
+            #expect(session.lines.last?.isFinal == false)
+            session.deliverQwenTextForTesting("Hello world.", isFinal: true, isTranslation: false, generation: active.generation)
+            #expect(session.lines.last?.sourceText == "Hello world.")
+            #expect(session.lines.last?.isFinal == true)
+        }
+    }
+
     @Test func settingsAndIndependentVoicePreferenceRestore() throws {
         try withSession { session, defaults, directory in
             session.useQwenTranslationMode()

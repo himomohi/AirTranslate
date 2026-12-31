@@ -121,6 +121,7 @@ private enum SettingsKey {
     static let appleVoiceOutputEnabled = "appleVoiceOutputEnabled"
     static let providerVoiceOutputEnabled = "providerVoiceOutputEnabled"
     static let speechSynthesisModelID = "speechSynthesisModelID"
+    static let qwenTTSVoiceName = "qwenTTSVoiceName"
     static let translatedVoiceVolume = "translatedVoiceVolume"
     static let appleTranslationQuality = "appleTranslationQuality"
     static let appleFastCaptionsEnabled = "appleFastCaptionsEnabled"
@@ -1187,6 +1188,9 @@ final class TranslationSessionStore {
     var qwenWorkspaceID = "" {
         didSet { persistSelectedSettings() }
     }
+    var qwenTTSVoiceName = SpeechSynthesisModel.defaultQwenTTSVoiceID {
+        didSet { persistSelectedSettings() }
+    }
     private(set) var preferredQwenModel = QwenTranslationModel.liveTranslateFlashRealtime
     var qwenTranslationModel = QwenTranslationModel.off {
         didSet {
@@ -1228,11 +1232,14 @@ final class TranslationSessionStore {
     @ObservationIgnored private var qwenTransitionTask: Task<Void, Never>?
     private var qwenSourceTranscript = QwenCaptionTranscript()
     private var qwenTranslationTranscript = QwenCaptionTranscript()
+    private var qwenASRStreamingSavedTranscriptText = ""
 
     var isUsingQwenTranslation: Bool { qwenTranslationModel.isEnabled }
+    var isUsingQwenRealtimeTranslation: Bool { qwenTranslationModel.isRealtimeTranslation }
+    var isUsingQwenASRStreaming: Bool { qwenTranslationModel.usesStreamingASRProtocol }
     var hasQwenConfiguration: Bool {
         let model = qwenTranslationModel.isEnabled ? qwenTranslationModel : preferredQwenModel
-        let hasRequiredWorkspace = model.usesRealtimeAudioProtocol || QwenTranslationModel.isValidWorkspaceID(qwenWorkspaceID)
+        let hasRequiredWorkspace = !model.requiresWorkspaceID || QwenTranslationModel.isValidWorkspaceID(qwenWorkspaceID)
         return hasQwenAPIKey && hasRequiredWorkspace
     }
 
@@ -1884,6 +1891,7 @@ final class TranslationSessionStore {
     @ObservationIgnored private var replayTask: Task<Void, Never>?
     @ObservationIgnored private(set) var replayGeneration: UInt64 = 0
     private let geminiSpeechOutput = GeminiSpeechOutput()
+    private let qwenSpeechOutput = QwenSpeechOutput()
     private let maiSpeechOutput = MAIVoiceSpeechOutput()
     private let openAIRealtimeAudioOutput = OpenAIRealtimeAudioOutput()
     private let spellChecker = NSSpellChecker.shared
@@ -2168,7 +2176,7 @@ final class TranslationSessionStore {
     }
 
     var isUsingProviderRealtimeTranslation: Bool {
-        isUsingQwenTranslation || (isUsingSoniox && !isTranscribeOnlyMode) || isUsingOpenAIRealtimeTranslation || isUsingGeminiTranslation
+        isUsingQwenRealtimeTranslation || (isUsingSoniox && !isTranscribeOnlyMode) || isUsingOpenAIRealtimeTranslation || isUsingGeminiTranslation
     }
 
     var isTranscribeOnlyMode: Bool {
@@ -2218,6 +2226,9 @@ final class TranslationSessionStore {
         restoreSelectedSettings()
         geminiSpeechOutput.onFailure = { [weak self] in
             self?.statusMessage = AppText.geminiSpeechOutputFailed
+        }
+        qwenSpeechOutput.onFailure = { [weak self] in
+            self?.statusMessage = QwenCopy.ttsSpeechOutputFailed
         }
         maiSpeechOutput.onFailure = { [weak self] error in
             self?.statusMessage = error.localizedDescription
@@ -2883,7 +2894,7 @@ final class TranslationSessionStore {
             metaTranscriptionModel: metaTranscriptionModel,
             qwenTranslationModel: qwenTranslationModel,
             qwenWorkspaceID: qwenWorkspaceID,
-            qwenAudioOutputEnabled: isUsingQwenTranslation && isDubbingEnabled,
+            qwenAudioOutputEnabled: isUsingQwenRealtimeTranslation && isDubbingEnabled,
             grokTranscriptionModel: grokTranscriptionModel,
             usesGrokSourceAutoDetection: isGrokSourceAutoDetectionEnabled,
             sonioxTranslationModel: sonioxTranslationModel,
@@ -3477,6 +3488,7 @@ final class TranslationSessionStore {
         let uid = selectedSpeechOutputDeviceUID
         speechOutput.setOutputDevice(uid: uid)
         geminiSpeechOutput.setOutputDevice(uid: uid)
+        qwenSpeechOutput.setOutputDevice(uid: uid)
         maiSpeechOutput.setOutputDevice(uid: uid)
         openAIRealtimeAudioOutput.setOutputDevice(uid: uid)
     }
@@ -3570,7 +3582,7 @@ final class TranslationSessionStore {
     }
 
     var languageSummary: String {
-        if isUsingQwenTranslation || (isUsingSoniox && isSonioxSourceAutoDetectionEnabled && !isTranscribeOnlyMode) {
+        if isUsingQwenRealtimeTranslation || (isUsingSoniox && isSonioxSourceAutoDetectionEnabled && !isTranscribeOnlyMode) {
             return AppText.openAILanguageSummary(target: targetLanguage.localizedTitle)
         }
         if isUsingGeminiTranscriptionMode
@@ -3643,7 +3655,7 @@ final class TranslationSessionStore {
     func useQuickTargetLanguage(_ language: LanguageOption) {
         guard !isRunning else { return }
         guard !isTranscribeOnlyMode else { return }
-        guard isUsingQwenTranslation || (isUsingSoniox && isSonioxSourceAutoDetectionEnabled)
+        guard isUsingQwenRealtimeTranslation || (isUsingSoniox && isSonioxSourceAutoDetectionEnabled)
                 || (isUsingCohere && isCohereSourceAutoDetectionEnabled)
                 || language != sourceLanguage else {
             showToast(AppText.sameLanguageTranslationUnavailable)
@@ -3914,6 +3926,7 @@ final class TranslationSessionStore {
 
     func removeQwenAPIKey() throws {
         guard !isRunning, !isStarting else { return }
+        qwenSpeechOutput.stop()
         try QwenAPIKeyStore.deleteAPIKey()
         hasQwenAPIKey = false
     }
@@ -4151,7 +4164,7 @@ final class TranslationSessionStore {
     }
 
     private func applyRestoredVoiceOutputPreference() {
-        applyVoiceOutputDefault(isUsingQwenTranslation ? qwenVoiceOutputEnabled : (isUsingProviderRealtimeTranslation ? providerVoiceOutputEnabled : appleVoiceOutputEnabled))
+        applyVoiceOutputDefault(isUsingQwenRealtimeTranslation ? qwenVoiceOutputEnabled : (isUsingProviderRealtimeTranslation ? providerVoiceOutputEnabled : appleVoiceOutputEnabled))
     }
 
     private func applyVoiceOutputDefault(_ isEnabled: Bool) {
@@ -4161,7 +4174,7 @@ final class TranslationSessionStore {
     }
 
     private func rememberVoiceOutputPreference(_ isEnabled: Bool) {
-        if isUsingQwenTranslation {
+        if isUsingQwenRealtimeTranslation {
             qwenVoiceOutputEnabled = isEnabled
             return
         }
@@ -4900,7 +4913,7 @@ final class TranslationSessionStore {
             configureQwenCallbacks(service: qwenTranslator, generation: generation)
             try await qwenTranslator.start(workspaceID: configuration.qwenWorkspaceID,
                 targetLanguage: configuration.targetLanguage, audioOutputEnabled: configuration.qwenAudioOutputEnabled,
-                model: configuration.qwenTranslationModel)
+                model: configuration.qwenTranslationModel, sourceLanguage: configuration.sourceLanguage)
         } else if configuration.sonioxTranslationModel.isEnabled {
             sonioxService = SonioxRealtimeTranslationService()
             configureSonioxCallbacks(service: sonioxService, generation: generation)
@@ -5666,6 +5679,59 @@ final class TranslationSessionStore {
                                  service: QwenRealtimeTranslationService?, generation: UInt64) {
         guard let service, service === qwenTranslator, isUsingQwenTranslation, isRunning,
               pipelineLifecycle.acceptsSample(generation: generation) else { return }
+        if isUsingQwenASRStreaming {
+            guard !isTranslation else { return }
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else {
+                if isFinal, let currentLineID {
+                    removeLine(withID: currentLineID)
+                    self.currentLineID = nil
+                }
+                return
+            }
+            captionTiming.markSource()
+            lastRecognizedText = trimmed
+            lastRecognizedWasFinal = isFinal
+            lastRecognitionAt = Date()
+            transcriptCleanupTask?.cancel()
+            let line: CaptionLine
+            if let currentLineID, let index = lineIndex(for: currentLineID) {
+                let existing = lines[index]
+                line = CaptionLine(
+                    id: existing.id,
+                    sourceText: trimmed,
+                    translatedText: isTranscribeOnlyMode ? "" : AppText.translating,
+                    createdAt: existing.createdAt,
+                    isFinal: isFinal,
+                    revision: existing.revision + 1,
+                    usesLongSessionDisplay: usesLongSessionMode
+                )
+                lines[index] = line
+            } else {
+                line = CaptionLine(
+                    sourceText: trimmed,
+                    translatedText: isTranscribeOnlyMode ? "" : AppText.translating,
+                    createdAt: Date(),
+                    isFinal: isFinal,
+                    revision: 1,
+                    usesLongSessionDisplay: usesLongSessionMode
+                )
+                currentLineID = line.id
+                appendLine(line)
+            }
+            presentFloatingSourceText(trimmed, identity: floatingIdentity(for: line.id), lineID: line.id)
+            if isFinal {
+                qwenASRStreamingSavedTranscriptText = qwenASRStreamingSavedTranscriptText.isEmpty
+                    ? trimmed
+                    : qwenASRStreamingSavedTranscriptText + "\n" + trimmed
+                stageTranscriptForSave(qwenASRStreamingSavedTranscriptText)
+                if !isTranscribeOnlyMode {
+                    requestTranslation(for: line, source: sourceLanguage, target: targetLanguage, preservesOrdering: true)
+                }
+                currentLineID = nil
+            }
+            return
+        }
         // pause/stop 직전에 보낸 오디오의 마지막 응답도 보존한다.
         if isTranslation { qwenTranslationTranscript.receive(text, isFinal: isFinal) }
         else { qwenSourceTranscript.receive(text, isFinal: isFinal) }
@@ -5774,7 +5840,8 @@ final class TranslationSessionStore {
                     workspaceID: configuration.qwenWorkspaceID,
                     targetLanguage: configuration.targetLanguage,
                     audioOutputEnabled: configuration.qwenAudioOutputEnabled,
-                    model: configuration.qwenTranslationModel
+                    model: configuration.qwenTranslationModel,
+                    sourceLanguage: configuration.sourceLanguage
                 )
                 guard !Task.isCancelled, service === qwenTranslator,
                       pipelineLifecycle.acceptsSample(generation: generation),
@@ -6300,6 +6367,7 @@ final class TranslationSessionStore {
         }
         qwenSourceTranscript = QwenCaptionTranscript()
         qwenTranslationTranscript = QwenCaptionTranscript()
+        qwenASRStreamingSavedTranscriptText = ""
         realtimeTranslationSourceText = ""
         realtimeTranslationOnlyText = ""
         geminiLiveInputTranscriptText = ""
@@ -6351,7 +6419,7 @@ final class TranslationSessionStore {
 
     private func warmTranslationSession() {
         cancelTranslationSessionWarmup()
-        guard !isUsingQwenTranslation, !isUsingSoniox, !openAITranslationModel.isEnabled, !geminiTranslationModel.isEnabled else { return }
+        guard !isUsingQwenRealtimeTranslation, !isUsingSoniox, !openAITranslationModel.isEnabled, !geminiTranslationModel.isEnabled else { return }
         if isUsingHyMT {
             guard !isTranscribeOnlyMode, sourceLanguage != targetLanguage else { return }
 #if DEBUG
@@ -6694,6 +6762,7 @@ final class TranslationSessionStore {
             .flatMap(MistralTranscriptionModel.init(rawValue:)) ?? .off
         isMistralSourceAutoDetectionEnabled = defaults.object(forKey: SettingsKey.mistralSourceAutoDetectionEnabled) as? Bool ?? true
         qwenWorkspaceID = defaults.string(forKey: "qwenWorkspaceID") ?? ""
+        qwenTTSVoiceName = defaults.string(forKey: SettingsKey.qwenTTSVoiceName) ?? SpeechSynthesisModel.defaultQwenTTSVoiceID
         qwenVoiceOutputEnabled = defaults.bool(forKey: "qwenVoiceOutputEnabled")
         let restoredQwenModel = defaults.string(forKey: "qwenTranslationModelID")
             .flatMap(QwenTranslationModel.init(rawValue:)) ?? .off
@@ -6855,6 +6924,7 @@ final class TranslationSessionStore {
         defaults.set((qwenTranslationModel.isEnabled ? qwenTranslationModel : preferredQwenModel).rawValue,
                      forKey: "preferredQwenTranslationModelID")
         defaults.set(qwenWorkspaceID, forKey: "qwenWorkspaceID")
+        defaults.set(qwenTTSVoiceName, forKey: SettingsKey.qwenTTSVoiceName)
         defaults.set(qwenVoiceOutputEnabled, forKey: "qwenVoiceOutputEnabled")
         defaults.set(grokTranscriptionModel.rawValue, forKey: SettingsKey.grokTranscriptionModelID)
         defaults.set(isGrokSourceAutoDetectionEnabled, forKey: SettingsKey.grokSourceAutoDetectionEnabled)
@@ -11531,6 +11601,7 @@ final class TranslationSessionStore {
     private var hasPendingSpeech: Bool {
         speechOutput.hasPendingAudio
             || geminiSpeechOutput.hasPendingAudio
+            || qwenSpeechOutput.hasPendingAudio
             || maiSpeechOutput.hasPendingAudio
             || openAIRealtimeAudioOutput.hasPendingAudio
     }
@@ -11611,6 +11682,8 @@ final class TranslationSessionStore {
             speechOutput.speak(text, language: targetLanguage)
         case .gemini38Flash, .gemini38FlashLite:
             geminiSpeechOutput.speak(text, model: speechSynthesisModel)
+        case .qwenAudio4TTS:
+            qwenSpeechOutput.speak(text, voice: qwenTTSVoiceName)
         case .maiVoice21, .maiVoice21Flash:
             maiSpeechOutput.speak(text, model: speechSynthesisModel, language: targetLanguage, voiceName: maiVoiceName)
         }
@@ -11700,6 +11773,7 @@ final class TranslationSessionStore {
         cancelReplay()
         speechOutput.stop()
         geminiSpeechOutput.stop()
+        qwenSpeechOutput.stop()
         maiSpeechOutput.stop()
         openAIRealtimeAudioOutput.stop()
     }
@@ -11707,6 +11781,7 @@ final class TranslationSessionStore {
     private func applyTranslatedVoiceVolume() {
         speechOutput.setVolume(translatedVoiceVolume)
         geminiSpeechOutput.setVolume(translatedVoiceVolume)
+        qwenSpeechOutput.setVolume(translatedVoiceVolume)
         maiSpeechOutput.setVolume(translatedVoiceVolume)
         openAIRealtimeAudioOutput.setVolume(translatedVoiceVolume)
     }

@@ -3,27 +3,38 @@ import Foundation
 enum QwenTranslationModel: String, CaseIterable, Identifiable, Sendable {
     case off
     case liveTranslateFlashRealtime = "qwen3.8-livetranslate-flash-realtime"
+    case audio4Live = "qwen-audio-4-live"
     case audio31RealtimePlus = "qwen-audio-3.1-realtime-plus"
     case audio31RealtimeFlash = "qwen-audio-3.1-realtime-flash"
+    case audio4ASRStreaming = "qwen-audio-4-asr-streaming"
 
     static let selectableCases: [QwenTranslationModel] = [
         .liveTranslateFlashRealtime,
+        .audio4Live,
         .audio31RealtimePlus,
         .audio31RealtimeFlash,
+        .audio4ASRStreaming,
     ]
 
     var id: String { rawValue }
     var isEnabled: Bool { self != .off }
+    var requiresWorkspaceID: Bool { self == .liveTranslateFlashRealtime }
     var usesRealtimeAudioProtocol: Bool {
         self == .audio31RealtimePlus || self == .audio31RealtimeFlash
     }
+    var usesLiveProtocol: Bool { self == .audio4Live }
+    var usesStreamingASRProtocol: Bool { self == .audio4ASRStreaming }
+    var isTranscriptionOnly: Bool { self == .audio4ASRStreaming }
+    var isRealtimeTranslation: Bool { isEnabled && !isTranscriptionOnly }
 
     var title: String {
         switch self {
         case .off: AppText.localized(english: "Off", korean: "끔", japanese: "オフ", chineseSimplified: "关闭")
         case .liveTranslateFlashRealtime: "Qwen3.8 LiveTranslate"
+        case .audio4Live: "Qwen Audio 4 Live"
         case .audio31RealtimePlus: "Qwen Audio 3.1 Realtime Plus"
         case .audio31RealtimeFlash: "Qwen Audio 3.1 Realtime Flash"
+        case .audio4ASRStreaming: "Qwen Audio 4 ASR Streaming"
         }
     }
 

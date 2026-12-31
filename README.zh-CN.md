@@ -112,11 +112,11 @@ API 驱动的引擎在 **Settings > API Keys** 中配置密钥后即可使用。
 | Azure MAI | 5 秒 REST 分段 MAI-Transcribe-2 或 **MAI-Transcribe-2.5**（Public Preview，65 种语言），或提供中间字幕的 MAI-Transcribe-2-Streaming，并使用 Apple 翻译。 | 资源密钥和终结点；流式转写还需要 Foundry 部署名称 |
 | Nari STT | Nari Qwen3-ASR 原文转写，可使用麦克风或 Mac 音频。 | Nari |
 | Grok STT | 使用 Grok Voice Transcribe 2.0 转写麦克风或 Mac 音频的原文。 | SpaceXAI (xAI) |
-| Qwen LiveTranslate | Qwen3.8 是专用实时翻译模型。Qwen Audio 3.1 Realtime Plus 与 **Flash** 是接收 AirTranslate 翻译指令的全双工实时语音对话模型，并可返回语音。 | 阿里云新加坡 API 密钥；Qwen3.8 还需要工作空间 ID |
+| Qwen LiveTranslate | Qwen3.8 是专用实时翻译模型。**Qwen Audio 4 Live** 与 Qwen Audio 3.1 Realtime Plus/Flash 是接收翻译指令的全双工实时语音对话模型。**Qwen Audio 4 ASR Streaming** 支持 153 种语言实时转写并可联动 Apple 翻译。 | 阿里云新加坡 API 密钥；仅 Qwen3.8 需要工作空间 ID |
 | Soniox | 支持 60 多种语言的 **`stt-rt-v6`** 实时转写与句中实时单向翻译。 | Soniox |
 | Mistral Voxtral | 低于 500 毫秒延迟的 **`voxtral-mini-transcribe-realtime-3-1`**（Public Preview，46 种语言）实时原文转写，并配合 Apple / Hy-MT 翻译。 | Mistral AI |
 
-Qwen Audio 3.1 ASR Flash Filetrans 可在设置 > 通用中通过公开的 HTTPS 音频 URL 异步转写。QwenCloud 会从 URL 获取音频；此流程不上传本地音频文件。
+设置 > 通用中的 Qwen 音频文件转写支持从公开 HTTPS 音频 URL 调用 **Qwen Audio 4 ASR**（同步、最长 5 分钟、153 种语言）和 Qwen Audio 3.1 ASR Flash Filetrans（异步、最长 12 小时/2 GB）。译文语音输出中可选 **Qwen Audio 4 TTS**（138 种语言）。QwenCloud 会从 URL 获取音频，此流程不上传本地音频文件。
 
 Grok STT 可用。首次选择会以原文转写开始，并使用你自己的 xAI API 密钥。设置、语言处理及验证范围请参阅 [Grok STT 说明](docs/grok-stt.md)。
 
@@ -137,6 +137,8 @@ Nari 支持手动选择输入语言及自动检测语音语言，包括韩语。
 在 Azure MAI 中选择 **MAI-Transcribe-2-Streaming** 可显示中间原文字幕。请在 API 密钥设置中输入 Microsoft Foundry 资源终结点（`https://<resource>.services.ai.azure.com`）、该资源的密钥和部署名称。每 3 秒以及暂停或停止时提交音频，最终文本由 Apple 翻译。5 秒 REST 分段 **MAI-Transcribe-2** 和 **MAI-Transcribe-2.5**（Public Preview，65 种语言）仍可选择。
 
 在译文语音输出中选择 **MAI-Voice-2.1** 或 **MAI-Voice-2.1-Flash**，并保存 **OpenRouter** 密钥。语音会匹配目标语言和公开语音列表。支持韩语，目前不支持日语。语音生成仅发送译文文本，提供方费用另行计费。[设置指南](docs/microsoft-mai-audio.md)。
+
+Microsoft MAI 模型是通过您自己的 Azure Speech / Microsoft Foundry 或 OpenRouter 密钥调用的闭源商用云端 API（并非仅限个人非商用的 MAI Labs 网页体验版）。Public Preview 模型（`MAI-Transcribe-2.5`、`MAI-Transcribe-2-Streaming`）按 Azure Preview 条款不提供 SLA。完整模型许可证与条款请参见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 停止 Azure 捕获时，会在限定时间内等待最后的最终译文。空的 Azure 最终结果会清除主工作区和悬浮字幕中的临时文本。
 
@@ -201,6 +203,6 @@ swift test
 
 AirTranslate 以 [Apache License 2.0](LICENSE) 发布。版权归属见 [NOTICE](NOTICE)。
 
-[模型与开源项目来源](THIRD_PARTY_NOTICES.md)列出了应用内置的 llama.cpp、改编自 FluidAudio 和 eg2-transcribe 的代码，以及可选下载的 Hy-MT、Cohere、KoASR 和 EmbeddingGemma 模型的作者与许可。仅用于验证的 Whisper base.en 等工具单独列出。
+[模型与开源项目来源](THIRD_PARTY_NOTICES.md)列出了应用内置的 llama.cpp、改编自 FluidAudio 和 eg2-transcribe 的代码、可选下载的 Hy-MT、Cohere、KoASR 与 EmbeddingGemma（含 Gemma 禁止使用政策），以及全部云端提供商（Microsoft MAI 商用 API、OpenAI、Google Gemini、Meta、Nari、xAI、阿里云 Qwen、Soniox、Mistral AI、TypeSafe Jev）的 BYOK 许可证与条款表。应用不打包任何云端模型权重。仅用于验证的 Whisper base.en 等工具单独列出。
 
 AirTranslate 是独立开源项目，与 Apple、OpenAI、Google、Meta、Microsoft、Nari、SpaceXAI (xAI)、阿里云、Soniox 或 Mistral AI 没有关联。

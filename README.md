@@ -129,11 +129,11 @@ API-backed engines become available after you configure their keys in **Settings
 | Azure MAI | MAI-Transcribe-2 or **MAI-Transcribe-2.5** (Public Preview, 65 languages) via five-second REST chunks, or MAI-Transcribe-2-Streaming with partial captions and Apple translation. | Resource key and endpoint; Foundry deployment name for streaming |
 | Nari STT | Nari Qwen3-ASR source transcription from microphone or Mac audio. | Nari |
 | Grok STT | Grok Voice Transcribe 2.0 source transcription from microphone or Mac audio. | SpaceXAI (xAI) |
-| Qwen LiveTranslate | Qwen3.8 is the dedicated realtime translation model. Qwen Audio 3.1 Realtime Plus and **Flash** are full-duplex voice-conversation models used with AirTranslate translation instructions and can return speech. | Alibaba Cloud Singapore API key; workspace ID for Qwen3.8 |
+| Qwen LiveTranslate | Qwen3.8 is the dedicated realtime translation model. **Qwen Audio 4 Live** and Qwen Audio 3.1 Realtime Plus/Flash are full-duplex voice-conversation models used with translation instructions. **Qwen Audio 4 ASR Streaming** provides 153-language streaming STT paired with Apple Translation. | Alibaba Cloud Singapore API key; workspace ID for Qwen3.8 only |
 | Soniox | Realtime transcription and mid-sentence one-way translation with **`stt-rt-v6`** across 60+ languages. | Soniox |
 | Mistral Voxtral | Sub-500 ms realtime source transcription with **`voxtral-mini-transcribe-realtime-3-1`** (Public Preview, 46 languages), paired with Apple or Hy-MT translation. | Mistral AI |
 
-Qwen Audio 3.1 ASR Flash Filetrans is available in Settings > General for asynchronous transcription from a public HTTPS audio URL. QwenCloud fetches the URL; local audio-file uploads are not supported by this workflow.
+Qwen Audio File Transcription in Settings > General supports **Qwen Audio 4 ASR** (synchronous, up to 5 min, 153 languages) and Qwen Audio 3.1 ASR Flash Filetrans (asynchronous, up to 12 hr / 2 GB) from a public HTTPS audio URL. **Qwen Audio 4 TTS** (138 languages) is available in the translated speech output picker. QwenCloud fetches the URL; local audio-file uploads are not supported by this workflow.
 
 Grok STT is available. It starts with original-only captions and uses your own xAI API key. See [Grok STT notes](docs/grok-stt.md) for setup, language behavior, and verification limits.
 
@@ -154,6 +154,8 @@ Choose from five text styles (Everyday, Cinema, Lecture, High contrast, and Ligh
 Choose **MAI-Transcribe-2-Streaming** under Azure MAI for partial source captions. Configure the Microsoft Foundry resource endpoint (`https://<resource>.services.ai.azure.com`), its key and your deployment name in API Keys. AirTranslate commits audio every three seconds and at pause/stop, then translates finalized text with Apple. The five-second REST **MAI-Transcribe-2** and **MAI-Transcribe-2.5** (Public Preview, 65 languages) options remain available.
 
 Choose **MAI-Voice-2.1** or **MAI-Voice-2.1-Flash** in translated speech output and save an **OpenRouter** key. Voice selection follows the target language and the published voice catalog. Korean is supported; Japanese currently is not. Only translated text is sent for voice generation. Provider usage is billed separately. [Configuration details](docs/microsoft-mai-audio.md).
+
+Microsoft MAI models are proprietary closed-weight cloud APIs accessed with your own Azure Speech / Microsoft Foundry or OpenRouter credentials (not the personal-only MAI Labs web playground). Public Preview models (`MAI-Transcribe-2.5`, `MAI-Transcribe-2-Streaming`) carry no SLA under Microsoft Azure Preview Terms. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full model licenses and terms.
 
 Stopping Azure capture waits for the last finalized translations within a bounded timeout. Empty final Azure results clear provisional text from both the main workspace and floating captions.
 
@@ -218,6 +220,6 @@ Keep user-facing release chronology in [CHANGELOG.md](CHANGELOG.md). README file
 
 AirTranslate is released under the [Apache License 2.0](LICENSE). Copyright attribution is provided in [NOTICE](NOTICE).
 
-[Model and open source credits](THIRD_PARTY_NOTICES.md) lists the bundled llama.cpp runtime, code adapted from FluidAudio and eg2-transcribe, and optional Hy-MT, Cohere, KoASR and EmbeddingGemma downloads. It also identifies the tools used for verification, including Whisper base.en.
+[Model and open source credits](THIRD_PARTY_NOTICES.md) lists the bundled llama.cpp runtime, code adapted from FluidAudio and eg2-transcribe, optional Hy-MT, Cohere, KoASR and EmbeddingGemma downloads (including the Gemma Prohibited Use Policy), and the full BYOK license/terms matrix for every cloud provider (including Microsoft MAI commercial APIs vs. MAI Labs, OpenAI, Google Gemini, Meta, Nari, xAI, Alibaba Cloud Qwen, Soniox, Mistral AI, and TypeSafe Jev). No cloud model weights are bundled in AirTranslate. It also identifies the tools used for verification, including Whisper base.en.
 
 AirTranslate is an independent open-source project and is not affiliated with Apple, OpenAI, Google, Meta, Microsoft, Nari, SpaceXAI (xAI), Alibaba Cloud, Soniox, or Mistral AI.

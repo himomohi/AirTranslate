@@ -518,6 +518,12 @@ enum AzureMAICopy {
         japanese: "Azure / Foundry を設定",
         chineseSimplified: "配置 Azure / Foundry"
     )
+    static let licenseNotice = AppText.localized(
+        english: "Proprietary Microsoft model accessed via your Azure Speech / Microsoft Foundry API (not the personal-only MAI Labs web playground). Public Preview models have no SLA under Microsoft Azure Preview Terms. Obtain speaker consent before transcribing others' voices.",
+        korean: "사용자 계정의 Azure Speech / Microsoft Foundry API로 호출하는 Microsoft 독점 모델입니다(개인용 MAI Labs 웹 체험판 아님). Public Preview 모델은 Azure Preview 약관에 따라 SLA가 제공되지 않습니다. 타인 음성 전사 시 사전 동의를 확인하세요.",
+        japanese: "ご利用の Azure Speech / Microsoft Foundry API 経由で呼び出す Microsoft 独自モデルです（個人向け MAI Labs Web 体験版ではありません）。Public Preview モデルは Azure Preview 規約により SLA が提供されません。他者の音声を文字起こしする際は事前に同意を得てください。",
+        chineseSimplified: "通过您的 Azure Speech / Microsoft Foundry API 调用的 Microsoft 专有模型（非仅限个人的 MAI Labs 网页体验版）。Public Preview 模型按 Azure Preview 条款不提供 SLA。转写他人语音前请取得同意。"
+    )
     static let endpointLabel = AppText.localized(
         english: "Azure Speech endpoint",
         korean: "Azure Speech 엔드포인트",

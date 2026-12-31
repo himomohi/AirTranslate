@@ -4,8 +4,15 @@ import Foundation
 protocol QwenWebSocketConnection: Sendable {
     func resume()
     func send(_ text: String) async throws
+    func send(_ data: Data) async throws
     func receive() async throws -> Data
     func close()
+}
+
+extension QwenWebSocketConnection {
+    func send(_ data: Data) async throws {
+        throw QwenTranslationError.connection
+    }
 }
 
 private final class QwenURLSessionConnection: QwenWebSocketConnection, @unchecked Sendable {
@@ -25,6 +32,7 @@ private final class QwenURLSessionConnection: QwenWebSocketConnection, @unchecke
 
     func resume() { socket.resume() }
     func send(_ text: String) async throws { try await socket.send(.string(text)) }
+    func send(_ data: Data) async throws { try await socket.send(.data(data)) }
     func receive() async throws -> Data {
         switch try await socket.receive() {
         case .string(let text): Data(text.utf8)
@@ -79,6 +87,7 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
     private var configurationMessage = ""
     private var targetLanguageCode = ""
     private var activeModel: QwenTranslationModel = .liveTranslateFlashRealtime
+    private var activeTaskID = ""
     private var audioOutputEnabled = false
     private var paused = false
     private var finishAcknowledged = false
@@ -91,6 +100,10 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
     private let stateWaiters = LockConditionWaiters()
     private var sourceLedger = QwenTextLedger()
     private var translationLedger = QwenTextLedger()
+    private var liveSourceSegmentID: String?
+    private var liveSourceAccumulated = ""
+    private var liveTranslationSegmentID: String?
+    private var liveTranslationAccumulated = ""
     private var sourceHandler: TextHandler?
     private var translationHandler: TextHandler?
     private var audioHandler: AudioHandler?
@@ -128,15 +141,27 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
         workspaceID: String,
         targetLanguage: LanguageOption,
         audioOutputEnabled: Bool,
-        model: QwenTranslationModel = .liveTranslateFlashRealtime
+        model: QwenTranslationModel = .liveTranslateFlashRealtime,
+        sourceLanguage: LanguageOption? = nil
     ) async throws {
         stop()
         let key: String
         do { key = try keyProvider()?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
         catch { throw QwenTranslationError.missingKey }
         let request = try Self.request(key: key, workspaceID: workspaceID, model: model)
-        let language = try Self.languageCode(targetLanguage)
-        let configuration = try Self.configuration(language: language, audioOutputEnabled: audioOutputEnabled, model: model)
+        let language: String
+        let taskID = UUID().uuidString.lowercased()
+        let configuration: String
+        if model.usesStreamingASRProtocol {
+            language = sourceLanguage.flatMap { Self.asrLanguageHintCode($0) } ?? ""
+            configuration = try Self.streamingASRRunTaskMessage(
+                taskID: taskID,
+                sourceLanguageCode: language.isEmpty ? nil : language
+            )
+        } else {
+            language = try Self.languageCode(targetLanguage)
+            configuration = try Self.configuration(language: language, audioOutputEnabled: audioOutputEnabled, model: model)
+        }
         let socket = connectionFactory(request)
         let token = lock.withLock {
             let token = generation
@@ -144,10 +169,15 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
             configurationMessage = configuration
             targetLanguageCode = language
             activeModel = model
-            self.audioOutputEnabled = audioOutputEnabled
-            phase = .connecting
+            activeTaskID = taskID
+            self.audioOutputEnabled = model.usesStreamingASRProtocol ? false : audioOutputEnabled
+            phase = model.usesStreamingASRProtocol ? .configuring : .connecting
             paused = false
             socket.resume()
+            if model.usesStreamingASRProtocol {
+                enqueueLocked(.configuration(configuration), generation: token)
+                configurationMessage = ""
+            }
             receiveTask = Task { [weak self] in await self?.receiveLoop(socket, generation: token) }
             return token
         }
@@ -173,7 +203,7 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
                 let end = pcmBufferReadOffset + Self.chunkBytes
                 let chunk = Data(pcmBuffer[pcmBufferReadOffset..<end])
                 pcmBufferReadOffset = end
-                enqueueLocked(.audio(chunk), generation: generation)
+                enqueueLocked(audioMessageLocked(for: chunk), generation: generation)
             }
             if pcmBufferReadOffset == pcmBuffer.count {
                 pcmBuffer.removeAll(keepingCapacity: true)
@@ -196,7 +226,7 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
                 phase = .draining
                 paused = true
                 if pcmBufferReadOffset < pcmBuffer.count {
-                    enqueueLocked(.audio(Data(pcmBuffer[pcmBufferReadOffset...])), generation: generation)
+                    enqueueLocked(audioMessageLocked(for: Data(pcmBuffer[pcmBufferReadOffset...])), generation: generation)
                 }
                 pcmBuffer.removeAll(keepingCapacity: false)
                 pcmBufferReadOffset = 0
@@ -208,6 +238,15 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
                     finishAudioSent = false
                     finishAudioSentAt = nil
                     responseStartedDuringDrain = responseInProgress
+                    finishAcknowledged = false
+                } else if activeModel.usesLiveProtocol {
+                    for _ in 0..<10 {
+                        enqueueLocked(.liveAudio(Data(repeating: 0, count: Self.chunkBytes)), generation: generation)
+                    }
+                    enqueueLocked(.liveClose, generation: generation)
+                    finishAcknowledged = false
+                } else if activeModel.usesStreamingASRProtocol {
+                    enqueueLocked(.streamingASRFinish(taskID: activeTaskID), generation: generation)
                     finishAcknowledged = false
                 } else {
                     enqueueLocked(.finish, generation: generation)
@@ -276,8 +315,13 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
             pcmBuffer.removeAll()
             pcmBufferReadOffset = 0
             configurationMessage = ""
+            activeTaskID = ""
             sourceLedger = QwenTextLedger()
             translationLedger = QwenTextLedger()
+            liveSourceSegmentID = nil
+            liveSourceAccumulated = ""
+            liveTranslationSegmentID = nil
+            liveTranslationAccumulated = ""
             finishAcknowledged = false
             finishAudioSent = false
             finishAudioSentAt = nil
@@ -328,22 +372,34 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
                 LockConditionWaiters.resume(waiters)
                 guard let next else { return }
                 do {
-                    if case .audio = next {
+                    if let audioData = next.audioData {
                         let now = ContinuousClock.now
                         if nextAudioSend > now {
                             try await Task.sleep(until: nextAudioSend, clock: .continuous)
                         }
-                    }
-                    try Task.checkCancellation()
-                    guard self.lock.withLock({ self.generation == token && self.phase != .stopped && self.phase != .failed }) else { return }
-                    try await socket.send(next.text)
-                    if case .audio(let data) = next {
-                        let duration = Duration.nanoseconds(Int64(data.count) * 1_000_000_000 / 32_000)
+                        try Task.checkCancellation()
+                        guard self.lock.withLock({ self.generation == token && self.phase != .stopped && self.phase != .failed }) else { return }
+                        if case .binaryAudio = next {
+                            try await socket.send(audioData)
+                        } else {
+                            try await socket.send(next.text)
+                        }
+                        let duration = Duration.nanoseconds(Int64(audioData.count) * 1_000_000_000 / 32_000)
                         nextAudioSend = max(nextAudioSend + duration, ContinuousClock.now)
+                    } else {
+                        try Task.checkCancellation()
+                        guard self.lock.withLock({ self.generation == token && self.phase != .stopped && self.phase != .failed }) else { return }
+                        try await socket.send(next.text)
                     }
                 } catch { self.fail(.connection, generation: token); return }
             }
         }
+    }
+
+    private func audioMessageLocked(for chunk: Data) -> QwenClientMessage {
+        if activeModel.usesLiveProtocol { return .liveAudio(chunk) }
+        if activeModel.usesStreamingASRProtocol { return .binaryAudio(chunk) }
+        return .audio(chunk)
     }
 
     private enum Delivery {
@@ -354,17 +410,31 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
     private func receiveLoop(_ socket: any QwenWebSocketConnection, generation token: UUID) async {
         do {
             while !Task.isCancelled {
-                let event = try QwenServerEvent.parse(try await socket.receive(), model: lock.withLock { activeModel })
-                let (delivery, waiters): (Delivery?, [CheckedContinuation<Void, Error>]) = try lock.withLock {
-                    guard generation == token, phase != .stopped, phase != .failed else { return (nil, []) }
+                let modelSnapshot = lock.withLock { activeModel }
+                let event = try QwenServerEvent.parse(try await socket.receive(), model: modelSnapshot)
+                let (deliveries, waiters): ([Delivery], [CheckedContinuation<Void, Error>]) = try lock.withLock {
+                    guard generation == token, phase != .stopped, phase != .failed else { return ([], []) }
                     switch event {
                     case .created:
                         guard phase == .connecting else { throw QwenTranslationError.invalidResponse }
                         phase = .configuring
                         enqueueLocked(.configuration(configurationMessage), generation: token)
                         configurationMessage = ""
-                        return (nil, [])
+                        return ([], [])
                     case .updated(let language, let modalities):
+                        if activeModel.usesStreamingASRProtocol {
+                            guard phase == .configuring else { throw QwenTranslationError.invalidResponse }
+                            phase = .streaming
+                            return ([], stateWaiters.takeAllLocked())
+                        }
+                        if activeModel.usesLiveProtocol {
+                            guard phase == .configuring else { throw QwenTranslationError.invalidResponse }
+                            if !modalities.isEmpty, !modalities.contains("text") {
+                                throw QwenTranslationError.invalidResponse
+                            }
+                            phase = .streaming
+                            return ([], stateWaiters.takeAllLocked())
+                        }
                         let expected: Set<String> = audioOutputEnabled ? ["text", "audio"] : ["text"]
                         let languageMatches = activeModel == .liveTranslateFlashRealtime
                             ? language == targetLanguageCode
@@ -373,29 +443,82 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
                             throw QwenTranslationError.invalidResponse
                         }
                         phase = .streaming
-                        return (nil, stateWaiters.takeAllLocked())
+                        return ([], stateWaiters.takeAllLocked())
                     case .failure: throw QwenTranslationError.serviceUnavailable
-                    case .ignored: return (nil, [])
+                    case .ignored: return ([], [])
                     default: break
                     }
                     guard phase == .streaming || phase == .draining else { throw QwenTranslationError.invalidResponse }
-                    let result: Delivery?
+                    var out: [Delivery] = []
                     var shouldWake = false
                     switch event {
                     case let .source(id, text, final):
-                        result = try sourceLedger.apply(id: id, text: text, final: final).map { .text(sourceHandler, $0, final) }
+                        if activeModel.usesLiveProtocol {
+                            guard text.utf8.count <= 256 * 1_024 else { throw QwenTranslationError.backlog }
+                            if let current = liveSourceSegmentID, current != id, !liveSourceAccumulated.isEmpty {
+                                out.append(.text(sourceHandler, liveSourceAccumulated, true))
+                                liveSourceAccumulated = ""
+                            }
+                            liveSourceSegmentID = id
+                            guard liveSourceAccumulated.utf8.count + text.utf8.count <= 256 * 1_024 else {
+                                throw QwenTranslationError.backlog
+                            }
+                            liveSourceAccumulated += text
+                            if !text.isEmpty {
+                                out.append(.text(sourceHandler, text, false))
+                            }
+                        } else if activeModel.usesStreamingASRProtocol {
+                            guard text.utf8.count <= 256 * 1_024 else { throw QwenTranslationError.backlog }
+                            out.append(.text(sourceHandler, text, final))
+                        } else if let applied = try sourceLedger.apply(id: id, text: text, final: final) {
+                            out.append(.text(sourceHandler, applied, final))
+                        }
                     case let .translation(id, text, final):
-                        result = try translationLedger.apply(id: id, text: text, final: final).map { .text(translationHandler, $0, final) }
+                        if activeModel.usesLiveProtocol {
+                            guard text.utf8.count <= 256 * 1_024 else { throw QwenTranslationError.backlog }
+                            if let current = liveTranslationSegmentID, current != id, !liveTranslationAccumulated.isEmpty {
+                                out.append(.text(translationHandler, liveTranslationAccumulated, true))
+                                liveTranslationAccumulated = ""
+                            }
+                            liveTranslationSegmentID = id
+                            guard liveTranslationAccumulated.utf8.count + text.utf8.count <= 256 * 1_024 else {
+                                throw QwenTranslationError.backlog
+                            }
+                            liveTranslationAccumulated += text
+                            if !text.isEmpty {
+                                out.append(.text(translationHandler, text, false))
+                            }
+                        } else if let applied = try translationLedger.apply(id: id, text: text, final: final) {
+                            out.append(.text(translationHandler, applied, final))
+                        }
                     case .audio(let data):
+                        if activeModel.usesLiveProtocol && !audioOutputEnabled {
+                            break
+                        }
                         guard audioOutputEnabled else { throw QwenTranslationError.invalidResponse }
-                        result = .audio(audioHandler, data)
+                        out.append(.audio(audioHandler, data))
                     case .finished:
-                        guard phase == .draining, sourceLedger.isDrained, translationLedger.isDrained else {
+                        guard phase == .draining else {
                             throw QwenTranslationError.invalidResponse
+                        }
+                        if activeModel.usesLiveProtocol {
+                            if !liveSourceAccumulated.isEmpty {
+                                out.append(.text(sourceHandler, liveSourceAccumulated, true))
+                                liveSourceAccumulated = ""
+                                liveSourceSegmentID = nil
+                            }
+                            if !liveTranslationAccumulated.isEmpty {
+                                out.append(.text(translationHandler, liveTranslationAccumulated, true))
+                                liveTranslationAccumulated = ""
+                                liveTranslationSegmentID = nil
+                            }
+                        } else if !activeModel.usesStreamingASRProtocol {
+                            guard sourceLedger.isDrained, translationLedger.isDrained else {
+                                throw QwenTranslationError.invalidResponse
+                            }
                         }
                         finishAcknowledged = true
                         shouldWake = true
-                        result = nil
                     case .responseStarted:
                         responseInProgress = true
                         if phase == .draining {
@@ -403,21 +526,19 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
                             finishAcknowledged = false
                             shouldWake = true
                         }
-                        result = nil
                     case .responseFinished:
                         responseInProgress = false
                         if phase == .draining {
                             finishAcknowledged = true
                             shouldWake = true
                         }
-                        result = nil
-                    default: result = nil
+                    default: break
                     }
-                    if result != nil { deliveriesInFlight += 1 }
-                    return (result, shouldWake ? stateWaiters.takeAllLocked() : [])
+                    deliveriesInFlight += out.count
+                    return (out, shouldWake ? stateWaiters.takeAllLocked() : [])
                 }
                 LockConditionWaiters.resume(waiters)
-                if let delivery {
+                for delivery in deliveries {
                     guard lock.withLock({ generation == token && phase != .stopped && phase != .failed }) else { return }
                     switch delivery {
                     case let .text(handler, text, final): await handler?(text, final)
@@ -469,16 +590,30 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
         guard model.isEnabled else { throw QwenTranslationError.configuration }
         let rawWorkspace = workspaceID.trimmingCharacters(in: .whitespacesAndNewlines)
         let workspace = rawWorkspace.lowercased()
-        if model == .liveTranslateFlashRealtime {
+        if model.requiresWorkspaceID {
             guard QwenTranslationModel.isValidWorkspaceID(rawWorkspace) else { throw QwenTranslationError.configuration }
         }
         var components = URLComponents()
         components.scheme = "wss"
-        components.host = model.usesRealtimeAudioProtocol
-            ? "maas.qwencloudapi.com"
-            : "\(workspace).ap-southeast-1.maas.aliyuncs.com"
-        components.path = "/api-ws/v1/realtime"
-        components.queryItems = [.init(name: "model", value: model.rawValue)]
+        switch model {
+        case .off:
+            throw QwenTranslationError.configuration
+        case .liveTranslateFlashRealtime:
+            components.host = "\(workspace).ap-southeast-1.maas.aliyuncs.com"
+            components.path = "/api-ws/v1/realtime"
+            components.queryItems = [.init(name: "model", value: model.rawValue)]
+        case .audio31RealtimePlus, .audio31RealtimeFlash:
+            components.host = "maas.qwencloudapi.com"
+            components.path = "/api-ws/v1/realtime"
+            components.queryItems = [.init(name: "model", value: model.rawValue)]
+        case .audio4Live:
+            components.host = "ap-southeast-1.maas.qwencloudapi.com"
+            components.path = "/api-ws/v1/live"
+            components.queryItems = [.init(name: "model", value: model.rawValue)]
+        case .audio4ASRStreaming:
+            components.host = "ap-southeast-1.maas.qwencloudapi.com"
+            components.path = "/api-ws/v1/inference"
+        }
         guard let url = components.url else { throw QwenTranslationError.configuration }
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
@@ -492,6 +627,42 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
         return code
     }
 
+    static func asrLanguageHintCode(_ language: LanguageOption) -> String? {
+        guard let code = language.id.lowercased().split(separator: "-").first.map(String.init),
+              code.range(of: "^[a-z]{2,3}$", options: .regularExpression) != nil else {
+            return nil
+        }
+        return code
+    }
+
+    static func streamingASRRunTaskMessage(taskID: String, sourceLanguageCode: String?) throws -> String {
+        var parameters: [String: Any] = [
+            "format": "pcm",
+            "sample_rate": sampleRate,
+            "intermediate_result_enabled": true,
+            "heartbeat": true,
+        ]
+        if let sourceLanguageCode, !sourceLanguageCode.isEmpty {
+            parameters["language_hints"] = [sourceLanguageCode]
+        }
+        let json: [String: Any] = [
+            "header": [
+                "action": "run-task",
+                "task_id": taskID,
+                "streaming": "duplex",
+            ],
+            "payload": [
+                "task_group": "audio",
+                "task": "asr",
+                "function": "recognition",
+                "model": QwenTranslationModel.audio4ASRStreaming.rawValue,
+                "parameters": parameters,
+                "input": [String: Any](),
+            ],
+        ]
+        return String(decoding: try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]), as: UTF8.self)
+    }
+
     static func configuration(
         language: String,
         audioOutputEnabled: Bool,
@@ -499,13 +670,27 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
     ) throws -> String {
         let session: [String: Any]
         switch model {
-        case .off:
+        case .off, .audio4ASRStreaming:
             throw QwenTranslationError.configuration
         case .liveTranslateFlashRealtime:
             session = [
                 "output_modalities": audioOutputEnabled ? ["text", "audio"] : ["text"],
                 "translation": ["language": language]
             ]
+        case .audio4Live:
+            session = [
+                "model": "beta",
+                "modalities": audioOutputEnabled ? ["text", "audio"] : ["text"],
+                "voice": "zhixia",
+                "delegation": ["type": "none"],
+                "instructions": "Translate each spoken utterance into \(translationLanguageName(language)). Detect the source language automatically. Return only the translation, preserving meaning and tone. Do not answer the speaker or add commentary."
+            ]
+            let json: [String: Any] = [
+                "type": "session.update",
+                "event_id": UUID().uuidString.replacingOccurrences(of: "-", with: ""),
+                "session": session,
+            ]
+            return String(decoding: try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]), as: UTF8.self)
         case .audio31RealtimePlus, .audio31RealtimeFlash:
             session = [
                 "modalities": audioOutputEnabled ? ["text", "audio"] : ["text"],
@@ -541,12 +726,27 @@ final class QwenRealtimeTranslationService: @unchecked Sendable {
 }
 
 enum QwenClientMessage: Sendable {
-    case configuration(String), audio(Data), finish
+    case configuration(String), audio(Data), liveAudio(Data), binaryAudio(Data), finish, liveClose, streamingASRFinish(taskID: String)
+
+    var audioData: Data? {
+        switch self {
+        case .audio(let data), .liveAudio(let data), .binaryAudio(let data): data
+        case .configuration, .finish, .liveClose, .streamingASRFinish: nil
+        }
+    }
+
     var text: String {
         switch self {
         case .configuration(let text): text
         case .audio(let data): "{\"type\":\"input_audio_buffer.append\",\"audio\":\"\(data.base64EncodedString())\"}"
+        case .liveAudio(let data):
+            "{\"type\":\"session.input_audio.append\",\"event_id\":\"\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))\",\"audio\":\"\(data.base64EncodedString())\"}"
+        case .binaryAudio: ""
         case .finish: "{\"type\":\"session.finish\"}"
+        case .liveClose:
+            "{\"type\":\"session.close\",\"event_id\":\"\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))\"}"
+        case .streamingASRFinish(let taskID):
+            "{\"header\":{\"action\":\"finish-task\",\"streaming\":\"duplex\",\"task_id\":\"\(taskID)\"},\"payload\":{\"input\":{}}}"
         }
     }
 }
@@ -583,8 +783,48 @@ enum QwenServerEvent: Sendable {
 
     static func parse(_ data: Data, model: QwenTranslationModel = .liveTranslateFlashRealtime) throws -> Self {
         guard data.count <= QwenRealtimeTranslationService.maximumMessageBytes,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let type = json["type"] as? String else { throw QwenTranslationError.invalidResponse }
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw QwenTranslationError.invalidResponse
+        }
+
+        if model.usesStreamingASRProtocol {
+            guard let header = json["header"] as? [String: Any],
+                  let event = header["event"] as? String else {
+                throw QwenTranslationError.invalidResponse
+            }
+            switch event {
+            case "task-started":
+                return .updated(nil, ["text"])
+            case "result-generated":
+                guard let payload = json["payload"] as? [String: Any],
+                      let output = payload["output"] as? [String: Any],
+                      let sentence = output["sentence"] as? [String: Any] else {
+                    return .ignored
+                }
+                if sentence["heartbeat"] as? Bool == true {
+                    return .ignored
+                }
+                let text = sentence["text"] as? String ?? ""
+                let sentenceEnd = sentence["sentence_end"] as? Bool ?? false
+                let id: String
+                if let intID = sentence["sentence_id"] as? Int {
+                    id = "s-\(intID)"
+                } else if let strID = sentence["sentence_id"] as? String, !strID.isEmpty {
+                    id = strID
+                } else {
+                    id = "s-0"
+                }
+                return .source(id, text, sentenceEnd)
+            case "task-finished":
+                return .finished
+            case "task-failed":
+                return .failure
+            default:
+                return .ignored
+            }
+        }
+
+        guard let type = json["type"] as? String else { throw QwenTranslationError.invalidResponse }
         func string(_ key: String) throws -> String {
             guard let value = json[key] as? String else { throw QwenTranslationError.invalidResponse }
             return value
@@ -593,6 +833,50 @@ enum QwenServerEvent: Sendable {
             let id = try string("item_id")
             guard !id.isEmpty, id.utf8.count <= 512 else { throw QwenTranslationError.invalidResponse }
             return id
+        }
+        if model.usesLiveProtocol {
+            func segmentID(prefix: String) -> String {
+                if let startMs = json["start_ms"] as? NSNumber {
+                    return "\(prefix)-\(startMs.int64Value)"
+                }
+                if let eventID = json["event_id"] as? String, !eventID.isEmpty {
+                    return "\(prefix)-\(eventID)"
+                }
+                return "\(prefix)-0"
+            }
+            switch type {
+            case "session.created":
+                return .created
+            case "session.updated":
+                guard let session = json["session"] as? [String: Any] else {
+                    throw QwenTranslationError.invalidResponse
+                }
+                if let delegation = session["delegation"] as? [String: Any],
+                   let delegationType = delegation["type"] as? String,
+                   delegationType != "none" {
+                    throw QwenTranslationError.invalidResponse
+                }
+                let modalities = session["modalities"] as? [String] ?? ["text"]
+                return .updated(nil, modalities)
+            case "session.input_transcript.delta":
+                return try .source(segmentID(prefix: "in"), string("delta"), false)
+            case "session.output_transcript.delta":
+                return try .translation(segmentID(prefix: "out"), string("delta"), false)
+            case "session.output_audio.delta":
+                guard let audio = Data(base64Encoded: try string("delta")), !audio.isEmpty, audio.count.isMultiple(of: 2) else {
+                    throw QwenTranslationError.invalidResponse
+                }
+                return .audio(audio)
+            case "session.closed":
+                return .finished
+            case "error":
+                return .failure
+            case "session.paused", "session.resumed", "session.usage.updated", "session.event",
+                 "session.input_audio.muted", "session.input_audio.unmuted":
+                return .ignored
+            default:
+                return .ignored
+            }
         }
         switch type {
         case "session.created", "session.updated":

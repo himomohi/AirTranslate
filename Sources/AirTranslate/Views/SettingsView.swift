@@ -11,6 +11,7 @@ struct SettingsView: View {
     @State private var speechRecognitionPermission: CapturePermissionStatus = .unknown
     @State private var showsAudioFileTools = false
     @State private var showsInactiveAppleSettings = false
+    @State private var showsModelLicensesSheet = false
 
     var body: some View {
         NavigationSplitView {
@@ -260,6 +261,7 @@ struct SettingsView: View {
                 .disabled(isSessionConfigurationLocked)
                 .accessibilityIdentifier("settingsAzureModelPicker")
                 SettingsNoticeRow(text: AzureMAICopy.detail(for: session.azureTranscriptionModel), systemImage: "waveform")
+                SettingsNoticeRow(text: AzureMAICopy.licenseNotice, systemImage: "doc.text")
                 if let azureConfigurationIssue {
                     SettingsNoticeActionRow(
                         text: azureConfigurationIssue,
@@ -546,6 +548,7 @@ struct SettingsView: View {
                     .task(id: session.speechSynthesisModel.rawValue + session.targetLanguage.id) {
                         await session.refreshMAIVoices()
                     }
+                    SettingsNoticeRow(text: MAIVoiceCopy.licenseNotice, systemImage: "doc.text")
                     if let message = session.maiVoiceCatalogMessage {
                         SettingsNoticeRow(text: message, systemImage: "info.circle")
                     }
@@ -556,6 +559,35 @@ struct SettingsView: View {
                     if !session.hasOpenRouterAPIKey {
                         SettingsNoticeActionRow(text: MAIVoiceCopy.keyRequired, systemImage: "key", actionTitle: MAIVoiceCopy.configure) {
                             session.requestedAPIKeyProvider = .openRouter
+                            selectedCategory.wrappedValue = .apiKeys
+                        }
+                    }
+                }
+
+                if session.speechSynthesisModel.isQwenTTS {
+                    SettingsControlRow(
+                        title: QwenCopy.ttsVoiceLabel,
+                        detail: QwenCopy.ttsVoiceDetail,
+                        systemImage: "person.wave.2"
+                    ) {
+                        Picker(QwenCopy.ttsVoiceLabel, selection: lockedSessionConfigurationBinding($session.qwenTTSVoiceName)) {
+                            ForEach(SpeechSynthesisModel.qwenAudio4TTSVoices, id: \.id) { voice in
+                                Text(voice.name).tag(voice.id)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .disabled(isSessionConfigurationLocked)
+                        .accessibilityLabel(QwenCopy.ttsVoiceLabel)
+                        .accessibilityIdentifier("qwenTTSVoicePicker")
+                    }
+                    if !session.hasQwenAPIKey {
+                        SettingsNoticeActionRow(
+                            text: QwenCopy.ttsKeyRequired,
+                            systemImage: "key",
+                            actionTitle: QwenCopy.ttsConfigure
+                        ) {
+                            session.requestedAPIKeyProvider = .qwen
                             selectedCategory.wrappedValue = .apiKeys
                         }
                     }
@@ -920,6 +952,43 @@ struct SettingsView: View {
                     systemImage: "lock.shield",
                     value: SettingsCopy.macOSKeychain
                 )
+            }
+
+            SettingsGroup(title: ModelLicenseCatalog.sectionTitle) {
+                SettingsNoticeRow(text: ModelLicenseCatalog.overviewText, systemImage: "doc.text")
+
+                SettingsValueRow(
+                    title: "AirTranslate",
+                    detail: "Copyright 2026 himomohi",
+                    systemImage: "checkmark.seal",
+                    value: "Apache-2.0"
+                )
+
+                SettingsValueRow(
+                    title: "Microsoft AI (MAI)",
+                    detail: ModelLicenseCatalog.maiSummaryLine,
+                    systemImage: "cloud",
+                    value: "Proprietary · BYOK"
+                )
+
+                SettingsValueRow(
+                    title: "EmbeddingGemma 2",
+                    detail: "Apache-2.0 + Google Gemma Prohibited Use Policy",
+                    systemImage: "internaldrive",
+                    value: "Apache-2.0 + Policy"
+                )
+
+                SettingsNoticeActionRow(
+                    text: "THIRD_PARTY_NOTICES.md",
+                    systemImage: "list.bullet.rectangle",
+                    actionTitle: ModelLicenseCatalog.viewFullButtonTitle
+                ) {
+                    showsModelLicensesSheet = true
+                }
+                .accessibilityIdentifier("openModelLicensesSheetButton")
+            }
+            .sheet(isPresented: $showsModelLicensesSheet) {
+                ModelLicensesSheetView()
             }
 
         }

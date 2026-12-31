@@ -233,7 +233,7 @@ struct APIKeySettingsView: View {
     }
 
     private var selectedQwenModel: QwenTranslationModel {
-        session.qwenTranslationModel.isEnabled ? session.qwenTranslationModel : .liveTranslateFlashRealtime
+        session.qwenTranslationModel.isEnabled ? session.qwenTranslationModel : session.preferredQwenModel
     }
 
     private func save(_ key: String, for provider: CredentialProvider) throws {

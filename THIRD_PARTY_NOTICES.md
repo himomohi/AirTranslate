@@ -12,7 +12,7 @@ AirTranslate는 [Apache-2.0](LICENSE)으로 배포됩니다. 외부 코드와 �
 | [FluidInference/FluidAudio · 5ce73147](https://github.com/FluidInference/FluidAudio/tree/5ce731476a5e815c42635ea79e58bf37642fcb5c) | Adapted Cohere configuration, feature extraction and decoding in [CohereTranscribePipeline.swift](Sources/AirTranslate/Services/CohereTranscribePipeline.swift). AirTranslate adds bounded file decoding, live chunking, vDSP processing and cancellation. | [Apache-2.0](https://github.com/FluidInference/FluidAudio/blob/5ce731476a5e815c42635ea79e58bf37642fcb5c/LICENSE) |
 | [john-rocky/eg2-transcribe · e9c1c265](https://github.com/john-rocky/eg2-transcribe/tree/e9c1c2653ff2ebe81447394b3cf22e407433dbed) | Adapted the [log-Mel extractor](Sources/AirTranslate/Services/EmbeddingGemmaAudioFeatures.swift) and [Core AI file transcription pipeline](Sources/AirTranslate/Services/EmbeddingGemmaTranscriber.swift). AirTranslate adds windowed decoding, input checks, cancellation and serialized inference. | [Apache-2.0](https://github.com/john-rocky/eg2-transcribe/blob/e9c1c2653ff2ebe81447394b3cf22e407433dbed/LICENSE) |
 
-[Bundle packaging](script/install_notices.sh) copies `LICENSE` and `NOTICE` into `Contents/Resources` and the MIT and Tencent license texts into `Contents/Resources/ThirdParty`.
+[Bundle packaging](script/install_notices.sh) copies `LICENSE`, `NOTICE`, and `THIRD_PARTY_NOTICES.md` into `Contents/Resources` and the MIT and Tencent license texts into `Contents/Resources/ThirdParty`.
 
 ## Optional model downloads · 사용자가 선택해 받는 모델
 
@@ -26,7 +26,7 @@ The app downloads these weights from Hugging Face on request and verifies the fi
 | Hy-MT3 1.8B · GGUF Q4_K_M | [Tencent · Hy-MT3-1.8B-GGUF @ 02969629](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/tree/02969629feae5b30a9c084179517a5de188f8862) | [Apache-2.0](Resources/ThirdParty/Hy-MT3-LICENSE.txt) |
 | Hy-MT3 7B · GGUF Q4_K_M | [Tencent · Hy-MT3-7B-GGUF @ 4447cb3f](https://huggingface.co/tencent/Hy-MT3-7B-GGUF/tree/4447cb3fa166b0a9b7219fe942a7fa979ac46423) | [Apache-2.0](Resources/ThirdParty/Hy-MT3-LICENSE.txt) |
 | Cohere Transcribe 2.0 Nano · 450M | [FluidInference · Core ML q8 @ e662d2c9](https://huggingface.co/FluidInference/cohere-transcribe-2.0-nano-coreml/tree/e662d2c9cf781c4a6303f023d99999e8acfcbe87), converted from [Cohere Labs Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) | Apache-2.0 |
-| KoASR Nano 450M · V5.1.3 | [DictionLabs · Core ML int8 @ 756ff2f3](https://huggingface.co/DictionLabs/koasr-nano-450m-coreml/tree/756ff2f3e3d9c7cc71064356d7f67e5cfb89b0e7), converted from [Woonggi Min’s Korean fine-tune](https://huggingface.co/minpeter/koasr-nano-450m) of Cohere Transcribe 2.0 Nano | [Apache-2.0](https://huggingface.co/DictionLabs/koasr-nano-450m-coreml/blob/756ff2f3e3d9c7cc71064356d7f67e5cfb89b0e7/LICENSE) |
+| KoASR Nano 450M · V5.1.3 | [DictionLabs · Core ML int8 @ 756ff2f3](https://huggingface.co/DictionLabs/koasr-nano-450m-coreml/tree/756ff2f3e3d9c7cc71064356d7f67e5cfb89b0e7), converted from [Woonggi Min’s Korean fine-tune](https://huggingface.co/minpeter/koasr-nano-450m) of Cohere Transcribe 2.0 Nano | [Apache-2.0](https://huggingface.co/DictionLabs/koasr-nano-450m-coreml/blob/756ff2f3e3d9c7cc71064356d7f67e5cfb89b0e7/LICENSE) (upstream declares commercial-safe, 0% AI Hub / 0% CC-BY-NC) |
 | Cohere Transcribe 2.0 · 2B | [FluidInference · Core ML f16 @ 3e9a4f2e](https://huggingface.co/FluidInference/cohere-transcribe-2.0-coreml/tree/3e9a4f2e3a86282173b26554533434beae79d29e), converted from [Cohere Labs 2B](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) | Apache-2.0 |
 | EmbeddingGemma 2 Transcribe · English files | [mlboydaisuke (john-rocky) · Core AI @ 76865ae4](https://huggingface.co/mlboydaisuke/EmbeddingGemma-2-Transcribe-CoreAI/tree/76865ae46793e05617c2a7420454b0c7eb8541a4) | [Apache-2.0](https://huggingface.co/mlboydaisuke/EmbeddingGemma-2-Transcribe-CoreAI/blob/76865ae46793e05617c2a7420454b0c7eb8541a4/LICENSE) and the [Gemma Prohibited Use Policy](https://ai.google.dev/gemma/prohibited_use_policy) |
 
@@ -36,17 +36,36 @@ The manifests for [Hy-MT](Sources/AirTranslate/Models/HyMTTranslationOptions.swi
 
 ## Apple frameworks and external services · 시스템 기능과 외부 서비스
 
-macOS supplies Speech, Translation, Natural Language, Foundation Models, system speech synthesis, Core ML, Core AI and SF Symbols. Apple manages its own models and language packs. Apple’s terms apply.
+macOS supplies Speech, Translation, Natural Language, Foundation Models, system speech synthesis, Core ML, Core AI and SF Symbols. Apple manages its own models and language packs. [Apple’s macOS license agreement](https://www.apple.com/legal/sla/) applies.
 
-The following optional API services process requests under their providers’ terms. Their model weights are hosted by the providers. See [engine selection](README.md#engines), [model IDs](Sources/AirTranslate/Models/ProcessingModeInfo.swift) and the [privacy notice](Release/PRIVACY-NOTICE.md) for setup and data flow.
+**BYOK (Bring Your Own Key) architectural boundary · 개인 키 기반 클라우드 분리 원칙:** AirTranslate (Apache-2.0) does **not** bundle, redistribute, or host any cloud provider’s model weights or shared API keys. Users configure their own accounts and API keys directly in macOS Keychain, and each provider’s own terms, billing, privacy policy, and preview conditions apply.
 
-아래 서비스는 각 제공자가 운영합니다. 해당 기능을 선택하면 제공자별 약관과 비용이 적용됩니다. 전송하는 데이터는 [개인정보 안내](Release/PRIVACY-NOTICE.md)에서 확인할 수 있습니다.
+AirTranslate(Apache-2.0)는 어떤 클라우드 제공자의 모델 가중치나 공용 API 키도 포함·재배포하지 않습니다. 모든 선택형 클라우드 엔진은 사용자 개인 키(BYOK)로 직접 호출하며 각 제공자의 약관·과금·Preview 조건이 적용됩니다.
 
-| Feature | Providers and model families |
-| --- | --- |
-| Speech transcription and live translation | [OpenAI Audio](docs/openai-realtime.md), Google Gemini Live, Meta Scribe, [Microsoft Azure MAI](docs/microsoft-mai-audio.md), [Nari Qwen3-ASR](docs/nari-stt.md), [xAI Grok](docs/grok-stt.md), [Alibaba Cloud Qwen](docs/qwen-livetranslate.md), [Soniox](docs/soniox-stt-translation.md), [Mistral Voxtral](docs/mistral-voxtral-stt.md) |
-| Speech output | [Google Gemini TTS](Sources/AirTranslate/Models/IntelligenceModel.swift) and [Microsoft MAI-Voice via OpenRouter](docs/microsoft-mai-audio.md) |
-| Transcript candidate selection | [TypeSafe Jev](docs/apple-translation-options.md) |
+### Microsoft AI (MAI) licensing clarification · Microsoft MAI 라이선스 명확화
+
+- **Proprietary closed-weight models:** `MAI-Transcribe-2`, `MAI-Transcribe-2.5`, `MAI-Transcribe-2-Streaming`, `MAI-Voice-2.1`, and `MAI-Voice-2.1-Flash` are proprietary Microsoft AI models. They are **not** open-source or open-weight models, and no MAI model weights are distributed with AirTranslate.
+- **Commercial APIs vs. MAI Labs web playground:** Microsoft’s consumer web playground (`microsoft.ai` / MAI Labs) is restricted to personal, non-commercial use only. **AirTranslate does NOT use MAI Labs.** AirTranslate calls commercial cloud APIs using the user’s own credentials: **Azure Speech / Microsoft Foundry** for transcription, and **OpenRouter** for MAI-Voice synthesis.
+- **Public Preview status:** `MAI-Transcribe-2.5` and `MAI-Transcribe-2-Streaming` are Public Preview services provided without a service-level agreement (SLA) under the [Supplemental Terms of Use for Microsoft Azure Previews](https://azure.microsoft.com/support/legal/preview-supplemental-terms/).
+- **Speaker consent:** Users must obtain any legally required consent before recording or transcribing third-party voices.
+
+### Complete cloud provider license & terms matrix · 전체 클라우드 모델 라이선스 및 약관
+
+| Provider · 제공자 | Models used in AirTranslate · 사용 모델 | License / access · 라이선스 | Governing terms · 적용 약관 |
+| --- | --- | --- | --- |
+| **Apple** | Speech, Translation, Core ML, Core AI, ScreenCaptureKit | Proprietary OS frameworks (on-device) | [Apple macOS SLA](https://www.apple.com/legal/sla/) |
+| **Microsoft AI (MAI)** | `MAI-Transcribe-2`, `MAI-Transcribe-2.5` (Preview), `MAI-Transcribe-2-Streaming` (Preview), `MAI-Voice-2.1`, `MAI-Voice-2.1-Flash` | Proprietary · BYOK commercial API (Azure Speech / Foundry / OpenRouter; **not** MAI Labs playground) | [Microsoft Product Terms](https://www.microsoft.com/licensing/terms), [Azure Preview Terms](https://azure.microsoft.com/support/legal/preview-supplemental-terms/), [OpenRouter Terms](https://openrouter.ai/terms) |
+| **OpenAI** | `gpt-realtime-translate`, `gpt-live-transcribe`, `gpt-transcribe`, `gpt-6-luna` | Proprietary · BYOK | [OpenAI Terms of Use](https://openai.com/policies/terms-of-use/) |
+| **Google Gemini** | `gemini-4-live-translate`, `gemini-transcribe-live-1`, `gemini-3.8-flash-tts`, `gemini-3.8-flash-lite-tts` | Proprietary · BYOK | [Gemini API Additional Terms](https://ai.google.dev/gemini-api/terms) |
+| **Meta** | `muse-voice-transcribe-1.0` | Proprietary · BYOK | [Meta Developer Documentation](https://dev.meta.ai/docs/overview) |
+| **Nari Labs** | `qwen3-asr-fast`, `qwen3-asr` (free beta retired) | Proprietary API · BYOK | [Nari Labs Pricing & Terms](https://narilabs.com/pricing/) |
+| **SpaceXAI (xAI)** | `grok-voice-transcribe-2.0` | Proprietary · BYOK | [xAI Terms of Service](https://x.ai/legal/terms-of-service) |
+| **Alibaba Cloud · QwenCloud** | `qwen3.8-livetranslate-flash-realtime`, `qwen-audio-4-live`, `qwen-audio-4-asr-streaming`, `qwen-audio-4-asr`, `qwen-audio-4-tts`, `qwen-audio-3.1-realtime-plus`, `qwen-audio-3.1-realtime-flash`, `qwen-audio-3.1-asr-flash-filetrans` | Proprietary · BYOK (Singapore region) | [QwenCloud Documentation](https://docs.qwencloud.com/developer-guides/getting-started/introduction) |
+| **Soniox** | `stt-rt-v6` | Proprietary · BYOK | [Soniox Pricing & Terms](https://soniox.com/pricing) |
+| **Mistral AI** | `voxtral-mini-transcribe-realtime-3-1` (Public Preview) | Proprietary · BYOK (Preview) | [Mistral AI Terms of Service](https://mistral.ai/terms/) |
+| **TypeSafe (Jev)** | `/v1/systemone` (experimental, off by default) | Proprietary · BYOK | Provider account terms |
+
+See [engine selection](README.md#engines), [model IDs](Sources/AirTranslate/Models/ProcessingModeInfo.swift), [Microsoft MAI guide](docs/microsoft-mai-audio.md), [Qwen guide](docs/qwen-livetranslate.md), and the [privacy notice](Release/PRIVACY-NOTICE.md) for setup and data flow.
 
 ## Documentation and verification · 문서와 검증 도구
 
