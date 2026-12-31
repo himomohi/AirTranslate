@@ -19,6 +19,8 @@ enum EmbeddingGemmaCopy {
     static var captureActive: String { copy("Stop live capture before running this experimental model to avoid competing for resources.", "실험 모델이 자원을 함께 사용하지 않도록 실시간 캡처를 종료한 뒤 실행하세요.", "実験モデルとのリソース競合を避けるため、ライブキャプチャを停止してから実行してください。", "请先停止实时采集，以免与实验模型争用资源。") }
     static var empty: String { copy("No English speech was recognized. Check the audio and language.", "인식된 영어 음성이 없습니다. 음원과 언어를 확인하세요.", "英語の音声を認識できませんでした。音源と言語を確認してください。", "未识别到英语语音。请检查音频和语言。") }
     static var source: String { copy("About the method and model", "방법·모델 정보", "手法とモデルについて", "方法与模型信息") }
+    static var prohibitedUsePolicyNotice: String { copy("Model weights are Apache-2.0. Deployments must also follow Google's Gemma Prohibited Use Policy.", "모델 가중치는 Apache-2.0이며, 사용 시 Google의 Gemma 금지 사용 정책(Prohibited Use Policy)을 준수해야 합니다.", "モデル重みは Apache-2.0 です。利用時は Google の Gemma 禁止使用ポリシーを遵守してください。", "模型权重采用 Apache-2.0，部署时还须遵守 Google Gemma 禁止使用政策。") }
+    static var prohibitedUsePolicyLinkTitle: String { copy("Gemma Prohibited Use Policy", "Gemma 금지 사용 정책 보기", "Gemma 禁止使用ポリシー", "Gemma 禁止使用政策") }
     static func measurements(duration: Double, elapsed: Double) -> String {
         String(format: copy("Audio %.1f s · processing %.2f s (this run)", "음원 %.1f초 · 처리 %.2f초 (이번 실행)", "音声 %.1f秒・処理 %.2f秒（今回の実行）", "音频 %.1f 秒 · 处理 %.2f 秒（本次运行）"), duration, elapsed)
     }

@@ -30,14 +30,14 @@ AirTranslate captures audio playing on your Mac, transcribes it live, translates
 
 ## Download
 
-Latest release **v1.32.3** · [Watch the demo video](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
+Latest release **v1.33.0** · [Watch the demo video](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
 
-> Fixes [#39](https://github.com/himomohi/AirTranslate/issues/39): update checks now send proper GitHub API headers (`User-Agent` and `X-GitHub-Api-Version`) and fall back to the verified `github.com/himomohi/AirTranslate/releases/latest` redirect when `api.github.com` fails (such as shared VPN/Shadowrocket exit IPs hitting API rate limits or transient network errors). Fallback results link directly to the official GitHub release notes without skipping installer verification.
+> Adds the **Qwen-Audio-4** model series (`qwen-audio-4-live`, `qwen-audio-4-asr-streaming`, `qwen-audio-4-asr`, `qwen-audio-4-tts`) using your Singapore QwenCloud API key (no workspace ID required), adds a full **Licenses & Model Terms** section and sheet inside Settings > Info (bundling `THIRD_PARTY_NOTICES.md`), clarifies **Microsoft MAI** commercial API vs. personal-only MAI Labs playground boundaries and **EmbeddingGemma 2** policy requirements, fixes Qwen ASR streaming readiness/transcribe-only edge cases, and upgrades the License overview tables across all four READMEs.
 
 - [Download AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [Download AirTranslate-1.32.3.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.32.3/AirTranslate-1.32.3.zip)
+- [Download AirTranslate-1.33.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.33.0/AirTranslate-1.33.0.zip)
 - [Download AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.32.3 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.32.3)
+- [AirTranslate 1.33.0 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.33.0)
 - [View release history](Release/VERSION-HISTORY.md)
 
 The open-source DMG and ZIP are ad-hoc signed and not Apple-notarized. If macOS blocks the first launch, follow the [installation guide](docs/GETTING-STARTED.md). Check the DMG hash with:
@@ -219,6 +219,12 @@ Keep user-facing release chronology in [CHANGELOG.md](CHANGELOG.md). README file
 ## License
 
 AirTranslate is released under the [Apache License 2.0](LICENSE). Copyright attribution is provided in [NOTICE](NOTICE).
+
+| Category | Models / Components | License & Terms |
+| --- | --- | --- |
+| **App & bundled OSS** | AirTranslate, `llama.cpp` b12317, adapted `FluidAudio` / `eg2-transcribe` | Apache-2.0 / MIT (included in `Contents/Resources/ThirdParty`) |
+| **Optional on-device downloads** | `Hy-MT2/3`, `Cohere Transcribe 2.0`, `KoASR Nano 450M` (commercial-safe), `EmbeddingGemma 2` | Apache-2.0 (+ Google [Gemma Prohibited Use Policy](https://ai.google.dev/gemma/prohibited_use_policy) for EmbeddingGemma 2); downloaded on request, never bundled |
+| **Optional cloud APIs (BYOK)** | **Microsoft MAI** (Azure Speech / Foundry / OpenRouter — **not** personal-only MAI Labs playground; Preview has no SLA), OpenAI, Google Gemini, Meta, Nari, xAI, Alibaba Cloud Qwen (incl. Qwen-Audio-4), Soniox, Mistral, TypeSafe Jev | Proprietary cloud APIs with your own API key; zero model weights or shared keys are bundled |
 
 [Model and open source credits](THIRD_PARTY_NOTICES.md) lists the bundled llama.cpp runtime, code adapted from FluidAudio and eg2-transcribe, optional Hy-MT, Cohere, KoASR and EmbeddingGemma downloads (including the Gemma Prohibited Use Policy), and the full BYOK license/terms matrix for every cloud provider (including Microsoft MAI commercial APIs vs. MAI Labs, OpenAI, Google Gemini, Meta, Nari, xAI, Alibaba Cloud Qwen, Soniox, Mistral AI, and TypeSafe Jev). No cloud model weights are bundled in AirTranslate. It also identifies the tools used for verification, including Whisper base.en.
 

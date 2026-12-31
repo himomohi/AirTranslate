@@ -94,7 +94,14 @@ struct EmbeddingGemmaTranscriptionView: View {
                         }
                     }
                 }
-                Link(EmbeddingGemmaCopy.source, destination: URL(string: "https://huggingface.co/mlboydaisuke/EmbeddingGemma-2-Transcribe-CoreAI")!)
+                Text(EmbeddingGemmaCopy.prohibitedUsePolicyNotice)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("gemmaProhibitedUsePolicyNotice")
+                HStack(spacing: 12) {
+                    Link(EmbeddingGemmaCopy.source, destination: URL(string: "https://huggingface.co/mlboydaisuke/EmbeddingGemma-2-Transcribe-CoreAI")!)
+                    Link(EmbeddingGemmaCopy.prohibitedUsePolicyLinkTitle, destination: URL(string: "https://ai.google.dev/gemma/prohibited_use_policy")!)
+                        .accessibilityIdentifier("gemmaProhibitedUsePolicyLink")
+                }
             }
             .font(.caption)
             .fixedSize(horizontal: false, vertical: true)

@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.33.0 - 2026-12-31
+
+Build **1330** adds the **Qwen-Audio-4** series (`qwen-audio-4-live`, `qwen-audio-4-asr-streaming`, `qwen-audio-4-asr`, `qwen-audio-4-tts`) using the existing Singapore QwenCloud API key without a workspace ID, adds the **Licenses & Model Terms** section and modal sheet in **Settings > Info** (bundling `THIRD_PARTY_NOTICES.md` inside the app and verifying it in `verify_release_set.py`), clarifies **Microsoft MAI** commercial API vs. personal-only MAI Labs playground boundaries and **EmbeddingGemma 2** Gemma Prohibited Use Policy directly in the UI and documentation, fixes Qwen ASR streaming readiness/transcribe-only/same-language fallback behavior, and updates all four localized READMEs with a clear 3-tier license overview table.
+
 ## 1.32.3 - 2026-12-30
 
 Build **1323** fixes [#39](https://github.com/himomohi/AirTranslate/issues/39) so **Check for Updates…** works reliably under VPNs and shared proxy exit IPs (such as Shadowrocket): adds required `User-Agent` and `X-GitHub-Api-Version` headers to the primary GitHub API check, and falls back to the strictly validated `github.com/himomohi/AirTranslate/releases/latest` redirect `Location` header when the API request hits rate limits (403/429) or transient errors.

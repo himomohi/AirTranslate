@@ -1203,6 +1203,12 @@ final class TranslationSessionStore {
                         if selectedModel != .appleSystem {
                             selectedModel = .appleSystem
                         }
+                        if qwenTranslationModel == .audio4ASRStreaming, !isTranscribeOnlyMode, sourceLanguage == targetLanguage {
+                            updateLanguagePair(
+                                source: sourceLanguage,
+                                target: fallbackTargetLanguage(excluding: sourceLanguage, preferred: .korean)
+                            )
+                        }
                         restoreFloatingCaptionDisplayModeAfterTranscribeOnly()
                     }
                 }
@@ -3156,7 +3162,8 @@ final class TranslationSessionStore {
     private var requiredLocalModelForStart: IntelligenceModel? {
         if isUsingHyMT { return .appleSpeechOnly }
         if isUsingCohere { return isTranscribeOnlyMode ? nil : .appleOnDevice }
-        if isUsingQwenTranslation || isUsingSoniox { return nil }
+        if isUsingQwenRealtimeTranslation || isUsingSoniox { return nil }
+        if isUsingQwenASRStreaming { return isTranscribeOnlyMode ? nil : .appleOnDevice }
         if isUsingNariSTT || isUsingGrokSTT || isUsingMistralSTT {
             return isTranscribeOnlyMode ? nil : .appleOnDevice
         }
@@ -4076,7 +4083,7 @@ final class TranslationSessionStore {
             if isTranscribeOnlyMode, selectedModel != .appleSystem {
                 selectedModel = .appleSystem
             }
-            if (isUsingNariSTT || isUsingGrokSTT || isUsingMistralSTT || (isUsingSoniox && !isSonioxSourceAutoDetectionEnabled) || (isUsingCohere && !isCohereSourceAutoDetectionEnabled)), sourceLanguage == targetLanguage {
+            if (isUsingNariSTT || isUsingGrokSTT || isUsingMistralSTT || isUsingQwenASRStreaming || (isUsingSoniox && !isSonioxSourceAutoDetectionEnabled) || (isUsingCohere && !isCohereSourceAutoDetectionEnabled)), sourceLanguage == targetLanguage {
                 updateLanguagePair(source: sourceLanguage, target: fallbackTargetLanguage(excluding: sourceLanguage, preferred: .korean))
             }
             if openAITranscriptionModel.isEnabled || openAITranslationModel.isEnabled {
@@ -4093,7 +4100,7 @@ final class TranslationSessionStore {
     func useTranscribeOnlyMode() {
         performBatchedSettingsUpdate {
             if isUsingHyMT { isUsingHyMT = false }
-            if qwenTranslationModel != .off { qwenTranslationModel = .off }
+            if isUsingQwenRealtimeTranslation { qwenTranslationModel = .off }
             if isUsingAzureMAI { isUsingAzureMAI = false }
             if floatingCaptionDisplayModeBeforeTranscribeOnly == nil {
                 floatingCaptionDisplayModeBeforeTranscribeOnly = floatingCaptionDisplayMode

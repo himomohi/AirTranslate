@@ -97,6 +97,8 @@ struct QwenSessionTests {
             #expect(!session.isUsingQwenRealtimeTranslation)
             #expect(!session.isUsingProviderRealtimeTranslation)
             #expect(session.hasQwenConfiguration)
+            #expect(session.startReadinessAssessment().issue == .localAssetsChecking)
+            session.useLiveOutputMode(.transcription)
             #expect(session.startReadinessAssessment().canStart)
 
             let active = session.activateLiveCallbackPipelineForTesting()
@@ -106,6 +108,35 @@ struct QwenSessionTests {
             session.deliverQwenTextForTesting("Hello world.", isFinal: true, isTranslation: false, generation: active.generation)
             #expect(session.lines.last?.sourceText == "Hello world.")
             #expect(session.lines.last?.isFinal == true)
+        }
+    }
+
+    @Test func audio4ASRStreamingSupportsTranscribeOnlyAndFallbackTargetLanguage() throws {
+        try withSession { session, _, _ in
+            session.hasQwenAPIKey = true
+            session.sourceLanguage = .english
+            session.targetLanguage = .english
+            session.useQwenTranslationMode()
+            session.qwenTranslationModel = .audio4ASRStreaming
+
+            #expect(session.targetLanguage != session.sourceLanguage)
+            #expect(!session.isTranscribeOnlyMode)
+
+            session.useLiveOutputMode(.transcription)
+            #expect(session.isTranscribeOnlyMode)
+            #expect(session.qwenTranslationModel == .audio4ASRStreaming)
+            #expect(session.startReadinessAssessment().canStart)
+
+            session.sourceLanguage = .english
+            session.targetLanguage = .english
+            session.useLiveOutputMode(.translation)
+            #expect(!session.isTranscribeOnlyMode)
+            #expect(session.qwenTranslationModel == .audio4ASRStreaming)
+            #expect(session.targetLanguage != session.sourceLanguage)
+
+            session.qwenTranslationModel = .audio4Live
+            session.useLiveOutputMode(.transcription)
+            #expect(session.qwenTranslationModel == .off)
         }
     }
 

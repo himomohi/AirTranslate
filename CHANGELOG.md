@@ -4,6 +4,32 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.33.0 - 2026-12-31
+
+### Added
+
+- **Qwen-Audio-4 model series (`QwenTranslationModel`, `QwenRealtimeTranslationService`, `QwenAudioFileTranscriptionService`, `QwenSpeechOutput`, `IntelligenceModel`):**
+  - Added **`qwen-audio-4-live`** (full-duplex WebSocket `/api-ws/v1/live` with `session.model = "beta"`, `delegation.type = "none"`, `start_ms`-scoped segment handling, and `session.close` shutdown).
+  - Added **`qwen-audio-4-asr-streaming`** (153-language duplex streaming STT via `/api-ws/v1/inference` with binary PCM16 frames, heartbeat filtering, Apple Translation pairing, and Transcribe Only mode).
+  - Added **`qwen-audio-4-asr`** synchronous HTTP file transcription (public HTTPS audio URL, up to 5 minutes, 153 languages) alongside async `qwen-audio-3.1-asr-flash-filetrans` with a model picker in Settings > General.
+  - Added **`qwen-audio-4-tts`** translated speech synthesis (138 languages, SSE streaming 24 kHz mono PCM16-to-WAV, 6 curated v4 voices, redirect-rejecting HTTP client, and device routing).
+  - All Qwen-Audio-4 models use the existing Singapore QwenCloud API key (`AirTranslate.Qwen`) without requiring a workspace ID.
+- **Model & provider license transparency (`ModelLicenseCatalog`, `ModelLicensesSheetView`, `SettingsView`, `THIRD_PARTY_NOTICES.md`, `install_notices.sh`, `verify_release_set.py`):**
+  - Added a dedicated **Licenses & Model Terms** section and full modal sheet in **Settings > Info** covering included open-source code, optional on-device downloads, Apple frameworks, and all 10 BYOK cloud API providers.
+  - Bundled `THIRD_PARTY_NOTICES.md` inside `Contents/Resources/` and added allowlist verification in `script/verify_release_set.py`.
+  - Added inline **Microsoft MAI** commercial API vs. personal-only MAI Labs playground / Public Preview no-SLA notices in Azure MAI and MAI Voice settings, plus an inline **Google Gemma Prohibited Use Policy** notice and link in `EmbeddingGemmaTranscriptionView`.
+
+### Fixed
+
+- **Qwen Audio 4 ASR Streaming mode transitions (`TranslationSessionStore`):**
+  - Require Apple Translation language assets when starting `qwen-audio-4-asr-streaming` in Translation mode while requiring no local translation assets in Transcribe Only mode.
+  - Preserve `qwen-audio-4-asr-streaming` when toggling Transcribe Only (while still turning off realtime translation models) and pick a fallback target language when switching from a same-language pair.
+
+### Documentation
+
+- Expanded `THIRD_PARTY_NOTICES.md`, `docs/microsoft-mai-audio.md`, `docs/qwen-livetranslate.md`, `docs/processing-mode-pricing.md`, and `Release/PRIVACY-NOTICE.md` with the complete BYOK cloud license matrix and official Qwen-Audio-4 endpoints and 2026-12-31 Singapore pricing.
+- Upgraded all four localized READMEs (`README.md`, `README.ko.md`, `README.ja.md`, `README.zh-CN.md`) with a scannable 3-tier **License & Model Terms** overview table and Qwen-Audio-4 / MAI clarifications.
+
 ## 1.32.3 - 2026-12-30
 
 ### Fixed

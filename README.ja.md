@@ -26,14 +26,14 @@ AirTranslateはMacで再生中の音声を取り込み、ライブで文字起�
 
 ## ダウンロード
 
-最新リリース **v1.32.3** · [デモ動画を見る](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
+最新リリース **v1.33.0** · [デモ動画を見る](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
 
-> [#39](https://github.com/himomohi/AirTranslate/issues/39) を修正しました。アップデート確認時に GitHub API ヘッダー（`User-Agent` / `X-GitHub-Api-Version`）を送信し、VPN（Shadowrocket など）経由で `api.github.com` の制限（403/429）や一時的なエラーが発生した場合は、`github.com/himomohi/AirTranslate/releases/latest` のリダイレクト先から安全に最新バージョンを確認します。
+> シンガポールの QwenCloud API キー（ワークスペース ID 不要）で動作する **Qwen-Audio-4** シリーズ 4 種（`qwen-audio-4-live`、`qwen-audio-4-asr-streaming`、`qwen-audio-4-asr`、`qwen-audio-4-tts`）を追加し、**設定 > 情報**に**ライセンスとモデル規約**画面（`THIRD_PARTY_NOTICES.md` 同梱）を新設しました。**Microsoft MAI** 商用 API と個人向け MAI Labs Web 体験版の区別、Public Preview の SLA 非対象、**EmbeddingGemma 2** 禁止使用ポリシーをアプリ内とドキュメントに明記し、Qwen ASR ストリーミングの動作改善と 4 言語 README のライセンス概要表を更新しました。
 
 - [AirTranslate.dmgをダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.32.3.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.32.3/AirTranslate-1.32.3.zip)
+- [AirTranslate-1.33.0.zipをダウンロード](https://github.com/himomohi/AirTranslate/releases/download/v1.33.0/AirTranslate-1.33.0.zip)
 - [AirTranslate.dmg.sha256をダウンロード](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.32.3 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.32.3)
+- [AirTranslate 1.33.0 リリースノート](https://github.com/himomohi/AirTranslate/releases/tag/v1.33.0)
 - [バージョン履歴を見る](Release/VERSION-HISTORY.md)
 
 オープンソースのDMGとZIPはad-hoc署名で、Appleの公証を受けていません。初回起動がブロックされた場合は[インストールガイド](docs/GETTING-STARTED.md)を確認してください。DMGのハッシュは次のように確認できます。
@@ -202,6 +202,12 @@ swift test
 ## ライセンス
 
 AirTranslateは[Apache License 2.0](LICENSE)で公開されています。著作権表記は[NOTICE](NOTICE)にあります。
+
+| 区分 | モデル / コンポーネント | ライセンス・条件 |
+| --- | --- | --- |
+| **アプリ・同梱 OSS** | AirTranslate、`llama.cpp` b12317、`FluidAudio` / `eg2-transcribe` 改変コード | Apache-2.0 / MIT（`Contents/Resources/ThirdParty` 同梱） |
+| **任意ダウンロードモデル** | `Hy-MT2/3`、`Cohere Transcribe 2.0`、`KoASR Nano 450M`（商用安全）、`EmbeddingGemma 2` | Apache-2.0（EmbeddingGemma 2 は Google [Gemma 禁止使用ポリシー](https://ai.google.dev/gemma/prohibited_use_policy)遵守が必要。アプリ非同梱） |
+| **任意クラウド API（BYOK）** | **Microsoft MAI**（Azure Speech / Foundry / OpenRouter — 個人向け MAI Labs 体験版ではない、Preview は SLA なし）、OpenAI、Google Gemini、Meta、Nari、xAI、Alibaba Cloud Qwen（Qwen-Audio-4 含む）、Soniox、Mistral、TypeSafe Jev | 非公開の商用クラウド API。各自のキーで直接呼び出し（重み・共有キー非同梱） |
 
 [モデルとオープンソースの出典](THIRD_PARTY_NOTICES.md)に、同梱の llama.cpp、FluidAudio と eg2-transcribe を基に変更したコード、任意ダウンロードの Hy-MT・Cohere・KoASR・EmbeddingGemma（Gemma 禁止使用ポリシーを含む）、および全クラウドプロバイダー（Microsoft MAI 商用 API・OpenAI・Google Gemini・Meta・Nari・xAI・Alibaba Cloud Qwen・Soniox・Mistral AI・TypeSafe Jev）の BYOK ライセンス・規約一覧を記載しています。クラウドモデルの重みはアプリに同梱されません。検証のみに使用した Whisper base.en などのツールも区別して掲載しています。
 

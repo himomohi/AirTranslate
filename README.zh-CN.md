@@ -26,14 +26,14 @@ AirTranslate 会捕获 Mac 正在播放的音频，实时转写；当你选择�
 
 ## 下载
 
-最新版本 **v1.32.3** · [观看演示视频](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
+最新版本 **v1.33.0** · [观看演示视频](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
 
-> 修复 [#39](https://github.com/himomohi/AirTranslate/issues/39)：检查更新时发送规范的 GitHub API 请求头（`User-Agent`、`X-GitHub-Api-Version`），并在通过 VPN（如 Shadowrocket）访问 `api.github.com` 遇到限流（403/429）或临时网络错误时，安全回退到 `github.com/himomohi/AirTranslate/releases/latest` 重定向地址以检测最新版本。回退路径不会跳过安装包校验，直接引导至官方发布页下载。
+> 新增 **Qwen-Audio-4** 系列四款模型（`qwen-audio-4-live`、`qwen-audio-4-asr-streaming`、`qwen-audio-4-asr`、`qwen-audio-4-tts`，使用新加坡 QwenCloud API 密钥，无需工作空间 ID），在**设置 > 信息**中新增**许可证与模型条款**页面（应用包内置 `THIRD_PARTY_NOTICES.md`）。同时明确区分 **Microsoft MAI** 商用 API 与仅限个人的 MAI Labs 网页体验版、Public Preview 无 SLA 及 **EmbeddingGemma 2** 禁止使用政策，修复 Qwen ASR 流式转写切换边界并完善四语言 README 许可证概览表。
 
 - [下载 AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [下载 AirTranslate-1.32.3.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.32.3/AirTranslate-1.32.3.zip)
+- [下载 AirTranslate-1.33.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.33.0/AirTranslate-1.33.0.zip)
 - [下载 AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.32.3 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.32.3)
+- [AirTranslate 1.33.0 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.33.0)
 - [查看版本历史](Release/VERSION-HISTORY.md)
 
 开源 DMG 和 ZIP 使用 ad-hoc 签名，尚未经过 Apple 公证。若首次启动被阻止，请参阅[安装指南](docs/GETTING-STARTED.md)。可用以下命令检查 DMG 哈希：
@@ -202,6 +202,12 @@ swift test
 ## 许可证
 
 AirTranslate 以 [Apache License 2.0](LICENSE) 发布。版权归属见 [NOTICE](NOTICE)。
+
+| 类别 | 模型 / 组件 | 许可证与条款 |
+| --- | --- | --- |
+| **应用与随附开源** | AirTranslate、`llama.cpp` b12317、改编的 `FluidAudio` / `eg2-transcribe` | Apache-2.0 / MIT（随 `Contents/Resources/ThirdParty` 提供） |
+| **可选端侧下载模型** | `Hy-MT2/3`、`Cohere Transcribe 2.0`、`KoASR Nano 450M`（可商用）、`EmbeddingGemma 2` | Apache-2.0（EmbeddingGemma 2 须遵守 Google [Gemma 禁止使用政策](https://ai.google.dev/gemma/prohibited_use_policy)；按需下载，不随包分发） |
+| **可选云端 API（BYOK）** | **Microsoft MAI**（Azure Speech / Foundry / OpenRouter — 非个人用 MAI Labs 体验版，Preview 无 SLA）、OpenAI、Google Gemini、Meta、Nari、xAI、阿里云 Qwen（含 Qwen-Audio-4）、Soniox、Mistral、TypeSafe Jev | 闭源商用云端 API，使用个人密钥直连（不打包权重或共享密钥） |
 
 [模型与开源项目来源](THIRD_PARTY_NOTICES.md)列出了应用内置的 llama.cpp、改编自 FluidAudio 和 eg2-transcribe 的代码、可选下载的 Hy-MT、Cohere、KoASR 与 EmbeddingGemma（含 Gemma 禁止使用政策），以及全部云端提供商（Microsoft MAI 商用 API、OpenAI、Google Gemini、Meta、Nari、xAI、阿里云 Qwen、Soniox、Mistral AI、TypeSafe Jev）的 BYOK 许可证与条款表。应用不打包任何云端模型权重。仅用于验证的 Whisper base.en 等工具单独列出。
 
