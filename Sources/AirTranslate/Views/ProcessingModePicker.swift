@@ -530,16 +530,9 @@ struct ProcessingModePicker: View {
                     .accessibilityValue(MetaTranscriptionModel.museVoiceTranscribe.title)
                     .accessibilityIdentifier("mainProviderModelPicker.meta")
             case .azure:
-                Picker(ModePickerCopy.model, selection: Binding(
-                    get: { session.azureTranscriptionModel },
-                    set: { if !session.isRunning && !session.isStarting { session.azureTranscriptionModel = $0 } }
-                )) {
-                    ForEach(AzureTranscriptionModel.allCases) { model in Text(model.title).tag(model) }
-                }
-                    .pickerStyle(.menu)
-                    .labelsHidden()
+                Text(AzureTranscriptionModel.transcribe2.title)
                     .accessibilityLabel(ModePickerCopy.model)
-                    .accessibilityValue(session.azureTranscriptionModel.title)
+                    .accessibilityValue(AzureTranscriptionModel.transcribe2.title)
                     .accessibilityIdentifier("mainProviderModelPicker.azure")
             }
         }

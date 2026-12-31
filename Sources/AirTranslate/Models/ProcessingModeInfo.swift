@@ -101,16 +101,6 @@ struct ProcessingModeInfo {
                  summary: copy("Live transcription with speaker labels", "화자를 구분하는 실시간 전사", "話者を区別するリアルタイム文字起こし", "区分说话人的实时转写"),
                  price: perHour("0.18"))
         case .azure:
-            if azureModel.isStreaming {
-                return Self(modelID: azureModel.rawValue,
-                     summary: copy("MAI streaming transcription · partial captions", "MAI 스트리밍 전사 · 중간 자막", "MAI ストリーミング文字起こし · 中間字幕", "MAI 流式转写 · 中间字幕"),
-                     price: perHour("0.54"))
-            }
-            if azureModel == .transcribe2_5 {
-                return Self(modelID: azureModel.rawValue,
-                     summary: copy("MAI-Transcribe-2.5 Preview · 65 languages · 5s chunks", "MAI-Transcribe-2.5 미리 보기 · 65개 언어 · 5초 구간", "MAI-Transcribe-2.5 プレビュー · 65言語 · 5秒単位", "MAI-Transcribe-2.5 预览 · 65 种语言 · 每5秒分段"),
-                     price: copy("Usage-based · check Azure Speech pricing", "사용량 기준 · Azure Speech 요금 확인", "従量課金 · Azure Speech 料金を確認", "按量计费 · 请查看 Azure Speech 定价"))
-            }
             return Self(modelID: azureModel.rawValue,
                  summary: copy("MAI-Transcribe-2 · 5-second audio chunks", "MAI-Transcribe-2 · 5초 구간 전사", "MAI-Transcribe-2 · 5秒単位の文字起こし", "MAI-Transcribe-2 · 每5秒分段转写"),
                  price: perHour("0.10") + copy(" · promo to 2026-12-31", " · 할인 ~2026-12-31", " · 割引は2026-12-31まで", " · 优惠至2026-12-31"))

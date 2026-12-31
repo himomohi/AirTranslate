@@ -99,10 +99,10 @@ enum ModelLicenseCatalog {
 
     static var maiSummaryLine: String {
         AppText.localized(
-            english: "Commercial Azure Speech / Foundry / OpenRouter APIs (not MAI Labs personal playground). Preview models carry no SLA.",
-            korean: "상업용 Azure Speech / Foundry / OpenRouter API 사용(개인용 MAI Labs 체험판 아님). Preview 모델은 SLA 미제공.",
-            japanese: "商用の Azure Speech / Foundry / OpenRouter API を利用（個人向け MAI Labs 体験版ではありません）。Preview は SLA なし。",
-            chineseSimplified: "通过商用 Azure Speech / Foundry / OpenRouter API 调用（非个人用 MAI Labs 体验版）。Preview 无 SLA。"
+            english: "Commercial Azure Speech / OpenRouter APIs (not MAI Labs personal playground).",
+            korean: "상업용 Azure Speech / OpenRouter API 사용(개인용 MAI Labs 체험판 아님).",
+            japanese: "商用の Azure Speech / OpenRouter API を利用（個人向け MAI Labs 体験版ではありません）。",
+            chineseSimplified: "通过商用 Azure Speech / OpenRouter API 调用（非个人用 MAI Labs 体验版）。"
         )
     }
 
@@ -245,15 +245,15 @@ enum ModelLicenseCatalog {
                 id: "microsoft-mai",
                 category: .cloudAPIProviders,
                 name: "Microsoft AI (MAI)",
-                models: "MAI-Transcribe-2 · MAI-Transcribe-2.5 · MAI-Transcribe-2-Streaming · MAI-Voice-2.1 · MAI-Voice-2.1-Flash",
+                models: "MAI-Transcribe-2 · MAI-Voice-2.1 · MAI-Voice-2.1-Flash",
                 licenseBadge: "Proprietary · BYOK",
                 summary: AppText.localized(
-                    english: "Closed-weight commercial cloud APIs via Azure Speech / Microsoft Foundry and OpenRouter — NOT the personal/non-commercial MAI Labs web playground. Public Preview models (2.5, Streaming) have no SLA under Microsoft Azure Preview Terms. Obtain speaker consent before recording or transcribing others.",
-                    korean: "비공개 상업용 클라우드 API(Azure Speech / Microsoft Foundry 및 OpenRouter)로 호출하며, 개인용·비상업용 MAI Labs 웹 체험판과 무관합니다. Public Preview 모델(2.5, Streaming)은 Azure Preview 약관상 SLA가 없습니다. 타인 음성 전사 시 사전 동의를 확인해야 합니다.",
-                    japanese: "非公開の商用クラウド API（Azure Speech / Microsoft Foundry、OpenRouter）経由で利用し、個人・非商用限定の MAI Labs Web 体験版とは異なります。Public Preview（2.5、Streaming）は SLA 非対象です。他者音声の文字起こしには事前同意が必要です。",
-                    chineseSimplified: "通过商用 Azure Speech / Microsoft Foundry 和 OpenRouter 调用的闭源专有云端 API，并非仅限个人非商用的 MAI Labs 网页体验版。Public Preview（2.5、Streaming）按 Azure Preview 条款无 SLA。转写他人语音前须取得同意。"
+                    english: "Closed-weight commercial cloud APIs via Azure Speech and OpenRouter — NOT the personal/non-commercial MAI Labs web playground. Obtain speaker consent before recording or transcribing others.",
+                    korean: "비공개 상업용 클라우드 API(Azure Speech 및 OpenRouter)로 호출하며, 개인용·비상업용 MAI Labs 웹 체험판과 무관합니다. 타인 음성 전사 시 사전 동의를 확인해야 합니다.",
+                    japanese: "非公開の商用クラウド API（Azure Speech、OpenRouter）経由で利用し、個人・非商用限定の MAI Labs Web 体験版とは異なります。他者音声の文字起こしには事前同意が必要です。",
+                    chineseSimplified: "通过商用 Azure Speech 和 OpenRouter 调用的闭源专有云端 API，并非仅限个人非商用的 MAI Labs 网页体验版。转写他人语音前须取得同意。"
                 ),
-                urlString: "https://azure.microsoft.com/support/legal/preview-supplemental-terms/"
+                urlString: "https://www.microsoft.com/licensing/terms"
             ),
             ModelLicenseEntry(
                 id: "openai",

@@ -216,7 +216,7 @@ struct ProcessingModePickerTests {
         #expect(ProcessingModeInfo.information(for: .grok).price.contains("0.20"))
         #expect(!ProcessingModeInfo.information(for: .grok).price.contains("0.10"))
         #expect(ProcessingModeInfo.information(for: .azure).price.contains("2026-12-31"))
-        #expect(ProcessingModeInfo.information(for: .azure, azureModel: .transcribe2_5).modelID == "MAI-Transcribe-2.5")
+        #expect(ProcessingModeInfo.information(for: .azure, azureModel: .transcribe2).modelID == "MAI-Transcribe-2")
         #expect(ProcessingModeInfo.information(for: .hyMT, hyMTModel: .hyMT3_1_8B).modelID == "Hy-MT3-1.8B-Q4_K_M")
         #expect(ProcessingModeInfo.information(for: .hyMT, hyMTModel: .hyMT3_7B).modelID == "Hy-MT3-7B-Q4_K_M")
         #expect(ProcessingModeInfo.information(for: .soniox).modelID == "stt-rt-v6")

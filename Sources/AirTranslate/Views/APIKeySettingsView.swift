@@ -123,44 +123,20 @@ struct APIKeySettingsView: View {
 
     private var azureConfiguration: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Picker(AzureMAICopy.modelLabel, selection: Binding(
-                get: { session.azureTranscriptionModel },
-                set: { if !isLocked { session.azureTranscriptionModel = $0 } }
-            )) {
-                ForEach(AzureTranscriptionModel.allCases) { model in Text(model.title).tag(model) }
-            }
-            .disabled(isLocked)
-            .accessibilityIdentifier("azureCredentialModelPicker")
             Text(CredentialsCopy.endpoint).font(.caption.weight(.medium))
-            TextField(session.azureTranscriptionModel.isStreaming ? "https://….services.ai.azure.com" : "https://….cognitiveservices.azure.com", text: Binding(
-                get: { session.azureSelectedEndpoint },
+            TextField("https://….cognitiveservices.azure.com", text: Binding(
+                get: { session.azureSpeechEndpoint },
                 set: {
                     guard !isLocked else { return }
-                    if session.azureTranscriptionModel.isStreaming { session.maiStreamingEndpoint = $0 }
-                    else { session.azureSpeechEndpoint = $0 }
+                    session.azureSpeechEndpoint = $0
                 }
             ))
             .textFieldStyle(.roundedBorder)
             .disabled(isLocked)
-            .accessibilityLabel(session.azureTranscriptionModel.isStreaming ? AzureMAICopy.streamingEndpointLabel : AzureMAICopy.endpointLabel)
+            .accessibilityLabel(AzureMAICopy.endpointLabel)
             .help(AzureMAICopy.configurationRequired)
-            if session.azureTranscriptionModel.isStreaming {
-                Text(AzureMAICopy.deploymentLabel)
-                    .font(.caption.weight(.medium))
-                    .accessibilityHidden(true)
-                TextField(AzureMAICopy.deploymentLabel, text: Binding(
-                    get: { session.maiStreamingDeployment },
-                    set: { if !isLocked { session.maiStreamingDeployment = $0.trimmingCharacters(in: .whitespacesAndNewlines) } }
-                ))
-                .textFieldStyle(.roundedBorder)
-                .disabled(isLocked)
-                .accessibilityLabel(AzureMAICopy.deploymentLabel)
-                .accessibilityIdentifier("maiStreamingDeployment")
-                Text(AzureMAICopy.streamingConfigurationDetail).font(.caption).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             if !session.hasValidAzureEndpoint {
-                Label(session.azureTranscriptionModel.isStreaming ? AzureMAICopy.streamingEndpointRequired : CredentialsCopy.endpointRequired, systemImage: "exclamationmark.circle")
+                Label(CredentialsCopy.endpointRequired, systemImage: "exclamationmark.circle")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -221,7 +197,7 @@ struct APIKeySettingsView: View {
         case .openAI: AppText.openAIAudioDescription
         case .gemini: AppText.geminiAPIKeyDescription
         case .meta: AppText.metaScribeDetail
-        case .azure: AzureMAICopy.detail(for: session.azureTranscriptionModel)
+        case .azure: AzureMAICopy.detail
         case .jev: JevCopy.detail
         case .openRouter: MAIVoiceCopy.detail
         case .nari: NariCopy.detail + "\n\n" + NariCopy.modelDetail
@@ -279,7 +255,7 @@ enum CredentialProvider: String, CaseIterable, Identifiable {
         case .openAI: "OpenAI"
         case .gemini: "Gemini"
         case .meta: "Meta"
-        case .azure: "Azure / Microsoft Foundry"
+        case .azure: "Azure Speech"
         case .jev: "TypeSafe · Jev"
         case .openRouter: "OpenRouter"
         case .nari: "Nari"

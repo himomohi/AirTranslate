@@ -4,6 +4,21 @@ All notable changes to AirTranslate are documented in this file.
 
 Former README release highlights: [English](Release/README-HISTORY/README.md), [한국어](Release/README-HISTORY/README.ko.md), [日本語](Release/README-HISTORY/README.ja.md), [简体中文](Release/README-HISTORY/README.zh-CN.md).
 
+## 1.33.1 - 2026-12-31
+
+### Changed
+
+- **Commercial GA Microsoft MAI lineup (`MicrosoftAudioModel`, `AzureMAITranscriber`, `TranslationSessionStore`, `APIKeySettingsView`, `SettingsView`, `ProcessingModePicker`, `ProcessingModeInfo`, `ModelLicenseCatalog`):**
+  - Removed the two Microsoft MAI Public Preview transcription models (`MAI-Transcribe-2.5` and `MAI-Transcribe-2-Streaming`, including `AzureMAIStreamingTranscriber` and Foundry streaming endpoint/deployment settings).
+  - Retained only commercial GA **`MAI-Transcribe-2`** (Azure Speech REST, 5-second segments) alongside **`MAI-Voice-2.1`** and **`MAI-Voice-2.1-Flash`** (OpenRouter).
+  - Automatically migrates legacy saved `"MAI-Transcribe-2.5"` or `"MAI-Transcribe-2-Streaming"` selections back to `MAI-Transcribe-2` on startup.
+  - Simplified Azure MAI titles and picker UI (dropped `(Preview)` suffix and Foundry deployment inputs).
+
+### Documentation
+
+- Bundled the updated **Apache-2.0 (§§7–8) vs. BYOK user responsibility & disclaimer boundary** into `THIRD_PARTY_NOTICES.md`, `docs/microsoft-mai-audio.md`, and all four localized READMEs.
+- Synced `docs/processing-mode-pricing.md`, `docs/GETTING-STARTED.md`, `Release/PRIVACY-NOTICE.md`, and all four localized READMEs (`README.md`, `README.ko.md`, `README.ja.md`, `README.zh-CN.md`) to **v1.33.1**.
+
 ## 1.33.0 - 2026-12-31
 
 ### Added

@@ -255,12 +255,7 @@ struct SettingsView: View {
             }
 
             if processingModeSelection.wrappedValue == .azure {
-                Picker(AzureMAICopy.modelLabel, selection: lockedSessionConfigurationBinding($session.azureTranscriptionModel)) {
-                    ForEach(AzureTranscriptionModel.allCases) { model in Text(model.title).tag(model) }
-                }
-                .disabled(isSessionConfigurationLocked)
-                .accessibilityIdentifier("settingsAzureModelPicker")
-                SettingsNoticeRow(text: AzureMAICopy.detail(for: session.azureTranscriptionModel), systemImage: "waveform")
+                SettingsNoticeRow(text: AzureMAICopy.detail, systemImage: "waveform")
                 SettingsNoticeRow(text: AzureMAICopy.licenseNotice, systemImage: "doc.text")
                 if let azureConfigurationIssue {
                     SettingsNoticeActionRow(
@@ -1191,7 +1186,7 @@ struct SettingsView: View {
         case (false, false):
             return AzureMAICopy.configurationRequired
         case (false, true):
-            return session.azureTranscriptionModel.isStreaming ? AzureMAICopy.configurationRequired : AzureMAICopy.endpointRequired
+            return AzureMAICopy.endpointRequired
         case (true, false):
             return AzureMAICopy.keyRequired
         case (true, true):

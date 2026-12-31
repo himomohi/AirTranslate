@@ -26,14 +26,14 @@ AirTranslate 会捕获 Mac 正在播放的音频，实时转写；当你选择�
 
 ## 下载
 
-最新版本 **v1.33.0** · [观看演示视频](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
+最新版本 **v1.33.1** · [观看演示视频](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
 
-> 新增 **Qwen-Audio-4** 系列四款模型（`qwen-audio-4-live`、`qwen-audio-4-asr-streaming`、`qwen-audio-4-asr`、`qwen-audio-4-tts`，使用新加坡 QwenCloud API 密钥，无需工作空间 ID），在**设置 > 信息**中新增**许可证与模型条款**页面（应用包内置 `THIRD_PARTY_NOTICES.md`）。同时明确区分 **Microsoft MAI** 商用 API 与仅限个人的 MAI Labs 网页体验版、Public Preview 无 SLA 及 **EmbeddingGemma 2** 禁止使用政策，修复 Qwen ASR 流式转写切换边界并完善四语言 README 许可证概览表。
+> 移除 Microsoft MAI Public Preview 转写模型（`MAI-Transcribe-2.5`、`MAI-Transcribe-2-Streaming` 及 Foundry 流式配置），仅保留商用正式版（GA）**`MAI-Transcribe-2`**（Azure Speech REST）与 **`MAI-Voice-2.1` / `MAI-Voice-2.1-Flash`**（OpenRouter）。已保存的旧 Preview 选择会自动迁移至 `MAI-Transcribe-2`，同时简化了 Azure MAI 界面与标签，并将 **Apache-2.0（第 7–8 条）与 BYOK 用户责任及免责声明**同步内置到 `THIRD_PARTY_NOTICES.md` 及四语言 README 中。
 
 - [下载 AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [下载 AirTranslate-1.33.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.33.0/AirTranslate-1.33.0.zip)
+- [下载 AirTranslate-1.33.1.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.33.1/AirTranslate-1.33.1.zip)
 - [下载 AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.33.0 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.33.0)
+- [AirTranslate 1.33.1 发布说明](https://github.com/himomohi/AirTranslate/releases/tag/v1.33.1)
 - [查看版本历史](Release/VERSION-HISTORY.md)
 
 开源 DMG 和 ZIP 使用 ad-hoc 签名，尚未经过 Apple 公证。若首次启动被阻止，请参阅[安装指南](docs/GETTING-STARTED.md)。可用以下命令检查 DMG 哈希：
@@ -109,7 +109,7 @@ API 驱动的引擎在 **Settings > API Keys** 中配置密钥后即可使用。
 | OpenAI 语音 | 可选择实时翻译（`gpt-realtime-translate`）、流式转写（`gpt-live-transcribe`）或提交轮次转写（`gpt-transcribe`，支持 Semantic/Server VAD）。支持按输入源自动调整降噪、流式延迟、多语言自动检测、主题提示词与关键词标签，并仅显示白名单内的错误代码和参数名，隐藏服务器原始消息。 | OpenAI。[OpenAI 实时指南](docs/openai-realtime.md) |
 | Gemini Live | 使用 Gemini 4 Live Translate 进行实时语音翻译（默认实时说话人声音复刻，可在设置中选择预设语音），或选择支持自动语音语言检测的原文转写模型。 源语音转写使用 `gemini-transcribe-live-1`，需要用户自备 Gemini API 密钥。 | Gemini |
 | Meta Scribe | 在 AirTranslate 翻译前生成带说话人标签的多语言转写。 | Meta |
-| Azure MAI | 5 秒 REST 分段 MAI-Transcribe-2 或 **MAI-Transcribe-2.5**（Public Preview，65 种语言），或提供中间字幕的 MAI-Transcribe-2-Streaming，并使用 Apple 翻译。 | 资源密钥和终结点；流式转写还需要 Foundry 部署名称 |
+| Azure MAI | 5 秒 REST 分段 MAI-Transcribe-2 与 Apple 翻译。 | Azure Speech 资源密钥和终结点 |
 | Nari STT | Nari Qwen3-ASR 原文转写，可使用麦克风或 Mac 音频。 | Nari |
 | Grok STT | 使用 Grok Voice Transcribe 2.0 转写麦克风或 Mac 音频的原文。 | SpaceXAI (xAI) |
 | Qwen LiveTranslate | Qwen3.8 是专用实时翻译模型。**Qwen Audio 4 Live** 与 Qwen Audio 3.1 Realtime Plus/Flash 是接收翻译指令的全双工实时语音对话模型。**Qwen Audio 4 ASR Streaming** 支持 153 种语言实时转写并可联动 Apple 翻译。 | 阿里云新加坡 API 密钥；仅 Qwen3.8 需要工作空间 ID |
@@ -134,11 +134,11 @@ Nari 支持手动选择输入语言及自动检测语音语言，包括韩语。
 
 ## Microsoft MAI 音频
 
-在 Azure MAI 中选择 **MAI-Transcribe-2-Streaming** 可显示中间原文字幕。请在 API 密钥设置中输入 Microsoft Foundry 资源终结点（`https://<resource>.services.ai.azure.com`）、该资源的密钥和部署名称。每 3 秒以及暂停或停止时提交音频，最终文本由 Apple 翻译。5 秒 REST 分段 **MAI-Transcribe-2** 和 **MAI-Transcribe-2.5**（Public Preview，65 种语言）仍可选择。
+请在 API 密钥设置中输入 Azure Speech 资源终结点（`https://<resource>.cognitiveservices.azure.com`）和密钥，以 5 秒 REST 分段调用 **MAI-Transcribe-2**，并使用 Apple 翻译最终文本。
 
 在译文语音输出中选择 **MAI-Voice-2.1** 或 **MAI-Voice-2.1-Flash**，并保存 **OpenRouter** 密钥。语音会匹配目标语言和公开语音列表。支持韩语，目前不支持日语。语音生成仅发送译文文本，提供方费用另行计费。[设置指南](docs/microsoft-mai-audio.md)。
 
-Microsoft MAI 模型是通过您自己的 Azure Speech / Microsoft Foundry 或 OpenRouter 密钥调用的闭源商用云端 API（并非仅限个人非商用的 MAI Labs 网页体验版）。Public Preview 模型（`MAI-Transcribe-2.5`、`MAI-Transcribe-2-Streaming`）按 Azure Preview 条款不提供 SLA。完整模型许可证与条款请参见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+Microsoft MAI 模型（`MAI-Transcribe-2`、`MAI-Voice-2.1`、`MAI-Voice-2.1-Flash`）是通过您自己的 Azure Speech 或 OpenRouter 密钥调用的闭源商用云端 API（并非仅限个人非商用的 MAI Labs 网页体验版）。完整模型许可证与条款请参见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 停止 Azure 捕获时，会在限定时间内等待最后的最终译文。空的 Azure 最终结果会清除主工作区和悬浮字幕中的临时文本。
 
@@ -207,7 +207,7 @@ AirTranslate 以 [Apache License 2.0](LICENSE) 发布。版权归属见 [NOTICE]
 | --- | --- | --- |
 | **应用与随附开源** | AirTranslate、`llama.cpp` b12317、改编的 `FluidAudio` / `eg2-transcribe` | Apache-2.0 / MIT（随 `Contents/Resources/ThirdParty` 提供） |
 | **可选端侧下载模型** | `Hy-MT2/3`、`Cohere Transcribe 2.0`、`KoASR Nano 450M`（可商用）、`EmbeddingGemma 2` | Apache-2.0（EmbeddingGemma 2 须遵守 Google [Gemma 禁止使用政策](https://ai.google.dev/gemma/prohibited_use_policy)；按需下载，不随包分发） |
-| **可选云端 API（BYOK）** | **Microsoft MAI**（Azure Speech / Foundry / OpenRouter — 非个人用 MAI Labs 体验版，Preview 无 SLA）、OpenAI、Google Gemini、Meta、Nari、xAI、阿里云 Qwen（含 Qwen-Audio-4）、Soniox、Mistral、TypeSafe Jev | 闭源商用云端 API，使用个人密钥直连（不打包权重或共享密钥） |
+| **可选云端 API（BYOK）** | **Microsoft MAI**（Azure Speech / OpenRouter — 非个人用 MAI Labs 体验版）、OpenAI、Google Gemini、Meta、Nari、xAI、阿里云 Qwen（含 Qwen-Audio-4）、Soniox、Mistral、TypeSafe Jev | 闭源商用云端 API，使用个人密钥直连（不打包权重或共享密钥） |
 
 **责任归属与免责声明：** AirTranslate 的 [Apache-2.0](LICENSE) 协议（含第 7 条免责声明与第 8 条责任限制）**仅适用于 AirTranslate 客户端源代码**。用户或部署组织在连接自有密钥（BYOK）云端 API 或下载可选第三方模型时，需自行负责核实商用/非商用资格、遵守各提供商最新条款与禁止使用政策、取得说话人同意并承担 API 费用与合规责任。本说明仅供参考，不构成法律意见。
 

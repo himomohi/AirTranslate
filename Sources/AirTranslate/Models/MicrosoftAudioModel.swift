@@ -2,19 +2,12 @@ import Foundation
 
 enum AzureTranscriptionModel: String, CaseIterable, Identifiable, Sendable {
     case transcribe2 = "MAI-Transcribe-2"
-    case transcribe2_5 = "MAI-Transcribe-2.5"
-    case transcribe2Streaming = "MAI-Transcribe-2-Streaming"
 
     var id: String { rawValue }
     var title: String { rawValue }
-    var isStreaming: Bool { self == .transcribe2Streaming }
 
     func validateEndpoint(_ endpoint: String) throws {
-        if isStreaming {
-            _ = try AzureMAIStreamingTranscriber.endpointURL(endpoint)
-        } else {
-            _ = try AzureMAITranscriber.endpointURL(endpoint)
-        }
+        _ = try AzureMAITranscriber.endpointURL(endpoint)
     }
 }
 

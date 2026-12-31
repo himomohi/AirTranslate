@@ -26,14 +26,14 @@ AirTranslate는 Mac에서 재생되는 소리를 캡처해 실시간으로 전�
 
 ## 다운로드
 
-최신 릴리스 **v1.33.0** · [데모 영상 보기](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
+최신 릴리스 **v1.33.1** · [데모 영상 보기](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
 
-> 싱가포르 QwenCloud API 키(워크스페이스 ID 불필요)로 동작하는 **Qwen-Audio-4** 시리즈 4종(`qwen-audio-4-live`, `qwen-audio-4-asr-streaming`, `qwen-audio-4-asr`, `qwen-audio-4-tts`)을 추가하고, 앱 **설정 > 정보**에 **라이선스 및 모델 약관** 화면(번들 `THIRD_PARTY_NOTICES.md` 포함)을 신설했습니다. 또한 **Microsoft MAI** 상업용 API와 개인용 MAI Labs 웹 체험판의 구분, Public Preview 무 SLA, **EmbeddingGemma 2** 금지 사용 정책 안내를 앱과 문서에 명시하고, Qwen ASR 스트리밍 전사 전용 전환/준비 상태 버그 수정 및 4개 언어 README 라이선스 요약 표를 개선했습니다.
+> Microsoft MAI Public Preview 전사 모델(`MAI-Transcribe-2.5`, `MAI-Transcribe-2-Streaming` 및 Foundry 스트리밍 설정)을 제거하고 상업용 정식(GA) **`MAI-Transcribe-2`**(Azure Speech REST)와 **`MAI-Voice-2.1` · `MAI-Voice-2.1-Flash`**(OpenRouter)만 남겼습니다. 기존에 저장된 Preview 모델 선택값은 `MAI-Transcribe-2`로 자동 전환되며, Azure MAI UI/라벨을 단순화하고 **Apache-2.0(제7·8조) 적용 범위와 BYOK 사용자 책임·면책 고지**를 번들 `THIRD_PARTY_NOTICES.md`와 4개 언어 README에 반영했습니다.
 
 - [AirTranslate.dmg 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [AirTranslate-1.33.0.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.33.0/AirTranslate-1.33.0.zip)
+- [AirTranslate-1.33.1.zip 다운로드](https://github.com/himomohi/AirTranslate/releases/download/v1.33.1/AirTranslate-1.33.1.zip)
 - [AirTranslate.dmg.sha256 다운로드](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.33.0 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.33.0)
+- [AirTranslate 1.33.1 릴리스 노트](https://github.com/himomohi/AirTranslate/releases/tag/v1.33.1)
 - [버전 이력 보기](Release/VERSION-HISTORY.md)
 
 오픈소스 DMG와 ZIP은 ad-hoc 서명 빌드이며 Apple 공증을 받지 않았습니다. 첫 실행이 차단되면 [설치 안내](docs/GETTING-STARTED.md)를 확인하세요. DMG 해시는 다음처럼 확인합니다.
@@ -109,7 +109,7 @@ API 기반 엔진은 **설정 > API 키**에서 키를 설정한 뒤 사용할 �
 | OpenAI 음성 | 실시간 번역(`gpt-realtime-translate`), 스트리밍 전사(`gpt-live-transcribe`), 커밋 턴 전사(`gpt-transcribe`, Semantic/Server VAD)를 선택합니다. 입력원별 노이즈 제거, 스트리밍 지연, 다국어 자동 감지, 주제 프롬프트, 키워드 칩을 지원하며, 허용된 설정 오류 코드/항목만 표시하고 서버 메시지 원문은 노출하지 않습니다. | OpenAI. [OpenAI 실시간 안내](docs/openai-realtime.md) |
 | Gemini Live | Gemini 4 Live Translate 실시간 음성 번역(기본 실시간 화자 음성 복제, 설정에서 프리셋 음성 선택 가능) 또는 자동 음성 언어 감지를 지원하는 원문 전사 모델을 선택합니다. 원문 전사는 `gemini-transcribe-live-1`을 사용하며 사용자가 입력한 Gemini API 키가 필요합니다. | Gemini |
 | Meta Scribe | AirTranslate 번역 전 단계의 화자 라벨 포함 다국어 전사입니다. | Meta |
-| Azure MAI | 5초 REST 구간 MAI-Transcribe-2 / **MAI-Transcribe-2.5**(Public Preview, 65개 언어) 또는 중간 자막을 제공하는 MAI-Transcribe-2-Streaming과 Apple 번역. | 리소스 키와 엔드포인트; 스트리밍은 Foundry 배포 이름도 필요 |
+| Azure MAI | 5초 REST 구간 MAI-Transcribe-2와 Apple 번역. | Azure Speech 리소스 키와 엔드포인트 |
 | Nari STT | Nari Qwen3-ASR 원문 전사입니다. 마이크나 Mac 오디오를 사용할 수 있습니다. | Nari |
 | Grok STT | 마이크나 Mac 오디오의 Grok Voice Transcribe 2.0 원문 전사입니다. | SpaceXAI (xAI) |
 | Qwen LiveTranslate | Qwen3.8은 전용 실시간 번역 모델입니다. **Qwen Audio 4 Live**와 Qwen Audio 3.1 Realtime Plus/Flash는 번역 지시를 받는 풀듀플렉스 음성 대화 모델입니다. **Qwen Audio 4 ASR Streaming**은 153개 언어 실시간 전사와 Apple 번역 연동을 지원합니다. | Alibaba Cloud 싱가포르 API 키; Qwen3.8만 워크스페이스 ID 필요 |
@@ -134,11 +134,11 @@ Nari를 새로 선택하면 크레딧이 필요한 GA Fast 모델을 사용합�
 
 ## Microsoft MAI 오디오
 
-Azure MAI에서 **MAI-Transcribe-2-Streaming**을 선택하면 중간 원문 자막을 표시합니다. API 키 설정에 Microsoft Foundry 리소스 엔드포인트(`https://<resource>.services.ai.azure.com`), 해당 리소스 키와 배포 이름을 입력하세요. 오디오는 3초마다, 일시정지·중지 시 확정하고 확정 텍스트는 Apple로 번역합니다. 5초 REST 구간 **MAI-Transcribe-2**와 **MAI-Transcribe-2.5**(Public Preview, 65개 언어)도 선택할 수 있습니다.
+API 키 설정에 Azure Speech 리소스 엔드포인트(`https://<resource>.cognitiveservices.azure.com`)와 키를 입력하면 **MAI-Transcribe-2**를 5초 REST 구간으로 호출하고 확정 텍스트를 Apple로 번역합니다.
 
 번역 음성 출력에서 **MAI-Voice-2.1** 또는 **MAI-Voice-2.1-Flash**를 선택하고 **OpenRouter** 키를 저장하세요. 번역 언어와 제공자의 음성 목록에 맞는 음성을 사용합니다. 한국어를 지원하며 일본어는 현재 지원하지 않습니다. 음성 생성에는 번역 텍스트만 전송하며 제공자 사용료는 별도입니다. [설정 안내](docs/microsoft-mai-audio.md).
 
-Microsoft MAI 모델은 사용자 개인 키(Azure Speech / Microsoft Foundry / OpenRouter)로 호출하는 비공개 상업용 클라우드 API이며, 개인용 MAI Labs 웹 체험판과 무관합니다. Public Preview 모델(`MAI-Transcribe-2.5`, `MAI-Transcribe-2-Streaming`)은 Azure Preview 약관상 SLA가 제공되지 않습니다. 전체 라이선스 및 약관은 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 정리되어 있습니다.
+Microsoft MAI 모델(`MAI-Transcribe-2`, `MAI-Voice-2.1`, `MAI-Voice-2.1-Flash`)은 사용자 개인 키(Azure Speech / OpenRouter)로 호출하는 비공개 상업용 클라우드 API이며, 개인용 MAI Labs 웹 체험판과 무관합니다. 전체 라이선스 및 약관은 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 정리되어 있습니다.
 
 Azure 캡처를 중지하면 제한 시간 안에서 마지막 확정 번역을 기다립니다. 빈 Azure 최종 결과는 메인 화면과 플로팅 자막의 임시 텍스트를 지웁니다.
 
@@ -207,7 +207,7 @@ AirTranslate는 [Apache License 2.0](LICENSE)로 공개됩니다. 저작권 표�
 | --- | --- | --- |
 | **앱 및 포함 오픈소스** | AirTranslate, `llama.cpp` b12317, `FluidAudio` / `eg2-transcribe` 수정 코드 | Apache-2.0 / MIT (`Contents/Resources/ThirdParty` 포함) |
 | **선택 설치 온디바이스 모델** | `Hy-MT2/3`, `Cohere Transcribe 2.0`, `KoASR Nano 450M`(상업용 안전), `EmbeddingGemma 2` | Apache-2.0 (EmbeddingGemma 2는 Google [Gemma 금지 사용 정책](https://ai.google.dev/gemma/prohibited_use_policy) 준수 필요; 요청 시 다운로드, 앱 미포함) |
-| **선택형 클라우드 API (BYOK)** | **Microsoft MAI**(Azure Speech / Foundry / OpenRouter — 개인용 MAI Labs 체험판 아님, Preview 무 SLA), OpenAI, Google Gemini, Meta, Nari, xAI, Alibaba Cloud Qwen(Qwen-Audio-4 포함), Soniox, Mistral, TypeSafe Jev | 비공개 상업용 API, 사용자 개인 키 직접 호출(가중치·공용 키 미포함) |
+| **선택형 클라우드 API (BYOK)** | **Microsoft MAI**(Azure Speech / OpenRouter — 개인용 MAI Labs 체험판 아님), OpenAI, Google Gemini, Meta, Nari, xAI, Alibaba Cloud Qwen(Qwen-Audio-4 포함), Soniox, Mistral, TypeSafe Jev | 비공개 상업용 API, 사용자 개인 키 직접 호출(가중치·공용 키 미포함) |
 
 **책임 소재 및 면책:** AirTranslate의 [Apache-2.0](LICENSE) 라이선스(제7조 보증 부인·제8조 책임 제한 포함)는 **AirTranslate 클라이언트 코드에만 적용**됩니다. 개인 키(BYOK) 클라우드 API를 연결하거나 선택형 온디바이스 모델을 내려받아 사용할 때의 상업·비상업 적격성 확인, 제공자 약관 및 금지 사용 정책 준수, 화자 동의 확보, API 과금 및 법적 책임은 **사용자 또는 도입 조직**에 있습니다. 본 안내는 정보 제공 목적이며 법률 자문이 아닙니다.
 

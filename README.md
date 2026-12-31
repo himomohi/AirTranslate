@@ -30,14 +30,14 @@ AirTranslate captures audio playing on your Mac, transcribes it live, translates
 
 ## Download
 
-Latest release **v1.33.0** · [Watch the demo video](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
+Latest release **v1.33.1** · [Watch the demo video](https://github.com/himomohi/AirTranslate/blob/master/docs/assets/airtranslate-readme-demo.mp4)
 
-> Adds the **Qwen-Audio-4** model series (`qwen-audio-4-live`, `qwen-audio-4-asr-streaming`, `qwen-audio-4-asr`, `qwen-audio-4-tts`) using your Singapore QwenCloud API key (no workspace ID required), adds a full **Licenses & Model Terms** section and sheet inside Settings > Info (bundling `THIRD_PARTY_NOTICES.md`), clarifies **Microsoft MAI** commercial API vs. personal-only MAI Labs playground boundaries and **EmbeddingGemma 2** policy requirements, fixes Qwen ASR streaming readiness/transcribe-only edge cases, and upgrades the License overview tables across all four READMEs.
+> Removes Microsoft MAI Public Preview transcription models (`MAI-Transcribe-2.5` and `MAI-Transcribe-2-Streaming`, including Foundry streaming fields) so AirTranslate retains only commercial GA **`MAI-Transcribe-2`** (Azure Speech REST) alongside **`MAI-Voice-2.1`** and **`MAI-Voice-2.1-Flash`** (OpenRouter). Automatically migrates legacy saved Preview selections to `MAI-Transcribe-2`, simplifies Azure MAI labels and settings, bundles the updated **Apache-2.0 (§§7–8) vs. BYOK user responsibility & disclaimer boundary** inside `THIRD_PARTY_NOTICES.md`, and syncs all four localized READMEs.
 
 - [Download AirTranslate.dmg](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg)
-- [Download AirTranslate-1.33.0.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.33.0/AirTranslate-1.33.0.zip)
+- [Download AirTranslate-1.33.1.zip](https://github.com/himomohi/AirTranslate/releases/download/v1.33.1/AirTranslate-1.33.1.zip)
 - [Download AirTranslate.dmg.sha256](https://github.com/himomohi/AirTranslate/releases/latest/download/AirTranslate.dmg.sha256)
-- [AirTranslate 1.33.0 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.33.0)
+- [AirTranslate 1.33.1 release notes](https://github.com/himomohi/AirTranslate/releases/tag/v1.33.1)
 - [View release history](Release/VERSION-HISTORY.md)
 
 The open-source DMG and ZIP are ad-hoc signed and not Apple-notarized. If macOS blocks the first launch, follow the [installation guide](docs/GETTING-STARTED.md). Check the DMG hash with:
@@ -126,7 +126,7 @@ API-backed engines become available after you configure their keys in **Settings
 | OpenAI Audio | Choose realtime translation (`gpt-realtime-translate`), streaming transcription (`gpt-live-transcribe`), or committed-turn transcription (`gpt-transcribe` with Semantic/Server VAD). Supports source-aware noise reduction, streaming delay, multi-language auto-detect, topic prompt, sanitized keywords, and allowlisted setup diagnostics without exposing raw server messages. | OpenAI. [OpenAI Realtime guide](docs/openai-realtime.md) |
 | Gemini Live | Realtime speech translation with Gemini 4 Live Translate (instant voice replication by default or optional preset voice in Settings) or source-only transcription with automatic spoken-language detection. Source-only transcription uses `gemini-transcribe-live-1` and requires a user-provided Gemini API key. | Gemini |
 | Meta Scribe | Speaker-labeled multilingual transcription before AirTranslate translation. | Meta |
-| Azure MAI | MAI-Transcribe-2 or **MAI-Transcribe-2.5** (Public Preview, 65 languages) via five-second REST chunks, or MAI-Transcribe-2-Streaming with partial captions and Apple translation. | Resource key and endpoint; Foundry deployment name for streaming |
+| Azure MAI | MAI-Transcribe-2 via five-second REST chunks with Apple translation. | Azure Speech resource key and endpoint |
 | Nari STT | Nari Qwen3-ASR source transcription from microphone or Mac audio. | Nari |
 | Grok STT | Grok Voice Transcribe 2.0 source transcription from microphone or Mac audio. | SpaceXAI (xAI) |
 | Qwen LiveTranslate | Qwen3.8 is the dedicated realtime translation model. **Qwen Audio 4 Live** and Qwen Audio 3.1 Realtime Plus/Flash are full-duplex voice-conversation models used with translation instructions. **Qwen Audio 4 ASR Streaming** provides 153-language streaming STT paired with Apple Translation. | Alibaba Cloud Singapore API key; workspace ID for Qwen3.8 only |
@@ -151,11 +151,11 @@ Choose from five text styles (Everyday, Cinema, Lecture, High contrast, and Ligh
 
 ## Microsoft MAI audio
 
-Choose **MAI-Transcribe-2-Streaming** under Azure MAI for partial source captions. Configure the Microsoft Foundry resource endpoint (`https://<resource>.services.ai.azure.com`), its key and your deployment name in API Keys. AirTranslate commits audio every three seconds and at pause/stop, then translates finalized text with Apple. The five-second REST **MAI-Transcribe-2** and **MAI-Transcribe-2.5** (Public Preview, 65 languages) options remain available.
+Configure your Azure Speech resource endpoint (`https://<resource>.cognitiveservices.azure.com`) and key in API Keys to use **MAI-Transcribe-2** in five-second REST chunks, then translate finalized text with Apple.
 
 Choose **MAI-Voice-2.1** or **MAI-Voice-2.1-Flash** in translated speech output and save an **OpenRouter** key. Voice selection follows the target language and the published voice catalog. Korean is supported; Japanese currently is not. Only translated text is sent for voice generation. Provider usage is billed separately. [Configuration details](docs/microsoft-mai-audio.md).
 
-Microsoft MAI models are proprietary closed-weight cloud APIs accessed with your own Azure Speech / Microsoft Foundry or OpenRouter credentials (not the personal-only MAI Labs web playground). Public Preview models (`MAI-Transcribe-2.5`, `MAI-Transcribe-2-Streaming`) carry no SLA under Microsoft Azure Preview Terms. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full model licenses and terms.
+Microsoft MAI models (`MAI-Transcribe-2`, `MAI-Voice-2.1`, `MAI-Voice-2.1-Flash`) are proprietary closed-weight commercial cloud APIs accessed with your own Azure Speech or OpenRouter credentials (not the personal-only MAI Labs web playground). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for full model licenses and terms.
 
 Stopping Azure capture waits for the last finalized translations within a bounded timeout. Empty final Azure results clear provisional text from both the main workspace and floating captions.
 
@@ -224,7 +224,7 @@ AirTranslate is released under the [Apache License 2.0](LICENSE). Copyright attr
 | --- | --- | --- |
 | **App & bundled OSS** | AirTranslate, `llama.cpp` b12317, adapted `FluidAudio` / `eg2-transcribe` | Apache-2.0 / MIT (included in `Contents/Resources/ThirdParty`) |
 | **Optional on-device downloads** | `Hy-MT2/3`, `Cohere Transcribe 2.0`, `KoASR Nano 450M` (commercial-safe), `EmbeddingGemma 2` | Apache-2.0 (+ Google [Gemma Prohibited Use Policy](https://ai.google.dev/gemma/prohibited_use_policy) for EmbeddingGemma 2); downloaded on request, never bundled |
-| **Optional cloud APIs (BYOK)** | **Microsoft MAI** (Azure Speech / Foundry / OpenRouter — **not** personal-only MAI Labs playground; Preview has no SLA), OpenAI, Google Gemini, Meta, Nari, xAI, Alibaba Cloud Qwen (incl. Qwen-Audio-4), Soniox, Mistral, TypeSafe Jev | Proprietary cloud APIs with your own API key; zero model weights or shared keys are bundled |
+| **Optional cloud APIs (BYOK)** | **Microsoft MAI** (Azure Speech / OpenRouter — **not** personal-only MAI Labs playground), OpenAI, Google Gemini, Meta, Nari, xAI, Alibaba Cloud Qwen (incl. Qwen-Audio-4), Soniox, Mistral, TypeSafe Jev | Proprietary cloud APIs with your own API key; zero model weights or shared keys are bundled |
 
 **Responsibility & Disclaimer:** AirTranslate's [Apache-2.0](LICENSE) license (including §§7–8 warranty disclaimer and limitation of liability) covers **only AirTranslate's client code**. Users or deploying organizations are solely responsible for verifying commercial/non-commercial eligibility, complying with each provider's terms and prohibited-use policies, obtaining speaker consent, and covering billing when connecting BYOK cloud APIs or downloading optional third-party models. This is informational, not legal advice.
 

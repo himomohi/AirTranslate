@@ -33,14 +33,15 @@ struct ModelLicenseCatalogTests {
         }
     }
 
-    @Test func maiExplicitlyDistinguishesCommercialAPIAndPreviewFromMAILabs() throws {
+    @Test func maiExplicitlyDistinguishesCommercialAPIFromMAILabs() throws {
         let mai = try #require(ModelLicenseCatalog.entries.first { $0.id == "microsoft-mai" })
         #expect(mai.category == .cloudAPIProviders)
         #expect(mai.licenseBadge.contains("Proprietary"))
         #expect(mai.licenseBadge.contains("BYOK"))
         #expect(mai.summary.contains("MAI Labs"))
-        #expect(mai.summary.contains("SLA"))
-        #expect(mai.models.contains("MAI-Transcribe-2.5"))
+        #expect(mai.models.contains("MAI-Transcribe-2"))
+        #expect(!mai.models.contains("MAI-Transcribe-2.5"))
+        #expect(!mai.models.contains("MAI-Transcribe-2-Streaming"))
         #expect(mai.models.contains("MAI-Voice-2.1"))
     }
 

@@ -136,7 +136,7 @@ struct MAIVoiceSpeechOutputTests {
         #expect(failures == 0)
     }
 
-    @Test @MainActor func streamingAndVoiceSelectionsRestoreWithoutChangingDefault() throws {
+    @Test @MainActor func azureEndpointAndVoiceSelectionsRestoreWithoutChangingDefault() throws {
         let name = "MAIModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: name))
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(name)
@@ -146,24 +146,16 @@ struct MAIVoiceSpeechOutputTests {
         #expect(session.speechSynthesisModel == .appleSystem)
         session.useAzureMAIMode()
         session.hasAzureSpeechAPIKey = true
-        session.azureTranscriptionModel = .transcribe2Streaming
         #expect(session.startReadinessAssessment().issue == .azureConfigurationMissing)
-        session.maiStreamingEndpoint = "https://example.services.ai.azure.com"
-        #expect(!session.hasAzureConfiguration)
-        session.maiStreamingDeployment = "my-streaming-deployment"
+        session.azureSpeechEndpoint = "https://example.cognitiveservices.azure.com"
         #expect(session.hasAzureConfiguration)
         session.speechSynthesisModel = .maiVoice21Flash
         session.maiVoiceName = "ko-KR-Haena"
         let restored = TranslationSessionStore(modelAvailabilityProvider: { _, _ in [:] }, settingsDefaults: defaults, transcriptsDirectoryURL: directory)
-        #expect(restored.azureTranscriptionModel == .transcribe2Streaming)
-        #expect(restored.maiStreamingEndpoint == session.maiStreamingEndpoint)
-        #expect(restored.maiStreamingDeployment == session.maiStreamingDeployment)
+        #expect(restored.azureTranscriptionModel == .transcribe2)
+        #expect(restored.azureSpeechEndpoint == session.azureSpeechEndpoint)
         #expect(restored.speechSynthesisModel == .maiVoice21Flash)
         #expect(restored.maiVoiceName == "ko-KR-Haena")
-        session.isRunning = true
-        session.azureTranscriptionModel = .transcribe2
-        #expect(session.azureTranscriptionModel == .transcribe2Streaming)
-        session.isRunning = false
     }
 
     @Test @MainActor func emptyStreamingFinalRestoresOverlayAndStopKeepsTailTranslation() async throws {
@@ -176,7 +168,6 @@ struct MAIVoiceSpeechOutputTests {
         session.sourceLanguage = .english
         session.targetLanguage = .korean
         session.useAzureMAIMode()
-        session.azureTranscriptionModel = .transcribe2Streaming
         session.azureTranslationForTesting = { text in
             try await Task.sleep(for: .milliseconds(50))
             return "번역: " + text

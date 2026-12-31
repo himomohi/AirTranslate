@@ -70,7 +70,7 @@ struct AzureMAITranscriberTests {
         #expect(Array(wav.suffix(2)) == [1, 2])
     }
 
-    @Test func restContractSupportsTranscribe2And25AndRejectsStreaming() throws {
+    @Test func restContractUsesTranscribe2Only() throws {
         let defaultRequest = try AzureMAITranscriber.request(
             endpoint: "https://example.cognitiveservices.azure.com",
             key: "test-only",
@@ -79,41 +79,11 @@ struct AzureMAITranscriberTests {
         )
         let defaultBody = String(decoding: try #require(defaultRequest.httpBody), as: UTF8.self)
         #expect(defaultBody.contains(#""enhancedMode":{"enabled":true,"model":"MAI-Transcribe-2"}"#))
-
-        let v25Request = try AzureMAITranscriber.request(
-            endpoint: "https://example.cognitiveservices.azure.com",
-            key: "test-only",
-            pcm: Data([0, 0]),
-            language: "ja",
-            model: .transcribe2_5
-        )
-        let v25Body = String(decoding: try #require(v25Request.httpBody), as: UTF8.self)
-        #expect(v25Body.contains(#""enhancedMode":{"enabled":true,"model":"MAI-Transcribe-2.5"}"#))
-        #expect(v25Body.contains(#""locales":["ja"]"#))
-        #expect(!AzureTranscriptionModel.transcribe2_5.isStreaming)
-        #expect(AzureTranscriptionModel.transcribe2Streaming.isStreaming)
-
-        #expect(throws: AzureMAIError.self) {
-            try AzureMAITranscriber.request(
-                endpoint: "https://example.cognitiveservices.azure.com",
-                key: "test-only",
-                pcm: Data([0, 0]),
-                language: "ko",
-                model: .transcribe2Streaming
-            )
-        }
-        let service = AzureMAITranscriber()
-        #expect(throws: AzureMAIError.self) {
-            try service.start(
-                endpoint: "https://example.cognitiveservices.azure.com",
-                key: "test-only",
-                language: "ko",
-                model: .transcribe2Streaming
-            ) { _ in }
-        }
+        #expect(defaultBody.contains(#""locales":["en"]"#))
+        #expect(AzureTranscriptionModel.allCases == [.transcribe2])
     }
 
-    @Test func startPassesSelectedTranscribe25ModelToRestRequest() async throws {
+    @Test func startPassesTranscribe2ModelToRestRequest() async throws {
         AzureStub.resetCapturedBody()
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [AzureStub.self]
@@ -123,14 +93,14 @@ struct AzureMAITranscriberTests {
             endpoint: "https://example.cognitiveservices.azure.com",
             key: "test-only",
             language: "zh",
-            model: .transcribe2_5
+            model: .transcribe2
         ) {
             await results.add($0)
         }
         service.append(try makeSample())
         await service.finish()
         let body = String(decoding: try #require(AzureStub.capturedBody), as: UTF8.self)
-        #expect(body.contains(#""enhancedMode":{"enabled":true,"model":"MAI-Transcribe-2.5"}"#))
+        #expect(body.contains(#""enhancedMode":{"enabled":true,"model":"MAI-Transcribe-2"}"#))
         #expect(await results.texts == ["안녕하세요"])
         service.stop()
     }

@@ -1,5 +1,9 @@
 # AirTranslate Version History
 
+## 1.33.1 - 2026-12-31
+
+Build **1331** removes the two Microsoft MAI Public Preview transcription models (`MAI-Transcribe-2.5` and `MAI-Transcribe-2-Streaming`, along with `AzureMAIStreamingTranscriber` and Foundry streaming fields) to retain only commercial GA **`MAI-Transcribe-2`** (Azure Speech REST) and **`MAI-Voice-2.1` / `MAI-Voice-2.1-Flash`** (OpenRouter), automatically migrates legacy Preview selections to `MAI-Transcribe-2`, simplifies Azure MAI UI/labels, and bundles the Apache-2.0 (§§7–8) vs. BYOK user responsibility and disclaimer boundary in `THIRD_PARTY_NOTICES.md`, `docs/microsoft-mai-audio.md`, and all four localized READMEs.
+
 ## 1.33.0 - 2026-12-31
 
 Build **1330** adds the **Qwen-Audio-4** series (`qwen-audio-4-live`, `qwen-audio-4-asr-streaming`, `qwen-audio-4-asr`, `qwen-audio-4-tts`) using the existing Singapore QwenCloud API key without a workspace ID, adds the **Licenses & Model Terms** section and modal sheet in **Settings > Info** (bundling `THIRD_PARTY_NOTICES.md` inside the app and verifying it in `verify_release_set.py`), clarifies **Microsoft MAI** commercial API vs. personal-only MAI Labs playground boundaries and **EmbeddingGemma 2** Gemma Prohibited Use Policy directly in the UI and documentation, fixes Qwen ASR streaming readiness/transcribe-only/same-language fallback behavior, and updates all four localized READMEs with a clear 3-tier license overview table.

@@ -237,8 +237,6 @@ struct StartConfiguration: Equatable {
     let azureMAIEnabled: Bool
     let azureSpeechEndpoint: String
     let azureTranscriptionModel: AzureTranscriptionModel
-    let maiStreamingEndpoint: String
-    let maiStreamingDeployment: String
     let usesMetaSpeakerLabels: Bool
     let usesAppleSourceAutoDetection: Bool
     let usesJevSelection: Bool
@@ -280,8 +278,6 @@ struct StartConfiguration: Equatable {
         azureMAIEnabled: Bool = false,
         azureSpeechEndpoint: String = "",
         azureTranscriptionModel: AzureTranscriptionModel = .transcribe2,
-        maiStreamingEndpoint: String = "",
-        maiStreamingDeployment: String = "",
         usesMetaSpeakerLabels: Bool = true,
         usesAppleSourceAutoDetection: Bool,
         usesJevSelection: Bool = false,
@@ -322,8 +318,6 @@ struct StartConfiguration: Equatable {
         self.azureMAIEnabled = azureMAIEnabled
         self.azureSpeechEndpoint = azureSpeechEndpoint
         self.azureTranscriptionModel = azureTranscriptionModel
-        self.maiStreamingEndpoint = maiStreamingEndpoint
-        self.maiStreamingDeployment = maiStreamingDeployment
         self.usesMetaSpeakerLabels = usesMetaSpeakerLabels
         self.usesAppleSourceAutoDetection = usesAppleSourceAutoDetection
         self.usesJevSelection = usesJevSelection
@@ -1379,13 +1373,8 @@ final class TranslationSessionStore {
             persistSelectedSettings()
         }
     }
-    var maiStreamingEndpoint = "" { didSet { persistSelectedSettings() } }
-    var maiStreamingDeployment = "" { didSet { persistSelectedSettings() } }
-    var azureSelectedEndpoint: String { azureTranscriptionModel.isStreaming ? maiStreamingEndpoint : azureSpeechEndpoint }
-    var hasValidAzureEndpoint: Bool { (try? azureTranscriptionModel.validateEndpoint(azureSelectedEndpoint)) != nil }
-    var hasAzureConfiguration: Bool {
-        hasValidAzureEndpoint && (!azureTranscriptionModel.isStreaming || !maiStreamingDeployment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-    }
+    var hasValidAzureEndpoint: Bool { (try? azureTranscriptionModel.validateEndpoint(azureSpeechEndpoint)) != nil }
+    var hasAzureConfiguration: Bool { hasValidAzureEndpoint }
     var maiVoiceName = "" {
         didSet { persistSelectedSettings(); stopSpeaking() }
     }
@@ -2912,8 +2901,6 @@ final class TranslationSessionStore {
             azureMAIEnabled: isUsingAzureMAI,
             azureSpeechEndpoint: azureSpeechEndpoint,
             azureTranscriptionModel: azureTranscriptionModel,
-            maiStreamingEndpoint: maiStreamingEndpoint,
-            maiStreamingDeployment: maiStreamingDeployment,
             usesMetaSpeakerLabels: isMetaSpeakerLabelsEnabled,
             usesAppleSourceAutoDetection: isUsingAppleSourceAutoDetection,
             usesJevSelection: isJevSelectionEnabled,
@@ -4962,18 +4949,8 @@ final class TranslationSessionStore {
             let handler: @Sendable (Result<String, AzureMAIError>) async -> Void = { [weak self, weak service] result in
                 await self?.receiveAzureMAI(result, service: service, generation: generation)
             }
-            if configuration.azureTranscriptionModel.isStreaming {
-                try await service.startStreaming(
-                    endpoint: configuration.maiStreamingEndpoint, key: key,
-                    deployment: configuration.maiStreamingDeployment, language: language,
-                    handler: handler
-                ) { [weak self, weak service] text in
-                    await self?.receiveAzureMAIPartial(text, service: service, generation: generation)
-                }
-            } else {
-                try service.start(endpoint: configuration.azureSpeechEndpoint, key: key,
-                                  language: language, model: configuration.azureTranscriptionModel, handler: handler)
-            }
+            try service.start(endpoint: configuration.azureSpeechEndpoint, key: key,
+                              language: language, model: configuration.azureTranscriptionModel, handler: handler)
         } else if configuration.cohereEnabled {
             statusMessage = CohereCopy.loadingModel
             let directory: URL
@@ -6724,8 +6701,6 @@ final class TranslationSessionStore {
         }
         azureSpeechEndpoint = defaults.string(forKey: "azureSpeechEndpoint") ?? ""
         azureTranscriptionModel = defaults.string(forKey: "azureTranscriptionModel").flatMap(AzureTranscriptionModel.init(rawValue:)) ?? .transcribe2
-        maiStreamingEndpoint = defaults.string(forKey: "maiStreamingEndpoint") ?? ""
-        maiStreamingDeployment = defaults.string(forKey: "maiStreamingDeployment") ?? ""
         maiVoiceName = defaults.string(forKey: "maiVoiceName") ?? ""
         let restoredHyMTMode = defaults.bool(forKey: "hyMTEnabled")
         if let rawHyMTModelID = defaults.string(forKey: SettingsKey.hyMTModelID),
@@ -6923,8 +6898,6 @@ final class TranslationSessionStore {
         defaults.set(isUsingAzureMAI, forKey: "azureMAIEnabled")
         defaults.set(azureSpeechEndpoint, forKey: "azureSpeechEndpoint")
         defaults.set(azureTranscriptionModel.rawValue, forKey: "azureTranscriptionModel")
-        defaults.set(maiStreamingEndpoint, forKey: "maiStreamingEndpoint")
-        defaults.set(maiStreamingDeployment, forKey: "maiStreamingDeployment")
         defaults.set(maiVoiceName, forKey: "maiVoiceName")
         defaults.set(metaTranscriptionModel.id, forKey: SettingsKey.metaTranscriptionModelID)
         defaults.set(qwenTranslationModel.rawValue, forKey: "qwenTranslationModelID")

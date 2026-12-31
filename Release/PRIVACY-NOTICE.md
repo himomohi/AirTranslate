@@ -63,11 +63,11 @@ Meta API keys are user-provided runtime data. AirTranslate stores them in macOS 
 
 ## Optional Azure MAI Transcription
 
-Azure MAI is optional and works only after the user provides the selected Microsoft resource's endpoint and API key. MAI-Transcribe-2-Streaming also requires the Foundry deployment name.
+Azure MAI is optional and works only after the user provides the Azure Speech resource's endpoint and API key.
 
-When Azure MAI is enabled, AirTranslate sends audio in the selected source language to Azure Speech MAI-Transcribe-2 in 5-second segments, or streams 16 kHz mono audio to Microsoft Foundry for MAI-Transcribe-2-Streaming. Streaming displays intermediate source captions and uses Apple Translation for finalized text. Microsoft charges apply separately, and service availability depends on the user's resource and deployment.
+When Azure MAI is enabled, AirTranslate sends audio in the selected source language to Azure Speech `MAI-Transcribe-2` in 5-second segments and uses Apple Translation for finalized text. Microsoft charges apply separately, and service availability depends on the user's resource.
 
-Microsoft resource keys are user-provided runtime data. AirTranslate stores them in macOS Keychain and sends them in the API request header. Keys are not included in the source tree, release scripts, or generated release bundles. Resource endpoints and the Foundry deployment name are stored locally with macOS app preferences.
+Microsoft resource keys are user-provided runtime data. AirTranslate stores them in macOS Keychain and sends them in the API request header. Keys are not included in the source tree, release scripts, or generated release bundles. Resource endpoints are stored locally with macOS app preferences.
 
 ## Optional MAI Voice Output (1.15.0+)
 

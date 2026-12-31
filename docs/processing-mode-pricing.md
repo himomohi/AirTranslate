@@ -12,9 +12,7 @@
 | Gemini · `gemini-4-live-translate` | 유료 약 US$0.0368/분 · 토큰 기준 | [Google 요금표](https://ai.google.dev/gemini-api/docs/pricing): 오디오 입력 US$3.50/100만 토큰, 출력 US$21/100만 토큰. 공식 분당 추정치이며 실제 입력·출력 길이에 따라 달라짐 (`gemini-3.5-live-translate-preview`와 동일 요금) |
 | Gemini · `gemini-transcribe-live-1` | 유료 약 US$0.0064/분 · 토큰 기준 | [Google 요금표](https://ai.google.dev/gemini-api/docs/pricing): 오디오 입력 US$2.50/100만 토큰, 텍스트 출력 US$15/100만 토큰. 입력 25토큰/초·출력 약175토큰/분 가정의 공식 추정치 (2026-12-11 확인) |
 | Meta · `muse-voice-transcribe-1.0` | US$0.18/시간 | [Meta 모델 문서](https://dev.meta.ai/models/muse-voice-transcribe), [개요](https://dev.meta.ai/docs/overview). 화자 구분을 지원하는 실시간 전사 모델 |
-| Azure · `MAI-Transcribe-2` | US$0.10/시간 · 할인 ~2026-12-31 | [Microsoft 모델 요금](https://microsoft.ai/models/mai-transcribe-2/), [Azure Speech 요금 조건](https://azure.microsoft.com/en-us/pricing/details/speech/). Preview 할인은 2026-12-31까지, 오디오 초 단위 청구. 앱은 5초 구간으로 전송 |
-| Azure · `MAI-Transcribe-2.5` | 사용량 기준 · Azure Speech 요금 확인 | Public Preview · 65개 언어. 앱은 Fast REST 5초 구간으로 전송. [상세 안내](microsoft-mai-audio.md) |
-| Azure · `MAI-Transcribe-2-Streaming` | US$0.54/시간 · 도입 요금 ~2026-12-31 | [Microsoft 공식 출시 안내](https://microsoft.ai/news/our-first-streaming-transcription-model/). 2026-10-02 확인; Foundry 스트리밍 전사이며 기존 REST 전사와 별도 모델 |
+| Azure · `MAI-Transcribe-2` | US$0.10/시간 · 할인 ~2026-12-31 | [Microsoft 모델 요금](https://microsoft.ai/models/mai-transcribe-2/), [Azure Speech 요금 조건](https://azure.microsoft.com/en-us/pricing/details/speech/). 오디오 초 단위 청구. 앱은 5초 구간으로 전송 |
 | Hy-MT 로컬 · `Hy-MT2-1.8B-Q4_K_M`, `Hy-MT3-1.8B-Q4_K_M`, `Hy-MT3-7B-Q4_K_M` | 기기 내 실행 · API 사용료 없음 | Hugging Face 고정 리비전 GGUF 다운로드 후 로컬 llama.cpp 실행. [상세 안내](hymt-local-translation.md) |
 | Nari · `qwen3-asr` | US$0.06/시간 | [Nari 공식 요금](https://narilabs.com/pricing/), [STT 설명](https://narilabs.com/product/stt/). Standard 입력 오디오 길이 기준 |
 | Nari · `qwen3-asr-fast` | US$0.12/시간 | [Nari 공식 요금](https://narilabs.com/pricing/). Fast 입력 오디오 길이 기준 |
