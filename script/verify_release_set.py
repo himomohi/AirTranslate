@@ -56,6 +56,7 @@ def check_zip(path, meta, root):
     """Compare payloads, not ZIP timestamps. Never unpack or run downloaded binaries."""
     prefix = f"{meta.app}.app/Contents/"
     resources = {"LICENSE": root / "LICENSE", "NOTICE": root / "NOTICE",
+                 "THIRD_PARTY_NOTICES.md": root / "THIRD_PARTY_NOTICES.md",
                  "AppIcon.icns": root / "Resources/AppIcon.icns"}
     for license_path in (root / "Resources/ThirdParty").glob("*-LICENSE.txt"):
         resources[f"ThirdParty/{license_path.name}"] = license_path

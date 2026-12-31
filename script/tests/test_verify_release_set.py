@@ -20,7 +20,7 @@ class ReleaseSetTests(unittest.TestCase):
         for image in self.assets[:2]:
             self.write_image(image, b"disk image")
         self.resources = {}
-        for name in ("LICENSE", "NOTICE", "Resources/AppIcon.icns", "Resources/ThirdParty/Hy-MT3-LICENSE.txt"):
+        for name in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "Resources/AppIcon.icns", "Resources/ThirdParty/Hy-MT3-LICENSE.txt"):
             file = self.root / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(name.encode())
