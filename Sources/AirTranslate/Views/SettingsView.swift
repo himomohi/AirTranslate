@@ -954,7 +954,7 @@ struct SettingsView: View {
 
                 SettingsValueRow(
                     title: "AirTranslate",
-                    detail: "Copyright 2026 himomohi",
+                    detail: ModelLicenseCatalog.copyright,
                     systemImage: "checkmark.seal",
                     value: "Apache-2.0"
                 )

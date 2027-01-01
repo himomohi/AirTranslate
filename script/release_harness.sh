@@ -30,6 +30,9 @@ if [[ "$(uname -s)" != Darwin || "$(uname -m)" != arm64 ]]; then
 fi
 
 export LC_ALL=C PYTHONUTF8=1
+if [[ "$mode" == build ]]; then
+  python3 script/update_copyright.py --check
+fi
 python3 script/check_release_readmes.py "$VERSION"
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/airtranslate-release.XXXXXX")"
 mount="$scratch/mounted"

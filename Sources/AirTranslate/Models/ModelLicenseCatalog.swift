@@ -53,6 +53,13 @@ struct ModelLicenseEntry: Identifiable, Sendable {
 }
 
 enum ModelLicenseCatalog {
+    static var copyright: String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let year = calendar.component(.year, from: Date())
+        return year > 2026 ? "Copyright 2026-\(year) himomohi" : "Copyright 2026 himomohi"
+    }
+
     static let githubLicenseURL = URL(string: "https://github.com/himomohi/AirTranslate/blob/master/LICENSE")!
     static let githubNoticeURL = URL(string: "https://github.com/himomohi/AirTranslate/blob/master/NOTICE")!
     static let githubThirdPartyNoticesURL = URL(string: "https://github.com/himomohi/AirTranslate/blob/master/THIRD_PARTY_NOTICES.md")!
@@ -113,7 +120,7 @@ enum ModelLicenseCatalog {
                 id: "airtranslate",
                 category: .includedCode,
                 name: "AirTranslate",
-                models: "Copyright 2026 himomohi",
+                models: ModelLicenseCatalog.copyright,
                 licenseBadge: "Apache-2.0",
                 summary: AppText.localized(
                     english: "AirTranslate application source code and macOS/Windows packaging.",
