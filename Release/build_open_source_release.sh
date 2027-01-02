@@ -50,6 +50,8 @@ case "$MODE" in
     ;;
 esac
 
+python3 "$SCRIPT_DIR/update_copyright.py" --check
+
 SIGNING_IDENTITY="${SIGNING_IDENTITY:-$(bash "$SCRIPT_DIR/signing_identity.sh" --release)}"
 
 cd "$ROOT_DIR"

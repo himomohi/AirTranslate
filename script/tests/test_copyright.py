@@ -1,3 +1,6 @@
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -42,3 +45,51 @@ class CopyrightTests(unittest.TestCase):
         self.path.write_bytes(self.start)
         with self.assertRaises(ValueError):
             self.at(2025)
+
+    def test_packaging_preflight(self):
+        root = Path(__file__).resolve().parents[2]
+        work = self.path.parent
+        scripts = work / "script"
+        scripts.mkdir()
+        release = work / "Release"
+        release.mkdir()
+        for name in ("Release/build_open_source_release.sh", "script/app_metadata.sh",
+                     "script/release_harness.sh", "script/update_copyright.py"):
+            shutil.copyfile(root / name, work / name)
+
+        # Stop at the next step. Never sign, compile or mount anything.
+        (scripts / "signing_identity.sh").write_text("exit 73\n")
+        (scripts / "check_release_readmes.py").write_text("raise SystemExit(74)\n")
+        (work / "uname").write_text('#!/bin/sh\ncase "$1" in -s) echo Darwin;; -m) echo arm64;; esac\n')
+        (work / "uname").chmod(0o755)
+        (work / "sitecustomize.py").write_text("""
+import datetime
+class Clock(datetime.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2028, 1, 1, tzinfo=tz)
+datetime.datetime = Clock
+""")
+        env = {"PATH": f"{work}:{Path(sys.executable).parent}:/usr/bin:/bin",
+               "PYTHONPATH": str(work), "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": str(work)}
+        marker = release / "build" / "existing"
+        marker.parent.mkdir()
+        marker.write_text("keep")
+        for year in (2027, 2028):
+            self.at(year)
+            original = self.path.read_bytes()
+            for entry, mode, expected in [
+                *[("Release/build_open_source_release.sh", mode, 73 if year == 2028 else 1)
+                  for mode in ("zip", "dmg", "all")],
+                ("script/release_harness.sh", "build", 74 if year == 2028 else 1),
+                ("script/release_harness.sh", "verify", 74),
+            ]:
+                with self.subTest(year=year, entry=entry, mode=mode):
+                    result = subprocess.run(["/bin/bash", work / entry, mode], cwd=release,
+                                            env=env, capture_output=True)
+                    self.assertEqual(result.returncode, expected, result.stderr)
+                    if expected == 1:
+                        self.assertIn(b"Run python3 script/update_copyright.py", result.stderr)
+                    self.assertEqual(marker.read_text(), "keep")
+                    self.assertFalse((release / "product").exists())
+                    self.assertEqual(self.path.read_bytes(), original)
